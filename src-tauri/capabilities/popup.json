@@ -1,0 +1,8 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "popup",
+  "description": "Popup window: only the commands it needs. Never settings/secrets commands.",
+  "local": true,
+  "windows": ["popup"],
+  "permissions": ["allow-popup-dismiss"]
+}

@@ -1,0 +1,42 @@
+# cargo-deny policy. AskAnywhere is proprietary: no GPL/AGPL/LGPL (static linking) deps.
+# Anything not in `licenses.allow` fails CI.
+
+[graph]
+targets = ["x86_64-pc-windows-msvc"]
+
+[advisories]
+version = 2
+yanked = "deny"
+ignore = []
+
+[licenses]
+version = 2
+confidence-threshold = 0.9
+# Exactly the licenses in use today; add others (permissive only) when a new dep needs them.
+allow = [
+    "0BSD",
+    "Apache-2.0",
+    "BSD-3-Clause",
+    "CC0-1.0",
+    # File-level copyleft only: allowed for unmodified upstream crates (e.g. cssparser via tauri).
+    # Modifying MPL source files would require publishing those files.
+    "MPL-2.0",
+    "MIT",
+    "Unicode-3.0",
+    "Unlicense",
+    "Zlib",
+]
+
+[licenses.private]
+# Our own crates are `publish = false` and proprietary.
+ignore = true
+
+[bans]
+multiple-versions = "allow"
+wildcards = "deny"
+allow-wildcard-paths = true
+
+[sources]
+unknown-registry = "deny"
+unknown-git = "deny"
+allow-registry = ["https://github.com/rust-lang/crates.io-index"]

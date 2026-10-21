@@ -1,0 +1,71 @@
+---
+phase: 8
+title: "Hardening and release"
+status: pending
+priority: P1
+effort: "9d"
+dependencies: [1, 2, 3, 4, 5, 6, 7]
+---
+
+# Phase 8: Hardening and release
+
+## Overview
+Close every §8 edge case plus lifecycle cases, deferred spike items (Win10, full DPI matrix), crash/dump privacy, extended canary, §7 perf validation, hardened release pipeline, signed per-user installer with full uninstall cleanup, user docs.
+
+## Requirements
+- Functional: all edge/lifecycle situations handled with gentle notices; release artifacts Authenticode-signed + updater-signed; uninstall removes data and keys.
+- Non-functional: §7 targets verified; installer <15 MB enforced in CI.
+
+## Architecture
+- **Crash boundary** [RT-9]: `ffi_guard!` on all callbacks (phase 1 rule — audit here); IPC handlers + session task supervised (force cleanup to Idle + clipboard restore path); panic hook logs location only and posts a message (no UI work in hook).
+- **Crash-dump privacy** [RT-15]: `WerAddExcludedApplication` for our exe; WebView2 crash reporting disabled via browser args if spike confirms it works; canary test extended to settings dir, `.bak`/corrupt copies, exports, WebView2 user-data dir, log dir, crash-dump dirs.
+- **Installer** [RT-14]: NSIS per-user at Tauri default `$LOCALAPPDATA\${PRODUCTNAME}` (no admin); WebView2 **`embedBootstrapper`** (no unverified %TEMP% download); NSIS uninstall hook runs `askanywhere.exe --uninstall-cleanup` (deletes app data/local data dirs + keyring entries) when "delete app data" checked.
+- **Release CI** [RT-14]: tag `v*` (private source repo) → job A (no secrets): `pnpm install --frozen-lockfile --ignore-scripts`, `cargo build --locked`, `tauri build` unsigned artifacts → job B in protected GitHub Environment (required reviewer = owner): Authenticode sign exe + installer (RFC3161 timestamp; vendor TBD) + `tauri signer sign` → publish Release + `latest.json` to public `askanywhere-releases` repo using a fine-grained token scoped to that repo only. Actions pinned by SHA; release tags protected. <!-- Updated: Validation Session 1 - releases repo, signing vendor TBD -->
+- **OS floor**: Windows 10 1809 (build 17763) + Windows 11; installer blocks older builds. On machines without WebView2 runtime (common on 1809), `embedBootstrapper` needs internet during install — documented; offline standalone runtime out of scope (breaks 15 MB). <!-- Updated: Validation Session 1 - min Windows 10 1809 -->
+
+## Edge-case & lifecycle matrix (rows in `docs/app-compatibility-matrix.md` or manual script)
+| Situation | Expected |
+|---|---|
+| Nothing selected | ask-anything; Insert at caret / Copy |
+| Text over limit | warn + truncate |
+| Clipboard image / files / HTML | restored byte-identical (whitelist); unsafe → clipboard capture skipped + notice |
+| Unreadable app (RDP client, games, canvas) | notice; ask-anything usable |
+| Password field | refused, notice |
+| Target elevated | notice, no injection |
+| User switches app mid-stream | session kept; Replace returns to verified target; if user re-entered target → Copy + notice |
+| Target closed / HWND reused | identity mismatch → result kept in popup, clipboard untouched |
+| Network drop | partial kept, Retry |
+| Hotkey during capture/paste | ignored |
+| Multi-monitor mixed DPI 100/125/150/200% | popup on caret's monitor, fully visible |
+| Sleep/resume, lock screen, RDP into machine, fast user switch | hotkeys still work after resume; no capture on secure desktop; no crash |
+| WebView2 process crash | popup recreated; capture refused until UI alive |
+| Win10 1809 + Win10 22H2 pass | phase 2b matrix re-run on both (1809: no WebView2 preinstalled, older UIA/clipboard-history behavior) |
+
+## Related Code Files
+- Create: `src-tauri/src/{panic_boundary.rs,uninstall_cleanup.rs}`, `src-tauri/windows/nsis-hooks.nsh`
+- Create: `crates/askanywhere-core/tests/log_privacy_canary_test.rs`
+- Create: `.github/workflows/release.yml`, `tools/perf-report.ps1`
+- Create: `docs/{deployment-guide.md,privacy-statement.md}`
+- Modify: `README.md` (user guide sections vi + en), `docs/{system-architecture.md,app-compatibility-matrix.md,development-roadmap.md}`, `.github/workflows/ci.yml` (size gate, canary), `src-tauri/tauri.conf.json` (installer)
+
+## Implementation Steps
+1. Callback/IPC guard audit + fault-injection test: forced panic in platform call → process alive, session Idle, clipboard restored.
+2. Walk edge/lifecycle matrix incl. Win10 + DPI; fix gaps.
+3. WER exclusion + WebView2 crash reporter check; extended canary in CI.
+4. Perf on low-end Win10 1809 VM (2 vCPU, 4 GB) + Win10 22H2 + Win11: hotkey p95, startup, idle CPU 10 min, RAM after 1 h; `reports/perf-validation-report.md`.
+5. Installer config (embedBootstrapper, uninstall hook) + size gate; uninstall test row (data dirs + Credential Manager entries gone).
+6. Release pipeline split + protected environment + releases-repo publishing; **gate: signing vendor chosen and cert issued** (else stop before public link); signed build → Microsoft Defender false-positive submission before public link.
+7. Docs: README user guide (vi/en), privacy statement (what is sent where), deployment guide (signing, updater key backup/rotation).
+8. Final acceptance run of plan.md criteria on clean VM.
+
+## Success Criteria
+- [ ] All matrix rows pass.
+- [ ] §7 targets met (or deviations accepted by user).
+- [ ] Extended canary green.
+- [ ] Signed installer <15 MB installs without admin; SmartScreen shows publisher; uninstall leaves no data/keys.
+- [ ] plan.md acceptance criteria all checked.
+
+## Risk Assessment
+- New OV cert lacks SmartScreen reputation → EV/cloud signing or reputation via beta.
+- AV heuristics (SendInput + clipboard + hotkey) → Defender submission, no packers/obfuscation.
+- Low-end VM misses 200 ms → keep popup warm, defer non-critical init, re-measure.

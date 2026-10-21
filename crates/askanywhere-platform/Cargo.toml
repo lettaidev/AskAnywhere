@@ -1,0 +1,18 @@
+[package]
+name = "askanywhere-platform"
+description = "OS integration for AskAnywhere: platform traits/types plus the Windows implementation."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+askanywhere-core.workspace = true
+tracing.workspace = true
+
+[target.'cfg(windows)'.dependencies]
+windows = { workspace = true, features = ["Win32_System_LibraryLoader"] }
+
+[lints]
+workspace = true

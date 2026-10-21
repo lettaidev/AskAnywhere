@@ -1,0 +1,94 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+# Third-party actions are pinned by full commit SHA (supply-chain hardening); tag in comment.
+jobs:
+  windows:
+    name: Build and test (Windows)
+    runs-on: windows-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: pnpm/action-setup@ea17c68df8912ef543352723c149a84f56e3d413 # v6.1.0
+
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24
+          cache: pnpm
+
+      # Installs the toolchain pinned in rust-toolchain.toml.
+      - name: Install Rust toolchain
+        run: rustup toolchain install
+
+      - uses: Swatinem/rust-cache@6323deb102c322ba6fcbdcafc7e3dddab59af2b6 # v2.9.2
+
+      - name: Install JS dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Audit JS production dependencies
+        run: pnpm audit --prod
+
+      - name: UI typecheck
+        run: pnpm -C ui check
+
+      - name: UI tests
+        run: pnpm -C ui test
+
+      - name: Rust format
+        run: cargo fmt --all --check
+
+      - name: Clippy
+        run: cargo clippy --workspace --all-targets --locked -- -D warnings
+
+      - name: Rust tests
+        run: cargo test --workspace --locked
+
+      # Rule covers core's *direct* deps: transitive windows-sys (via tokio, parking_lot, …)
+      # is unavoidable and fine; core code must never call the Windows API itself.
+      - name: Core stays platform-agnostic (no direct windows/tauri deps)
+        shell: bash
+        run: |
+          # Captured first so a cargo tree failure fails the step (bash -e).
+          deps=$(cargo tree -p askanywhere-core -e normal --depth 1 --prefix none --locked)
+          if grep -E '^(windows|windows-sys|tauri[a-z-]*) v' <<<"$deps"; then
+            echo "::error::askanywhere-core must not depend on windows or tauri"
+            exit 1
+          fi
+
+      - name: Build installer
+        run: pnpm tauri build -- --locked
+
+      - name: Report installer size
+        shell: bash
+        run: |
+          for f in target/release/bundle/nsis/*-setup.exe; do
+            size=$(stat -c %s "$f")
+            echo "$(basename "$f"): $((size / 1024)) KiB" | tee -a "$GITHUB_STEP_SUMMARY"
+          done
+
+  cargo-deny:
+    name: cargo-deny (licenses, advisories, sources)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: EmbarkStudios/cargo-deny-action@3c6349835b2b7b196a839186cb8b78e02f7b5f25 # v2.1.1
+        with:
+          command: check
