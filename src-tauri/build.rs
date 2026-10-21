@@ -1,7 +1,7 @@
 /// Every app command must be listed here. Tauri then generates an `allow-<command>`
 /// permission per command and denies any command not granted by the calling window's
 /// capability file in `capabilities/` (one file per window label).
-const APP_COMMANDS: &[&str] = &["popup_dismiss"];
+const APP_COMMANDS: &[&str] = &["popup_dismiss", "popup_frame_presented"];
 
 fn main() {
     let mut windows = tauri_build::WindowsAttributes::new();

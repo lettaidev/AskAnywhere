@@ -4,5 +4,10 @@
   "description": "Popup window: only the commands it needs. Never settings/secrets commands.",
   "local": true,
   "windows": ["popup"],
-  "permissions": ["allow-popup-dismiss"]
+  "permissions": [
+    "allow-popup-dismiss",
+    "allow-popup-frame-presented",
+    "core:event:allow-listen",
+    "core:event:allow-unlisten"
+  ]
 }

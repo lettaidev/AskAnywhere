@@ -2,6 +2,7 @@
 //! `askanywhere-core` and the app shell consume.
 
 pub mod ffi_guard;
+pub mod platform_types;
 
 #[cfg(windows)]
 pub mod windows;

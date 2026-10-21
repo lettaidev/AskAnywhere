@@ -19,10 +19,12 @@
         "width": 420,
         "height": 320,
         "visible": false,
-        "decorations": false,
+        "decorations": true,
         "skipTaskbar": true,
         "alwaysOnTop": true,
         "resizable": false,
+        "maximizable": false,
+        "minimizable": false,
         "focus": false
       }
     ],

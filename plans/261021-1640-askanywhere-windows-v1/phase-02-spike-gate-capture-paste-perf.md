@@ -1,7 +1,7 @@
 ---
 phase: 2
 title: "Spike gate: capture, paste, perf"
-status: pending
+status: in-progress
 priority: P1
 effort: "6d"
 dependencies: [1]
@@ -96,9 +96,9 @@ Each target app that fails 2b gets a ruling recorded in the gate report: **suppo
 
 ## Success Criteria (gate)
 - 2a:
-  - [ ] Hotkey→visible p95 <200 ms (50 warm runs); popup gains focus ≥50/50 incl. after clipboard-path capture and when user clicks during capture (fallback state shown otherwise).
-  - [ ] IME works with Unikey, EVKey, built-in.
-  - [ ] Core <50 MB; total measured. Decision: **continue** (total ≤120 MB) / **tune** (≤2d) / **swap UI to Slint** (→ re-plan phases 3–7).
+  - [x] Hotkey→visible p95 <200 ms (50 warm runs); popup gains focus ≥50/50 incl. after clipboard-path capture and when user clicks during capture (fallback state shown otherwise). — p95 74.7 ms, 51/51 focus, click-during-show pass; **after clipboard-path capture: verify in 2b**.
+  - [x] IME works with Unikey, EVKey, built-in.
+  - [x] Core <50 MB; total measured. Decision: **continue** (total ≤120 MB) / **tune** (≤2d) / **swap UI to Slint** (→ re-plan phases 3–7). — core 3.9 MB, total 9–26 MB → **continue with Tauri 2** (2026-10-21).
 - 2b:
   - [ ] Capture + Replace + Insert green or ruled in all 8 apps.
   - [ ] Clipboard restore byte-identical (whitelisted formats) in all 8 apps; delayed-paste target receives the result, not the old clipboard.

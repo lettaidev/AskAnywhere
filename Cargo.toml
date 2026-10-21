@@ -15,7 +15,8 @@ askanywhere-platform = { path = "crates/askanywhere-platform" }
 parking_lot = "0.12"
 tracing = "0.1"
 tracing-subscriber = { version = "0.3", default-features = false, features = ["fmt", "std", "registry"] }
-windows = "0.61"
+# Same version as tauri/wry/webview2-com (one copy of the Windows bindings in the build).
+windows = "0.62"
 
 [workspace.lints.rust]
 unsafe_op_in_unsafe_fn = "deny"

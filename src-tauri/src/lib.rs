@@ -1,23 +1,60 @@
 //! AskAnywhere app shell: wires windows, plugins and IPC commands.
 
+mod hotkey_manager;
+mod latency_stats;
+mod main_thread_watchdog;
 mod navigation_guard;
+mod popup_placement;
+mod popup_window;
 
-use tauri::{Manager, Runtime, WebviewWindow};
+use std::time::Instant;
+
+use tauri::{AppHandle, Manager, Runtime};
+
+use hotkey_manager::HotkeyManager;
+use popup_window::PopupState;
+
+// Commands are sync, so Tauri runs them on the main thread, which owns the popup window
+// (required by the Win32 focus calls in `popup_window`).
 
 /// Popup asks to hide itself (Esc). Granted only to the `popup` window.
 #[tauri::command]
-fn popup_dismiss<R: Runtime>(window: WebviewWindow<R>) -> Result<(), String> {
-    window.hide().map_err(|e| e.to_string())
+fn popup_dismiss<R: Runtime>(app: AppHandle<R>) {
+    popup_window::hide(&app);
+}
+
+/// Popup reports its first painted frame after a show (`seq`), or page load (`seq == 0`).
+#[tauri::command]
+fn popup_frame_presented<R: Runtime>(app: AppHandle<R>, seq: u64, has_focus: bool) {
+    popup_window::frame_presented(&app, seq, has_focus);
 }
 
 /// Runtime-agnostic part of the app, shared by `run()` and the IPC/ACL tests.
-fn configure<R: Runtime>(builder: tauri::Builder<R>) -> tauri::Builder<R> {
+fn configure<R: Runtime>(builder: tauri::Builder<R>, process_start: Instant) -> tauri::Builder<R> {
     builder
+        .manage(HotkeyManager::default())
+        .manage(PopupState::new(process_start))
         .plugin(navigation_guard::init())
-        .invoke_handler(tauri::generate_handler![popup_dismiss])
+        .on_window_event(|window, event| {
+            // Alt+F4 on the popup must hide it, not quit the app (it is the only window).
+            // Runs inside tao's window procedure, hence the guard.
+            askanywhere_platform::ffi_guard!((), {
+                if let tauri::WindowEvent::CloseRequested { api, .. } = event
+                    && window.label() == popup_window::POPUP_LABEL
+                {
+                    api.prevent_close();
+                    popup_window::hide(window.app_handle());
+                }
+            })
+        })
+        .invoke_handler(tauri::generate_handler![
+            popup_dismiss,
+            popup_frame_presented
+        ])
 }
 
 pub fn run() {
+    let process_start = Instant::now();
     // Before anything can panic: panic payloads may hold user text.
     askanywhere_core::logging::install_redacting_panic_hook();
 
@@ -32,7 +69,8 @@ pub fn run() {
         },
     ));
 
-    configure(builder)
+    configure(builder, process_start)
+        .plugin(hotkey_manager::plugin())
         .setup(|app| {
             // A missing/locked log file must never stop the app from starting.
             let log_dir = app.path().app_log_dir().ok();
@@ -40,6 +78,9 @@ pub fn run() {
                 tracing::warn!(kind = ?e.kind(), "file logging unavailable");
             }
             tracing::info!(version = env!("CARGO_PKG_VERSION"), "AskAnywhere started");
+            popup_window::init(app.handle());
+            app.state::<HotkeyManager>().register_all(app.handle());
+            main_thread_watchdog::spawn(app.handle().clone());
             Ok(())
         })
         .run(tauri::generate_context!())
@@ -54,7 +95,7 @@ mod tests {
     use tauri::{App, Manager, WebviewUrl, WebviewWindowBuilder};
 
     fn app() -> App<MockRuntime> {
-        configure(mock_builder())
+        configure(mock_builder(), std::time::Instant::now())
             .build(tauri::generate_context!(test = true))
             .expect("failed to build mock app")
     }

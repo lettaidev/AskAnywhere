@@ -54,7 +54,7 @@ Phase 2 = two timeboxed gates: **2a UI** (Tauri vs Slint) and **2b capture** (pe
 | Phase | Name | Depends on | Effort | Status |
 |-------|------|-----------|--------|--------|
 | 1 | [Foundation scaffold](./phase-01-foundation-scaffold.md) | — | 2d | Completed 2026-10-21 (releases repo deferred to before phase 7; CI pending first push) |
-| 2 | [Spike gate: capture, paste, perf](./phase-02-spike-gate-capture-paste-perf.md) | 1 | 6d (2a 1.5d + 2b 4.5d) | Pending |
+| 2 | [Spike gate: capture, paste, perf](./phase-02-spike-gate-capture-paste-perf.md) | 1 | 6d (2a 1.5d + 2b 4.5d) | In progress — 2a passed 2026-10-21, continue with Tauri 2 ([gate report](./reports/spike-gate-results-report.md)); 2b next |
 | 3 | [Core loop](./phase-03-core-loop.md) | 2 (both gates pass) | 8d | Pending |
 | 4 | [Providers and secrets](./phase-04-providers-and-secrets.md) | 3 | 5d | Pending |
 | 5 | [Commands and settings](./phase-05-commands-and-settings.md) — **Beta-0 cut** | 4 | 5d | Pending |

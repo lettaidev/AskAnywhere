@@ -32,6 +32,23 @@
   wrapper in `ui/src/lib/ipc.ts`.
 - Never grant settings/secrets commands to `popup`. Add an ACL test for new sensitive
   commands (pattern in `src-tauri/src/lib.rs`).
+- Events are not window-private: `core:event:allow-listen` lets a window listen to events
+  emitted to any target. Events may carry ids/state only — never secrets or settings
+  values. Data meant for one window goes through a command return or `tauri::ipc::Channel`.
+- Commands that touch Win32 windows stay **sync** (Tauri runs them on the main thread, which
+  owns the windows). Making one `async` moves it off-thread and breaks focus calls.
+
+## Popup window
+
+- Show/hide/position the popup only via `popup_window` (raw `ShowWindow`/`SetWindowPos`).
+  tao's internal visibility flag is stale while shown; never call tao `show`/`hide`/
+  `set_focus`/`set_visible` on the popup (`set_focus` also triggers Office KeyTips).
+- Every hide path calls `popup_window::hide` (ends the session, restores focus, clears UI).
+- The popup uses the native title bar (`decorations: true`) with `maximizable`/
+  `minimizable: false`; its close button goes through `CloseRequested` → hide. If a window
+  is ever made undecorated and shown via raw Win32: tao keeps `WS_CAPTION` and hides it in
+  `WM_NCCALCSIZE`, so the frame from creation still has a caption until a
+  `SetWindowPos(SWP_FRAMECHANGED)`; send one at startup.
 
 ## UI
 
