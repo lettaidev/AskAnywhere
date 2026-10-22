@@ -1,7 +1,7 @@
 ---
 phase: 3
 title: "Core loop"
-status: pending
+status: in-progress
 priority: P1
 effort: "8d"
 dependencies: [2]
@@ -31,7 +31,7 @@ Real AI in the loop: settings store, i18n base, app-rule presets (risk class, ne
 | Applying | ignore | ignore | ignore | — | ignore | — |
 
   Close = cancel request + clear UI state before hide (warm popup never shows previous content). Supervised task: on panic/error force-cleanup to Idle and clipboard-restore path. Replace when `session_interacted` → downgrade to Copy + notice [RT-2].
-- **Providers** [RT-13]: `enum Provider { OpenAiCompat(..) }` (Anthropic, Gemini added phase 4) with `fn stream(&self, req, cancel) -> BoxStream<'static, Result<Delta, ProviderError>>`. reqwest client: rustls, `redirect::Policy::none()`, `http://` only for loopback hosts, reject userinfo in URLs. [RT-3]
+- **Providers** [RT-13]: `enum Provider { OpenAiCompat(..) }` (Anthropic added phase 4; native Gemini dropped from v1 2026-10-22) with `fn stream(&self, req, cancel) -> BoxStream<'static, Result<Delta, ProviderError>>`. reqwest client: rustls, `redirect::Policy::none()`, `http://` only for loopback hosts, reject userinfo in URLs. [RT-3]
 - **Secrets** [RT-13]: `keyring` with Windows native store feature enabled, **local** persistence (non-roaming); entry keyed by provider id + origin (`scheme://host:port`) [RT-3]. No trait wrapper.
 - **Prompt** [RT-11]: system = global rules + command instruction + app context line; user text wrapped in per-request random delimiter (`<text-{nonce}>…</text-{nonce}>`), occurrences of the nonce tag in user text escaped; rules say content inside is data, not instructions.
 - **Markdown**: `to_plain_text(md)` via `pulldown-cmark` (strip markers, raw HTML dropped).
@@ -76,6 +76,49 @@ Numbering follows global command order; per-app pinning reorders display but num
 11. Empty selection mode; text limit 20 000 chars warn + truncate.
 12. WebView2 `ProcessFailed` handler: recreate popup webview; capture refused while UI not alive (ping on show). [RT-9]
 
+## Build slices (decided 2026-10-22)
+
+Decisions (user, 2026-10-22):
+- TLS: reqwest `native-tls` (Windows schannel, system certificate store; works behind
+  HTTPS-inspecting proxies) instead of rustls.
+- API keys: direct Credential Manager calls in `askanywhere-platform` (`CRED_PERSIST_LOCAL_MACHINE`,
+  no roaming) instead of the `keyring` crate.
+- Newline for unknown apps: Shift+Enter; presets keep Enter for Word, Outlook classic/new,
+  Notepad, VS Code.
+- 9 built-in commands: Fix spelling & grammar, Improve writing, Make shorter, More
+  professional, More friendly, Translate (vi ↔ en auto) → Replace; Summarize, Explain,
+  Draft reply → view (Enter copies).
+- UI language follows the Windows display language until the phase 5 setting.
+- Close on blur (Ready state) setting: default off.
+- Paste text (review H2, user 2026-10-22): rewrite commands (default Replace) paste the answer
+  as written; generated answers get Markdown stripped (HTML-looking text kept).
+- Failed paste after hide (review M6, user 2026-10-22): when no key was sent, the popup comes
+  back with the answer.
+
+Deviations (implementation): follow-up history in `prompt_builder::follow_up` (no
+`conversation.rs`); Rust sends codes, UI translates (no `i18n_strings.rs`); nonce chosen to be
+absent from the texts instead of escaping; TargetFocused also marks Ready; shells
+(`cmd`/`powershell`/`pwsh`) detected by console window class, not exe; `paste_format`,
+`pinned_commands`, translate-target param deferred to the phases that use them. Review:
+`reports/from-code-reviewer-to-main-core-loop-review-report.md`.
+
+Slices (each ends with fmt, clippy `-D warnings` and all tests green):
+- A. Core data: settings schema/store (durable replace injected from platform), app-rule
+  presets + resolver, built-in commands, Rust strings, text limits, markdown → plain.
+- B. AI requests: HTTP policy, SSE parser, OpenAI-compatible stream (cancel, timeouts),
+  prompt builder, credential store.
+- C. Session: state table + property test, session ids, supervised task, blocklist on entry,
+  empty-selection mode, `session_interacted` via foreground events.
+- D. Popup UI: i18n, components, keymap, marked + DOMPurify, 60 ms throttle, dev provider form.
+- E. Actions: Replace / Insert below (plain text) / Copy / Regenerate / Follow-up / Stop;
+  WebView2 `ProcessFailed` → recreate popup.
+- F. Review, tests, docs; manual round (user).
+- G. Live API validation (decided 2026-10-22): real provider via DeepSeek's OpenAI-compatible
+  endpoint (`https://api.deepseek.com`, `deepseek-flash`); Anthropic-format DeepSeek waits for
+  the phase 4 adapter. `crates/askanywhere-core/tests/live_provider_test.rs` (`#[ignore]`,
+  env `ASKANYWHERE_LIVE_BASE_URL` / `_MODEL` / `_API_KEY`): answer, regenerate, follow-up
+  history, cancel mid-stream, 401/400/connect/timeout errors then recovery. GUI checklist
+  (Replace / Insert below / Copy / Stop / Esc-close) run by the user against the same provider.
 ## Success Criteria
 - [ ] Notepad + Word: Fix grammar → Replace end to end (Ollama + OpenAI key).
 - [ ] Stop keeps partial; Regenerate new answer; follow-up uses history; closing mid-stream cancels HTTP.

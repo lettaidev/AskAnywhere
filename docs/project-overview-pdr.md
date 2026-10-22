@@ -15,7 +15,8 @@ Priorities, in order: **Fast > Lightweight > Works everywhere > Private > Provid
 ## Scope — Windows v1
 
 - In: capture (UI Automation, clipboard fallback), safe paste with clipboard restore,
-  OpenAI-compatible/Anthropic/Gemini providers with BYO key, commands + settings, per-app
+  customizable providers in two API formats (OpenAI-compatible, Anthropic-compatible; cloud
+  or local, key optional; Gemini via its OpenAI-compatible endpoint), commands + settings, per-app
   rules, history, updater, onboarding, keyboard-only flow, vi + en UI.
 - Out (v1): macOS (next plan), Linux, agent behavior, backend/accounts, telemetry,
   PAC/authenticated proxies, preserving original paragraph formatting on Replace.

@@ -55,7 +55,7 @@ Phase 2 = two timeboxed gates: **2a UI** (Tauri vs Slint) and **2b capture** (pe
 |-------|------|-----------|--------|--------|
 | 1 | [Foundation scaffold](./phase-01-foundation-scaffold.md) | — | 2d | Completed 2026-10-21 (releases repo deferred to before phase 7; CI pending first push) |
 | 2 | [Spike gate: capture, paste, perf](./phase-02-spike-gate-capture-paste-perf.md) | 1 | 6d (2a 1.5d + 2b 4.5d) | Completed 2026-10-22 — 2a: continue with Tauri 2; 2b: all 8 apps support (terminals Copy-only) ([gate report](./reports/spike-gate-results-report.md)) |
-| 3 | [Core loop](./phase-03-core-loop.md) | 2 (both gates pass) | 8d | In progress |
+| 3 | [Core loop](./phase-03-core-loop.md) | 2 (both gates pass) | 8d | In progress — live API (DeepSeek, OpenAI format) PASS; GUI manual round + Ollama run pending ([test report](./reports/phase-03-live-api-integration-test-report.md)) |
 | 4 | [Providers and secrets](./phase-04-providers-and-secrets.md) | 3 | 5d | Pending |
 | 5 | [Commands and settings](./phase-05-commands-and-settings.md) — **Beta-0 cut** | 4 | 5d | Pending |
 | 6 | [Context and per-app rules](./phase-06-context-and-per-app-rules.md) | 3, 5 | 6d | Pending |
