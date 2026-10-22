@@ -14,6 +14,46 @@ export function popupFramePresented(seq: number, hasFocus: boolean): Promise<voi
   return invoke<void>("popup_frame_presented", { seq, hasFocus });
 }
 
+export type CaptureStatus = "none" | "capturing" | "selected" | "empty" | "unsupported";
+
+/** Captured selection and result (Rust `CaptureView`). Holds user text: never log it. */
+export interface CaptureView {
+  seq: number;
+  status: CaptureStatus;
+  /** Capture method (`uia`/`clipboard`) or unsupported reason. */
+  detail: string | null;
+  selection: string | null;
+  result: string | null;
+  /** False in terminals, where results are Copy-only. */
+  pasteAllowed: boolean;
+}
+
+export function popupCaptureState(): Promise<CaptureView> {
+  return invoke<CaptureView>("popup_capture_state");
+}
+
+export type ApplyMode = "replace" | "insertBelow";
+
+/** Pastes the result into the source app; the popup hides when the paste starts. */
+export function popupApply(mode: ApplyMode): Promise<void> {
+  return invoke<void>("popup_apply", { mode });
+}
+
+/** Popup became visible; the selection is being read (no focus yet). */
+export function onPopupCapturing(handler: (seq: number) => void): Promise<UnlistenFn> {
+  return listen<{ seq: number }>("popup-capturing", (event) => handler(event.payload.seq));
+}
+
+/** Payload of the `popup-apply-failed` event: paste did not start, popup stays. */
+export interface ApplyFailed {
+  seq: number;
+  outcome: string;
+}
+
+export function onPopupApplyFailed(handler: (payload: ApplyFailed) => void): Promise<UnlistenFn> {
+  return listen<ApplyFailed>("popup-apply-failed", (event) => handler(event.payload));
+}
+
 /** Payload of the `popup-shown` event (Rust `PopupShown`). */
 export interface PopupShown {
   seq: number;

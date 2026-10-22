@@ -1,9 +1,10 @@
-//! Popup placement: below-right of the cursor, kept inside the monitor work area.
+//! Popup placement: below-right of an anchor (text caret or mouse cursor), kept inside the
+//! monitor work area.
 
 use tauri::{AppHandle, Runtime, WebviewWindow};
 
-/// Gap between cursor and popup corner, physical px.
-const CURSOR_OFFSET: i32 = 12;
+/// Gap between anchor and popup corner, physical px.
+const ANCHOR_OFFSET: i32 = 12;
 
 #[derive(Debug, Clone, Copy)]
 pub struct Rect {
@@ -13,38 +14,47 @@ pub struct Rect {
     pub height: i32,
 }
 
-/// Below-right of the cursor; flips above/left when it would overflow, then clamps so the
+/// Below-right of the anchor; flips above/left when it would overflow, then clamps so the
 /// popup stays inside the work area (top-left wins if the popup is larger than the area).
-pub fn clamp_popup_position(cursor: (i32, i32), size: (i32, i32), area: Rect) -> (i32, i32) {
+pub fn clamp_popup_position(anchor: (i32, i32), size: (i32, i32), area: Rect) -> (i32, i32) {
     let (w, h) = size;
-    let mut x = cursor.0 + CURSOR_OFFSET;
-    let mut y = cursor.1 + CURSOR_OFFSET;
+    let mut x = anchor.0 + ANCHOR_OFFSET;
+    let mut y = anchor.1 + ANCHOR_OFFSET;
     if x + w > area.x + area.width {
-        x = cursor.0 - CURSOR_OFFSET - w;
+        x = anchor.0 - ANCHOR_OFFSET - w;
     }
     if y + h > area.y + area.height {
-        y = cursor.1 - CURSOR_OFFSET - h;
+        y = anchor.1 - ANCHOR_OFFSET - h;
     }
     let x = x.min(area.x + area.width - w).max(area.x);
     let y = y.min(area.y + area.height - h).max(area.y);
     (x, y)
 }
 
-/// Popup position near the cursor, clamped to the cursor monitor's work area. The window
-/// size includes the native title bar and frame.
+/// Popup position near `anchor` (physical screen px; the mouse cursor when `None`),
+/// clamped to that monitor's work area. The window size includes the title bar and frame.
 pub fn popup_position<R: Runtime>(
     app: &AppHandle<R>,
     window: &WebviewWindow<R>,
+    anchor: Option<(i32, i32)>,
 ) -> Option<(i32, i32)> {
-    let cursor = app.cursor_position().ok()?;
-    let monitor = app.monitor_from_point(cursor.x, cursor.y).ok()??;
+    let anchor = match anchor {
+        Some(point) => point,
+        None => {
+            let cursor = app.cursor_position().ok()?;
+            (cursor.x as i32, cursor.y as i32)
+        }
+    };
+    let monitor = app
+        .monitor_from_point(f64::from(anchor.0), f64::from(anchor.1))
+        .ok()??;
     let size = window.outer_size().ok()?;
     // On a monitor with another DPI, tao resizes the window after the move (WM_DPICHANGED),
     // so clamp with the size it will have there.
     let dpi_ratio = monitor.scale_factor() / window.scale_factor().ok()?;
     let area = monitor.work_area();
     Some(clamp_popup_position(
-        (cursor.x as i32, cursor.y as i32),
+        anchor,
         (
             (f64::from(size.width) * dpi_ratio).round() as i32,
             (f64::from(size.height) * dpi_ratio).round() as i32,

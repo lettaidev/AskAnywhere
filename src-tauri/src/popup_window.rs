@@ -1,5 +1,5 @@
-//! Popup lifecycle: show near the cursor without stealing focus, verified activation,
-//! hide + give focus back, and timing instrumentation (durations only).
+//! Popup lifecycle: show near the caret/cursor without stealing focus (the target app keeps
+//! focus while its selection is captured), then verified activation; hide + give focus back.
 
 use std::time::Instant;
 
@@ -9,14 +9,21 @@ use parking_lot::Mutex;
 use serde::Serialize;
 use tauri::{AppHandle, Emitter, Manager, Runtime, WebviewWindow};
 
+use crate::capture_session::CaptureState;
 use crate::hotkey_manager::HotkeyManager;
-use crate::latency_stats::LatencyStats;
 use crate::main_thread_watchdog::{self as watchdog, Step};
+use crate::popup_frame_timing::{FrameTiming, elapsed_ms};
 use crate::popup_placement::popup_position;
 
 pub const POPUP_LABEL: &str = "popup";
 
-/// Payload of the `popup-shown` event.
+/// Payload of the `popup-capturing` event (popup visible, selection being read).
+#[derive(Clone, Serialize)]
+struct PopupCapturing {
+    seq: u64,
+}
+
+/// Payload of the `popup-shown` event (popup ready for input).
 #[derive(Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 struct PopupShown {
@@ -24,64 +31,76 @@ struct PopupShown {
     focused: bool,
 }
 
+#[derive(Default)]
 pub struct PopupState {
-    process_start: Instant,
     inner: Mutex<PopupSession>,
 }
 
 #[derive(Default)]
 struct PopupSession {
     seq: u64,
-    /// Show sequence + hotkey time, consumed by the first-frame report.
-    pending_frame: Option<(u64, Instant)>,
+    hotkey_at: Option<Instant>,
     previous_foreground: Option<WindowHandle>,
-    startup_reported: bool,
-    latency: LatencyStats,
 }
 
-impl PopupState {
-    pub fn new(process_start: Instant) -> Self {
-        Self {
-            process_start,
-            inner: Mutex::default(),
-        }
-    }
-}
-
-/// Hotkey path (main thread). If the popup cannot be shown, everything is undone so the
-/// session ends and no hidden window is left holding focus.
-pub fn show<R: Runtime>(app: &AppHandle<R>) {
-    let hotkey_at = Instant::now();
+/// Shows the popup at `anchor` (else near the cursor) without activating it; `previous`
+/// gets the foreground back on hide. Returns the show sequence, or `None` if the popup
+/// could not be shown (everything is undone and the session ends).
+pub fn show_inactive<R: Runtime>(
+    app: &AppHandle<R>,
+    hotkey_at: Instant,
+    previous: Option<WindowHandle>,
+    anchor: Option<(i32, i32)>,
+) -> Option<u64> {
     let Some((window, handle)) = popup(app) else {
         app.state::<HotkeyManager>().end_session();
-        return;
+        return None;
     };
-    let previous = foreground_window::current_foreground().filter(|&fg| fg != handle);
-    set_webview_hidden(&window, false);
-    let _step = watchdog::enter(Step::ShowWindow);
-    if let Err(e) = foreground_window::show_without_activation(handle, popup_position(app, &window))
-    {
-        tracing::warn!(error = %e, "popup show failed");
-        hide(app);
-        return;
-    }
-    let _step = watchdog::enter(Step::Activate);
-    let outcome = foreground_window::activate_and_verify(handle);
-
     let state = app.state::<PopupState>();
     let seq = {
         let mut session = state.inner.lock();
         session.seq += 1;
-        session.pending_frame = Some((session.seq, hotkey_at));
-        session.previous_foreground = previous;
+        session.hotkey_at = Some(hotkey_at);
+        session.previous_foreground = previous.filter(|&fg| fg != handle);
         session.seq
     };
-    tracing::info!(
-        seq,
-        ?outcome,
-        show_ms = elapsed_ms(hotkey_at),
-        "popup shown"
-    );
+    set_webview_hidden(&window, false);
+    let _step = watchdog::enter(Step::ShowWindow);
+    let position = popup_position(app, &window, anchor);
+    if let Err(e) = foreground_window::show_without_activation(handle, position) {
+        tracing::warn!(error = %e, "popup show failed");
+        hide(app);
+        return None;
+    }
+    tracing::info!(seq, visible_ms = elapsed_ms(hotkey_at), "popup visible");
+    let _step = watchdog::enter(Step::Emit);
+    if let Err(e) = app.emit_to(POPUP_LABEL, "popup-capturing", PopupCapturing { seq }) {
+        tracing::warn!(error = %e, "popup-capturing emit failed");
+    }
+    Some(seq)
+}
+
+/// Gives show `seq` keyboard focus (after the capture) and tells the UI it is ready.
+/// Does nothing if the popup was hidden or re-shown meanwhile.
+pub fn activate<R: Runtime>(app: &AppHandle<R>, seq: u64) {
+    let Some((_, handle)) = popup(app) else {
+        return;
+    };
+    let state = app.state::<PopupState>();
+    let hotkey_at = {
+        let session = state.inner.lock();
+        if session.seq != seq {
+            return;
+        }
+        session.hotkey_at
+    };
+    let _step = watchdog::enter(Step::Activate);
+    let outcome = foreground_window::activate_and_verify(handle);
+    if let Some(hotkey_at) = hotkey_at {
+        app.state::<FrameTiming>().expect_frame(seq, hotkey_at);
+        let show_ms = elapsed_ms(hotkey_at);
+        tracing::info!(seq, ?outcome, show_ms, "popup shown");
+    }
     let payload = PopupShown {
         seq,
         focused: outcome.is_focused(),
@@ -92,8 +111,9 @@ pub fn show<R: Runtime>(app: &AppHandle<R>) {
     }
 }
 
-/// Hides the popup, returns focus to the app that had it, and ends the session.
-/// Every hide path (Esc, hotkey toggle, Alt+F4, failed show) goes through here.
+/// Hides the popup, returns focus to the app that had it, drops the captured selection and
+/// ends the session. Every hide path (Esc, hotkey toggle, Alt+F4, failed show, paste) goes
+/// through here.
 pub fn hide<R: Runtime>(app: &AppHandle<R>) {
     let previous = app
         .state::<PopupState>()
@@ -115,6 +135,7 @@ pub fn hide<R: Runtime>(app: &AppHandle<R>) {
         foreground_window::hide(handle);
         set_webview_hidden(&window, true);
     }
+    app.state::<CaptureState>().clear();
     // UI drops its state (prompt text) so a warm popup never shows previous content.
     let _step = watchdog::enter(Step::Emit);
     if let Err(e) = app.emit_to(POPUP_LABEL, "popup-hidden", ()) {
@@ -122,38 +143,6 @@ pub fn hide<R: Runtime>(app: &AppHandle<R>) {
     }
     app.state::<HotkeyManager>().end_session();
     tracing::info!("popup hidden");
-}
-
-/// The popup reports its first painted frame. `seq == 0` is the initial page load
-/// (startup measurement); otherwise the hotkey → visible latency for that show.
-pub fn frame_presented<R: Runtime>(app: &AppHandle<R>, seq: u64, webview_focused: bool) {
-    let state = app.state::<PopupState>();
-    let mut session = state.inner.lock();
-    if seq == 0 {
-        if !session.startup_reported {
-            session.startup_reported = true;
-            tracing::info!(startup_ms = elapsed_ms(state.process_start), "popup ready");
-        }
-        return;
-    }
-    let Some((pending_seq, hotkey_at)) = session.pending_frame else {
-        return;
-    };
-    if pending_seq != seq {
-        return;
-    }
-    session.pending_frame = None;
-    let latency_ms = elapsed_ms(hotkey_at);
-    tracing::info!(seq, latency_ms, webview_focused, "popup first frame");
-    if let Some(s) = session.latency.record(latency_ms) {
-        tracing::info!(
-            count = s.count,
-            p50_ms = s.p50_ms,
-            p95_ms = s.p95_ms,
-            max_ms = s.max_ms,
-            "popup latency summary"
-        );
-    }
 }
 
 /// Initial state at startup: hidden popup with WebView2 invisible + memory target LOW.
@@ -187,8 +176,4 @@ fn set_webview_hidden<R: Runtime>(window: &WebviewWindow<R>, hidden: bool) {
     if let Err(e) = result {
         tracing::debug!(error = %e, "with_webview failed");
     }
-}
-
-fn elapsed_ms(since: Instant) -> f64 {
-    since.elapsed().as_secs_f64() * 1000.0
 }

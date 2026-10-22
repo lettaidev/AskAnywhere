@@ -18,10 +18,7 @@ use windows::Win32::UI::WindowsAndMessaging::{
 };
 
 use crate::platform_types::{ActivationOutcome, WindowHandle};
-
-fn hwnd(window: WindowHandle) -> HWND {
-    HWND(window.raw() as *mut core::ffi::c_void)
-}
+use crate::windows::target_window_info::hwnd;
 
 /// Window that currently has the foreground, if any.
 pub fn current_foreground() -> Option<WindowHandle> {

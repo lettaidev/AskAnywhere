@@ -78,6 +78,7 @@ name = "askanywhere-platform"
 version = "0.1.0"
 dependencies = [
  "askanywhere-core",
+ "parking_lot",
  "tracing",
  "webview2-com",
  "windows",

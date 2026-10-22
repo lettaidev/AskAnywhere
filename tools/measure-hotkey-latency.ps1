@@ -1,10 +1,11 @@
 <#
 .SYNOPSIS
-  Hotkey → popup-visible latency and focus success over N warm runs.
+  Hotkey → popup-visible latency (gate) and hotkey → popup-ready latency (includes reading
+  the selection) plus focus success over N warm runs.
 .DESCRIPTION
   Injects Ctrl+Alt+Space, waits, injects Esc (dismiss), N times; then parses the app log
-  for "popup shown" (activation outcome) and "popup first frame" (latency) lines written
-  during the run. Gate: p95 < 200 ms, focus 50/50.
+  for "popup visible" (visible_ms, gate), "popup shown" (activation outcome) and "popup first
+  frame" (ready latency) lines written during the run. Gate: visible p95 < 200 ms, focus 50/50.
 
   WARNING: drives the real keyboard for ~N seconds; do not type meanwhile. Put Notepad (or
   -BaseProcessName) in front first. The hotkey is sent only while that app is in front and
@@ -14,7 +15,7 @@
 #>
 param(
   [int]$Runs = 50,
-  [int]$ShowWaitMs = 500,
+  [int]$ShowWaitMs = 900,
   [int]$HideWaitMs = 400,
   [int]$StartDelaySeconds = 5,
   [string]$BaseProcessName = 'notepad',
@@ -65,6 +66,9 @@ $lines = Get-Content $LogPath | Select-Object -Skip $startLine
 $latencies = foreach ($l in $lines) {
   if ($l -match 'popup first frame .*latency_ms=([\d.]+)') { [double]$Matches[1] }
 }
+$visible = foreach ($l in $lines) {
+  if ($l -match 'popup visible .*visible_ms=([\d.]+)') { [double]$Matches[1] }
+}
 $outcomes = foreach ($l in $lines) { if ($l -match 'popup shown .*outcome=(\w+)') { $Matches[1] } }
 $webviewFocused = @($lines | Where-Object { $_ -match 'popup first frame .*webview_focused=true' }).Count
 
@@ -74,10 +78,12 @@ function Get-Percentile([double[]]$Sorted, [double]$Pct) {
   $Sorted[[math]::Max(1, $rank) - 1]
 }
 $sorted = [double[]]($latencies | Sort-Object)
+$visibleSorted = [double[]]($visible | Sort-Object)
 
 "Runs: $completed of $Runs | shows logged: $(@($outcomes).Count) | frames logged: $($sorted.Count)"
 # Cold case only if the popup sat hidden for a long time (e.g. 10 min) before this run.
 if (@($latencies).Count -gt 0) { "First run latency: {0:N1} ms" -f @($latencies)[0] }
-"Latency ms  p50={0:N1}  p95={1:N1}  max={2:N1}  (gate p95 < 200)" -f (Get-Percentile $sorted 50), (Get-Percentile $sorted 95), ($sorted | Select-Object -Last 1)
+"Visible ms  p50={0:N1}  p95={1:N1}  max={2:N1}  (gate p95 < 200)" -f (Get-Percentile $visibleSorted 50), (Get-Percentile $visibleSorted 95), ($visibleSorted | Select-Object -Last 1)
+"Ready ms    p50={0:N1}  p95={1:N1}  max={2:N1}  (incl. selection capture; info)" -f (Get-Percentile $sorted 50), (Get-Percentile $sorted 95), ($sorted | Select-Object -Last 1)
 "Activation: " + (($outcomes | Group-Object | ForEach-Object { "$($_.Name)=$($_.Count)" }) -join ', ')
 "WebView focused at first frame: $webviewFocused/$($sorted.Count) (target: all runs)"

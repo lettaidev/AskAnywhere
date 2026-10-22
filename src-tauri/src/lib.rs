@@ -1,9 +1,14 @@
 //! AskAnywhere app shell: wires windows, plugins and IPC commands.
 
+mod capture_flow;
+mod capture_session;
+mod dummy_transform;
 mod hotkey_manager;
 mod latency_stats;
 mod main_thread_watchdog;
 mod navigation_guard;
+mod paste_flow;
+mod popup_frame_timing;
 mod popup_placement;
 mod popup_window;
 
@@ -11,7 +16,10 @@ use std::time::Instant;
 
 use tauri::{AppHandle, Manager, Runtime};
 
+use capture_session::{CaptureState, CaptureView};
 use hotkey_manager::HotkeyManager;
+use paste_flow::ApplyMode;
+use popup_frame_timing::FrameTiming;
 use popup_window::PopupState;
 
 // Commands are sync, so Tauri runs them on the main thread, which owns the popup window
@@ -26,14 +34,28 @@ fn popup_dismiss<R: Runtime>(app: AppHandle<R>) {
 /// Popup reports its first painted frame after a show (`seq`), or page load (`seq == 0`).
 #[tauri::command]
 fn popup_frame_presented<R: Runtime>(app: AppHandle<R>, seq: u64, has_focus: bool) {
-    popup_window::frame_presented(&app, seq, has_focus);
+    popup_frame_timing::frame_presented(&app, seq, has_focus);
+}
+
+/// Captured selection and (dummy) result for the popup. Returns user text: popup only.
+#[tauri::command]
+fn popup_capture_state<R: Runtime>(app: AppHandle<R>) -> CaptureView {
+    app.state::<CaptureState>().view()
+}
+
+/// Replace / Insert below: paste the result into the app the popup was opened from.
+#[tauri::command]
+fn popup_apply<R: Runtime>(app: AppHandle<R>, mode: ApplyMode) -> Result<(), String> {
+    paste_flow::apply(&app, mode)
 }
 
 /// Runtime-agnostic part of the app, shared by `run()` and the IPC/ACL tests.
 fn configure<R: Runtime>(builder: tauri::Builder<R>, process_start: Instant) -> tauri::Builder<R> {
     builder
         .manage(HotkeyManager::default())
-        .manage(PopupState::new(process_start))
+        .manage(PopupState::default())
+        .manage(FrameTiming::new(process_start))
+        .manage(CaptureState::default())
         .plugin(navigation_guard::init())
         .on_window_event(|window, event| {
             // Alt+F4 on the popup must hide it, not quit the app (it is the only window).
@@ -49,7 +71,9 @@ fn configure<R: Runtime>(builder: tauri::Builder<R>, process_start: Instant) -> 
         })
         .invoke_handler(tauri::generate_handler![
             popup_dismiss,
-            popup_frame_presented
+            popup_frame_presented,
+            popup_capture_state,
+            popup_apply
         ])
 }
 
@@ -81,6 +105,11 @@ pub fn run() {
             popup_window::init(app.handle());
             app.state::<HotkeyManager>().register_all(app.handle());
             main_thread_watchdog::spawn(app.handle().clone());
+            app.state::<CaptureState>().warm_up();
+            // Start the clipboard owner window now so the first capture does not wait for it.
+            if askanywhere_platform::windows::clipboard_owner_window::get().is_none() {
+                tracing::warn!("clipboard owner window unavailable; capture/paste disabled");
+            }
             Ok(())
         })
         .run(tauri::generate_context!())
@@ -88,63 +117,4 @@ pub fn run() {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::configure;
-    use tauri::test::{INVOKE_KEY, MockRuntime, get_ipc_response, mock_builder};
-    use tauri::webview::InvokeRequest;
-    use tauri::{App, Manager, WebviewUrl, WebviewWindowBuilder};
-
-    fn app() -> App<MockRuntime> {
-        configure(mock_builder(), std::time::Instant::now())
-            .build(tauri::generate_context!(test = true))
-            .expect("failed to build mock app")
-    }
-
-    fn invoke(app: &App<MockRuntime>, label: &str, cmd: &str) -> Result<(), serde_json::Value> {
-        let webview = match app.get_webview_window(label) {
-            Some(w) => w,
-            None => WebviewWindowBuilder::new(app, label, WebviewUrl::default())
-                .build()
-                .unwrap(),
-        };
-        get_ipc_response(
-            &webview,
-            InvokeRequest {
-                cmd: cmd.into(),
-                callback: tauri::ipc::CallbackFn(0),
-                error: tauri::ipc::CallbackFn(1),
-                url: "http://tauri.localhost".parse().unwrap(),
-                body: tauri::ipc::InvokeBody::default(),
-                headers: Default::default(),
-                invoke_key: INVOKE_KEY.to_string(),
-            },
-        )
-        .map(|_| ())
-    }
-
-    #[test]
-    fn popup_may_invoke_its_granted_command() {
-        let app = app();
-        assert!(invoke(&app, "popup", "popup_dismiss").is_ok());
-    }
-
-    #[test]
-    fn other_window_cannot_invoke_popup_command() {
-        let app = app();
-        let err = invoke(&app, "settings", "popup_dismiss").expect_err("must be denied");
-        assert!(
-            err.to_string().contains("not allowed"),
-            "unexpected error: {err}"
-        );
-    }
-
-    #[test]
-    fn popup_cannot_invoke_non_granted_core_command() {
-        let app = app();
-        let err = invoke(&app, "popup", "plugin:window|close").expect_err("must be denied");
-        assert!(
-            err.to_string().contains("not allowed"),
-            "unexpected error: {err}"
-        );
-    }
-}
+mod ipc_acl_tests;

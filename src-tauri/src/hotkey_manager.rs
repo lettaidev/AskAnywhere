@@ -2,51 +2,117 @@
 //!
 //! - Pressed-only: global-hotkey also emits Released, which must never act.
 //! - Session rule: a press while the popup is open closes it, so the hotkey can never get
-//!   stuck behind a popup that lost focus or a dead webview. (Presses while a capture or
-//!   paste is running will be ignored once those exist.)
+//!   stuck behind a popup that lost focus or a dead webview.
+//! - Busy rule: presses while a capture or paste runs are ignored (both use the clipboard
+//!   and keyboard). A run that is still "busy" after 5 s is treated as stuck and ignored.
 //! - Pause flag: honored by every (re)registration.
 
 use std::sync::atomic::{AtomicBool, Ordering};
+use std::time::{Duration, Instant};
 
+use parking_lot::Mutex;
 use tauri::{AppHandle, Manager, Runtime};
 use tauri_plugin_global_shortcut::{
     Code, GlobalShortcutExt, Modifiers, Shortcut, ShortcutEvent, ShortcutState,
 };
 
-use crate::popup_window;
+use crate::{capture_flow, popup_window};
+
+/// Captures (≤ ~3.5 s) and pastes (≤ ~6.5 s incl. the 3 s restore ceiling) finish well
+/// within this.
+const STUCK_AFTER: Duration = Duration::from_secs(10);
 
 /// Default main hotkey: Ctrl+Alt+Space (Ctrl+Shift+Space collides with Word/Excel/VS Code).
 pub fn main_hotkey() -> Shortcut {
     Shortcut::new(Some(Modifiers::CONTROL | Modifiers::ALT), Code::Space)
 }
 
+/// Identifies one capture or paste run, so a run that finishes after being declared stuck
+/// cannot end (or disarm the key guard of) a newer run.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct WorkToken(u64);
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum PressAction {
-    Open,
+    /// Open the popup and capture; the capture run holds the token.
+    Open(WorkToken),
     Close,
+    Ignore,
 }
 
 #[derive(Default)]
 pub struct HotkeyManager {
     paused: AtomicBool,
-    popup_open: AtomicBool,
+    session: Mutex<Session>,
+}
+
+#[derive(Default)]
+struct Session {
+    popup_open: bool,
+    /// The running capture or paste and when it started.
+    busy: Option<(WorkToken, Instant)>,
+    last_token: u64,
+}
+
+impl Session {
+    fn claim(&mut self, now: Instant) -> WorkToken {
+        self.last_token += 1;
+        let token = WorkToken(self.last_token);
+        self.busy = Some((token, now));
+        token
+    }
 }
 
 impl HotkeyManager {
-    /// Decides what a main-hotkey press does and claims the session when opening.
+    /// Decides what a main-hotkey press does. Opening also starts the capture run.
     pub fn on_press(&self) -> PressAction {
-        match self
-            .popup_open
-            .compare_exchange(false, true, Ordering::AcqRel, Ordering::Acquire)
-        {
-            Ok(_) => PressAction::Open,
-            Err(_) => PressAction::Close,
+        self.press_at(Instant::now())
+    }
+
+    fn press_at(&self, now: Instant) -> PressAction {
+        let mut session = self.session.lock();
+        if let Some((_, since)) = session.busy {
+            if now.saturating_duration_since(since) < STUCK_AFTER {
+                return PressAction::Ignore;
+            }
+            tracing::warn!("capture or paste still running after 10 s; hotkey accepted again");
+            session.busy = None;
+        }
+        if session.popup_open {
+            return PressAction::Close;
+        }
+        session.popup_open = true;
+        PressAction::Open(session.claim(now))
+    }
+
+    /// Starts a paste run. `None` if a capture or paste is already running.
+    pub fn begin_work(&self) -> Option<WorkToken> {
+        let mut session = self.session.lock();
+        if session.busy.is_some() {
+            return None;
+        }
+        Some(session.claim(Instant::now()))
+    }
+
+    /// Whether `token`'s run is still the current one.
+    pub fn is_current(&self, token: WorkToken) -> bool {
+        self.session
+            .lock()
+            .busy
+            .is_some_and(|(busy, _)| busy == token)
+    }
+
+    /// `token`'s run finished. A run that is no longer current changes nothing.
+    pub fn end_work(&self, token: WorkToken) {
+        let mut session = self.session.lock();
+        if session.busy.is_some_and(|(busy, _)| busy == token) {
+            session.busy = None;
         }
     }
 
     /// Called by every path that hides the popup.
     pub fn end_session(&self) {
-        self.popup_open.store(false, Ordering::Release);
+        self.session.lock().popup_open = false;
     }
 
     /// Registers all hotkeys unless paused. Failure (hotkey owned by another app) is logged,
@@ -89,26 +155,58 @@ fn on_shortcut<R: Runtime>(app: &AppHandle<R>, shortcut: &Shortcut, event: Short
         return;
     }
     match app.state::<HotkeyManager>().on_press() {
-        PressAction::Open => popup_window::show(app),
+        PressAction::Open(token) => capture_flow::start(app, token),
         PressAction::Close => {
             tracing::info!("hotkey pressed while popup open: closing");
             popup_window::hide(app);
         }
+        PressAction::Ignore => tracing::info!("hotkey ignored: capture or paste running"),
     }
 }
 
 #[cfg(test)]
 mod tests {
+    use std::time::{Duration, Instant};
+
     use super::{HotkeyManager, PressAction};
+
+    fn open(action: PressAction) -> super::WorkToken {
+        match action {
+            PressAction::Open(token) => token,
+            other => panic!("expected Open, got {other:?}"),
+        }
+    }
 
     #[test]
     fn press_toggles_and_never_gets_stuck() {
         let manager = HotkeyManager::default();
-        assert_eq!(manager.on_press(), PressAction::Open);
+        let capture = open(manager.on_press());
+        manager.end_work(capture);
         // Popup open (even if it lost focus or its webview died): the next press closes it.
         assert_eq!(manager.on_press(), PressAction::Close);
         assert_eq!(manager.on_press(), PressAction::Close);
         manager.end_session();
-        assert_eq!(manager.on_press(), PressAction::Open);
+        open(manager.on_press());
+    }
+
+    #[test]
+    fn presses_during_capture_or_paste_are_ignored_until_done_or_stuck() {
+        let manager = HotkeyManager::default();
+        let start = Instant::now();
+        let capture = open(manager.press_at(start));
+        assert_eq!(manager.press_at(start), PressAction::Ignore);
+        assert!(manager.begin_work().is_none(), "no paste while capturing");
+        manager.end_work(capture);
+
+        let paste = manager.begin_work().expect("paste starts");
+        manager.end_session();
+        assert_eq!(manager.press_at(Instant::now()), PressAction::Ignore);
+        let later = Instant::now() + Duration::from_secs(11);
+        let next = open(manager.press_at(later));
+
+        // The stuck paste finishing late must not end the newer capture.
+        assert!(!manager.is_current(paste));
+        manager.end_work(paste);
+        assert!(manager.is_current(next));
     }
 }
