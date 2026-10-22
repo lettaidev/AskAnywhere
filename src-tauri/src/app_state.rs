@@ -49,12 +49,32 @@ impl AppServices {
         }
     }
 
-    /// Whether the AI may be told the app name (default on while settings are unknown).
-    pub fn share_app_name(&self) -> bool {
-        self.settings().is_none_or(|s| s.get().share_app_name)
-    }
-
     pub fn close_on_blur(&self) -> bool {
         self.settings().is_some_and(|s| s.get().close_on_blur)
     }
+
+    /// What a new request needs from settings (shipped defaults while settings are unknown).
+    pub fn request_options(&self) -> RequestOptions {
+        let settings = self.settings().map(SettingsStore::get).unwrap_or_default();
+        RequestOptions {
+            share_app_name: settings.share_app_name,
+            rules: settings.ai_rules().to_owned(),
+        }
+    }
+
+    /// Longest selection kept, in characters.
+    pub fn max_input_chars(&self) -> usize {
+        self.settings()
+            .map(SettingsStore::get)
+            .unwrap_or_default()
+            .max_input_chars()
+    }
+}
+
+/// Settings a request is built with.
+pub struct RequestOptions {
+    /// Tell the AI the app name.
+    pub share_app_name: bool,
+    /// Rules before every command.
+    pub rules: String,
 }

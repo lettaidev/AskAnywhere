@@ -41,6 +41,8 @@ pub(crate) struct Session {
     /// Captured text, cut to the input limit.
     pub selection: Option<SensitiveText>,
     pub truncated: bool,
+    /// The limit the selection was cut to (characters).
+    pub input_limit: usize,
     /// Conversation for the current answer (without it).
     pub request: Option<ChatRequest>,
     pub answer: SensitiveText,
@@ -67,6 +69,7 @@ impl Session {
             capture: None,
             selection: None,
             truncated: false,
+            input_limit: 0,
             request: None,
             answer: SensitiveText::default(),
             error: None,
@@ -125,13 +128,15 @@ impl SessionStore {
         }
     }
 
-    /// Stores session `id`'s capture result. False if that session is gone.
-    pub fn store_capture(&self, id: u64, result: CaptureResult) -> bool {
+    /// Stores session `id`'s capture result, the selection cut to `max_chars`. False if that
+    /// session is gone.
+    pub fn store_capture(&self, id: u64, result: CaptureResult, max_chars: usize) -> bool {
         self.with(id, |s| {
             if let CaptureResult::Selected { text, .. } = &result {
-                let (text, truncated) = text_limits::limit_input(text.clone());
+                let (text, truncated) = text_limits::limit_input(text.clone(), max_chars);
                 s.selection = Some(text);
                 s.truncated = truncated;
+                s.input_limit = max_chars;
             }
             s.capture = Some(result);
             transition(s, SessionEvent::CaptureFinished);

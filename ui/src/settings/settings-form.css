@@ -1,0 +1,116 @@
+/* Shared look of the settings window's tabs: fields, hints, buttons. Components keep their
+   own scoped styles for layout; these classes are the common vocabulary. */
+
+.tab-page {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.tab-page h2 {
+  margin: 0;
+  font-size: 15px;
+}
+
+.tab-page p {
+  margin: 0;
+}
+
+.group {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  font-size: 12px;
+}
+
+.inline {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  font-size: 13px;
+}
+
+.hint {
+  font-size: 12px;
+  opacity: 0.75;
+  overflow-wrap: anywhere;
+}
+
+.error,
+.ok {
+  font-size: 13px;
+}
+
+.error {
+  color: var(--warn);
+}
+
+.ok {
+  color: var(--ok);
+}
+
+.buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  align-items: center;
+}
+
+.tab-page :is(input:not([type="radio"], [type="checkbox"]), select, textarea) {
+  padding: 5px 8px;
+  font: inherit;
+  font-size: 13px;
+  color: inherit;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  outline: none;
+}
+
+.tab-page textarea {
+  resize: vertical;
+}
+
+.tab-page :is(input, select, textarea):focus {
+  border-color: var(--accent);
+}
+
+.tab-page button {
+  padding: 4px 12px;
+  font: inherit;
+  font-size: 13px;
+  color: inherit;
+  background: transparent;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+}
+
+.tab-page button.primary {
+  color: #ffffff;
+  background: var(--accent);
+  border-color: var(--accent);
+}
+
+.tab-page button.danger {
+  color: var(--warn);
+  border-color: var(--warn);
+}
+
+.tab-page button:disabled {
+  opacity: 0.4;
+}
+
+.tab-page kbd {
+  padding: 1px 6px;
+  font: inherit;
+  font-size: 13px;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  background: var(--surface);
+}

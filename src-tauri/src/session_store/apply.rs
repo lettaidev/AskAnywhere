@@ -45,9 +45,12 @@ pub struct SessionResult {
     capture: Option<CaptureResult>,
     selection: Option<SensitiveText>,
     truncated: bool,
+    input_limit: usize,
     request: Option<ChatRequest>,
     answer: SensitiveText,
     default_action: DefaultAction,
+    /// Picks the provider for Regenerate / follow-ups after the result comes back.
+    command: Option<String>,
     rewrite: bool,
 }
 
@@ -108,9 +111,11 @@ impl SessionStore {
         session.capture = result.capture;
         session.selection = result.selection;
         session.truncated = result.truncated;
+        session.input_limit = result.input_limit;
         session.request = result.request;
         session.answer = result.answer;
         session.default_action = result.default_action;
+        session.command = result.command;
         session.rewrite = result.rewrite;
         // Aborts nothing: the popup was hidden, so no session (and no request) is open.
         self.inner.lock().replace(session);
@@ -124,9 +129,11 @@ impl SessionResult {
             capture: s.capture.clone(),
             selection: s.selection.clone(),
             truncated: s.truncated,
+            input_limit: s.input_limit,
             request: s.request.clone(),
             answer: s.answer.clone(),
             default_action: s.default_action,
+            command: s.command.clone(),
             rewrite: s.rewrite,
         }
     }

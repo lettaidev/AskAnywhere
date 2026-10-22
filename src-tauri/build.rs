@@ -21,6 +21,18 @@ const APP_COMMANDS: &[&str] = &[
     "provider_set_default",
     "provider_test",
     "settings_reset",
+    "ui_prefs",
+    "settings_general",
+    "setting_set",
+    "hotkey_set",
+    "commands_list",
+    "command_save",
+    "command_delete",
+    "command_set_enabled",
+    "commands_reorder",
+    "commands_restore",
+    "settings_export",
+    "settings_import",
 ];
 
 fn main() {

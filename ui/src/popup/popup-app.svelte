@@ -3,6 +3,7 @@
   import { t } from "../lib/i18n";
   import * as ipc from "../lib/ipc";
   import { keyAction } from "../lib/popup-keymap";
+  import { applyPrefs, uiPrefs } from "../lib/ui-prefs";
   import ClickToFocusHint from "./click-to-focus-hint.svelte";
   import CommandList from "./command-list.svelte";
   import { reportFirstFrame } from "./popup-frame-report";
@@ -14,6 +15,8 @@
 
   const session = new PopupSession();
   let prompt = $state("");
+  /** Bumped after settings change so every string is rendered in the new language. */
+  let rendered = $state(0);
   let input: HTMLTextAreaElement | undefined = $state();
 
   const view = $derived(session.view);
@@ -95,11 +98,24 @@
     ipc.popupFramePresented(0, document.hasFocus()).catch((e: unknown) =>
       console.error("popup_frame_presented failed", e),
     );
-    ipc.sessionCommands().then(
-      (commands) => (session.commands = commands),
-      (e: unknown) => console.error("session_commands failed", e),
-    );
+    // The popup stays loaded while hidden: commands, language and theme are reloaded
+    // whenever the settings window changes them.
+    const loadSettings = () => {
+      ipc.sessionCommands().then(
+        (commands) => (session.commands = commands),
+        (e: unknown) => console.error("session_commands failed", e),
+      );
+      uiPrefs().then(
+        (prefs) => {
+          applyPrefs(prefs);
+          rendered += 1;
+        },
+        (e: unknown) => console.error("ui_prefs failed", e),
+      );
+    };
+    loadSettings();
     const unlisteners = [
+      ipc.onSettingsChanged(loadSettings),
       ipc.onPopupCapturing(({ seq }) => {
         session.capturing(seq);
         prompt = "";
@@ -135,6 +151,7 @@
 
 <svelte:window {onkeydown} {onfocus} />
 
+{#key rendered}
 <main class="popup" class:unfocused={!session.focused}>
   {#if !session.focused}
     <ClickToFocusHint />
@@ -188,6 +205,7 @@
     </button>
   {/if}
 </main>
+{/key}
 
 <style>
   .popup {

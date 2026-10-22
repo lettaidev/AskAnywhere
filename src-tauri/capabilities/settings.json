@@ -1,7 +1,7 @@
 {
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "settings",
-  "description": "Settings window: provider setup (keys go in, never out) and settings reset. No session commands: it never sees user or AI text.",
+  "description": "Settings window: providers (keys go in, never out), preferences, hotkey, command list, export/import, settings reset. No session commands: it never sees user or AI text.",
   "local": true,
   "windows": ["settings"],
   "permissions": [
@@ -10,6 +10,18 @@
     "allow-provider-delete",
     "allow-provider-set-default",
     "allow-provider-test",
-    "allow-settings-reset"
+    "allow-settings-reset",
+    "allow-ui-prefs",
+    "allow-settings-general",
+    "allow-setting-set",
+    "allow-hotkey-set",
+    "allow-commands-list",
+    "allow-command-save",
+    "allow-command-delete",
+    "allow-command-set-enabled",
+    "allow-commands-reorder",
+    "allow-commands-restore",
+    "allow-settings-export",
+    "allow-settings-import"
   ]
 }

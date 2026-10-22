@@ -75,6 +75,8 @@ pub struct SessionView {
     selection: Option<String>,
     /// The selection was longer than the input limit and was cut.
     truncated: bool,
+    /// That limit, in characters.
+    input_limit: usize,
     /// Commands and prompts are off (password managers, password fields).
     locked: bool,
     /// Replace / Insert below allowed (not in terminals, elevated or missing targets).
@@ -98,6 +100,7 @@ impl SessionView {
                 capture_detail: None,
                 selection: None,
                 truncated: false,
+                input_limit: 0,
                 locked: true,
                 paste_allowed: false,
                 interacted: false,
@@ -123,6 +126,7 @@ impl SessionView {
             capture_detail,
             selection: s.selection.as_ref().map(|t| t.expose().to_owned()),
             truncated: s.truncated,
+            input_limit: s.input_limit,
             locked: s.locked(),
             paste_allowed,
             interacted: s.interacted,

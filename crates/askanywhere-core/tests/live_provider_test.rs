@@ -19,7 +19,8 @@
 use std::time::{Duration, Instant};
 
 use askanywhere_core::SensitiveText;
-use askanywhere_core::builtin_commands::find;
+use askanywhere_core::builtin_commands::DEFAULT_RULES;
+use askanywhere_core::command_catalog::{CatalogCommand, find_enabled};
 use askanywhere_core::prompt_builder::{self, Task};
 use askanywhere_core::providers::http_client_policy::{
     HttpClient, build_client, check_base_url, is_loopback,
@@ -27,6 +28,7 @@ use askanywhere_core::providers::http_client_policy::{
 use askanywhere_core::providers::{
     ApiFormat, ChatRequest, Provider, ProviderError, ProviderSpec, StreamEvent, Timeouts,
 };
+use askanywhere_core::settings::Settings;
 use futures_util::StreamExt;
 use secrecy::{ExposeSecret, SecretString};
 
@@ -114,8 +116,17 @@ async fn answer(provider: &Provider, request: &ChatRequest) -> Result<String, Pr
     Ok(text)
 }
 
+fn command(id: &str) -> CatalogCommand {
+    find_enabled(&Settings::default(), id).expect("built-in command")
+}
+
 fn prompt(text: &str) -> ChatRequest {
-    prompt_builder::build(Task::Prompt(&SensitiveText::new(text)), None, None)
+    prompt_builder::build(
+        Task::Prompt(&SensitiveText::new(text)),
+        None,
+        None,
+        DEFAULT_RULES,
+    )
 }
 
 #[tokio::test]
@@ -127,8 +138,13 @@ async fn command_regenerate_and_follow_up() {
     // Vietnamese typed without diacritics: the fix adds multi-byte characters, which must
     // survive being split across network chunks.
     let selection = SensitiveText::new("toi di hoc muon vi troi mua to, toi xin loi co giao");
-    let fix = find("fix-grammar").unwrap();
-    let request = prompt_builder::build(Task::Command(fix), Some(&selection), Some("Notepad"));
+    let fix = command("fix-grammar");
+    let request = prompt_builder::build(
+        Task::Command(&fix),
+        Some(&selection),
+        Some("Notepad"),
+        DEFAULT_RULES,
+    );
     println!("fix-grammar:");
     let first = answer(&provider, &request).await.unwrap();
     println!("  -> {first}");
@@ -154,8 +170,13 @@ async fn command_regenerate_and_follow_up() {
     let word = word.to_uppercase().replace(['\u{2010}', '\u{2011}'], "-");
     assert!(word.contains("PINEAPPLE-42"), "follow-up lost the history");
 
-    let translate = find("translate").unwrap();
-    let request = prompt_builder::build(Task::Command(translate), Some(&selection), None);
+    let translate = command("translate");
+    let request = prompt_builder::build(
+        Task::Command(&translate),
+        Some(&selection),
+        None,
+        DEFAULT_RULES,
+    );
     println!("translate:");
     let english = answer(&provider, &request).await.unwrap();
     println!("  -> {english}");

@@ -45,6 +45,14 @@ impl fmt::Display for SettingsError {
 
 impl std::error::Error for SettingsError {}
 
+/// Why [`SettingsStore::try_update`] changed nothing.
+#[derive(Debug)]
+pub enum TryUpdateError<E> {
+    /// The change itself refused.
+    Refused(E),
+    Settings(SettingsError),
+}
+
 pub struct SettingsStore {
     path: PathBuf,
     replace: ReplaceFile,
@@ -90,6 +98,22 @@ impl SettingsStore {
         change(&mut next);
         next.schema_version = SCHEMA_VERSION;
         self.save(next, true)
+    }
+
+    /// Like [`Self::update`], for a change that can refuse: on `Err` nothing is written.
+    pub fn try_update<T, E>(
+        &self,
+        change: impl FnOnce(&mut Settings) -> Result<T, E>,
+    ) -> Result<T, TryUpdateError<E>> {
+        let read_only = self.writer.lock();
+        if let Some(reason) = *read_only {
+            return Err(TryUpdateError::Settings(SettingsError::ReadOnly(reason)));
+        }
+        let mut next = (*self.get()).clone();
+        let out = change(&mut next).map_err(TryUpdateError::Refused)?;
+        next.schema_version = SCHEMA_VERSION;
+        self.save(next, true).map_err(TryUpdateError::Settings)?;
+        Ok(out)
     }
 
     /// The user confirmed replacing an unusable file with defaults.
@@ -260,6 +284,25 @@ mod tests {
         assert!(store.get().close_on_blur);
         assert!(store.update(|s| s.close_on_blur = false).is_err());
         assert_eq!(fs::read(&path).unwrap(), newer);
+    }
+
+    #[test]
+    fn refused_change_writes_nothing() {
+        let dir = tempfile::tempdir().unwrap();
+        let (store, path) = store_in(&dir);
+        let refused = store.try_update(|s| {
+            s.close_on_blur = true;
+            Err::<(), _>("no")
+        });
+        assert!(matches!(refused, Err(TryUpdateError::Refused("no"))));
+        assert!(!path.exists());
+        assert!(!store.get().close_on_blur);
+        let saved = store.try_update(|s| {
+            s.close_on_blur = true;
+            Ok::<_, ()>(7)
+        });
+        assert_eq!(saved.ok(), Some(7));
+        assert!(SettingsStore::open(path, rename).get().close_on_blur);
     }
 
     #[test]

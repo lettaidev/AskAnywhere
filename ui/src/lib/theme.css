@@ -1,4 +1,10 @@
+/* Colors for both windows. Light by default; dark when Windows is dark and the theme
+   setting is "system", or when the setting is "dark" (`data-theme` on <html>). */
+
 :root {
+  color-scheme: light;
+  --fg: #1f1f1f;
+  --bg: #ffffff;
   --accent: #2563eb;
   --warn: #b45309;
   --ok: #15803d;
@@ -6,25 +12,31 @@
   --surface: color-mix(in srgb, currentColor 7%, transparent);
 }
 
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --fg: #f3f3f3;
+  --bg: #202020;
+  --accent: #3b82f6;
+  --warn: #f59e0b;
+  --ok: #4ade80;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    color-scheme: dark;
+    --fg: #f3f3f3;
+    --bg: #202020;
+    --accent: #3b82f6;
+    --warn: #f59e0b;
+    --ok: #4ade80;
+  }
+}
+
 html,
 body {
   margin: 0;
   font-family: "Segoe UI Variable", "Segoe UI", system-ui, sans-serif;
   font-size: 14px;
-  color: #1f1f1f;
-  background: #ffffff;
-}
-
-@media (prefers-color-scheme: dark) {
-  :root {
-    --accent: #3b82f6;
-    --warn: #f59e0b;
-    --ok: #4ade80;
-  }
-
-  html,
-  body {
-    color: #f3f3f3;
-    background: #202020;
-  }
+  color: var(--fg);
+  background: var(--bg);
 }

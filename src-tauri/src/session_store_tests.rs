@@ -3,13 +3,31 @@
 
 use askanywhere_core::SensitiveText;
 use askanywhere_core::app_rules;
+use askanywhere_core::builtin_commands::DEFAULT_RULES;
+use askanywhere_core::command_catalog;
 use askanywhere_core::session_state_table::{Effect, SessionEvent};
+use askanywhere_core::settings::Settings;
 use askanywhere_platform::capture::{CaptureMethod, CaptureResult, UnsupportedReason};
 use askanywhere_platform::paste::PasteMode;
 use askanywhere_platform::platform_types::WindowHandle;
 use askanywhere_platform::target_window::TargetWindow;
 
 use super::*;
+use crate::app_state::RequestOptions;
+
+/// Selection limit used by these tests.
+const LIMIT: usize = 20_000;
+
+fn options() -> RequestOptions {
+    RequestOptions {
+        share_app_name: true,
+        rules: DEFAULT_RULES.into(),
+    }
+}
+
+fn command(id: &str) -> RunKind {
+    RunKind::Command(command_catalog::find_enabled(&Settings::default(), id).unwrap())
+}
 
 fn target(exe: &str) -> TargetWindow {
     TargetWindow {
@@ -36,13 +54,13 @@ fn selected(text: &str) -> CaptureResult {
 fn ready(exe: &str, capture: CaptureResult) -> SessionStore {
     let store = SessionStore::default();
     store.begin(1, Some(target(exe)), app_rules::resolve(exe, false));
-    assert!(store.store_capture(1, capture));
+    assert!(store.store_capture(1, capture, LIMIT));
     store
 }
 
 fn answer(store: &SessionStore, text: &str) -> u64 {
     let (run, _) = store
-        .start_run(1, RunKind::Command("fix-grammar".into()), true)
+        .start_run(1, command("fix-grammar"), &options())
         .unwrap();
     assert!(store.append(1, run, &SensitiveText::new(text)));
     assert!(store.finish(1, run));
@@ -52,19 +70,19 @@ fn answer(store: &SessionStore, text: &str) -> u64 {
 #[test]
 fn stale_session_ids_and_runs_are_dropped() {
     let store = ready("Notepad.exe", selected("toi di hoc"));
-    assert!(!store.store_capture(2, CaptureResult::Empty));
-    assert!(store.start_run(2, RunKind::Regenerate, true).is_err());
+    assert!(!store.store_capture(2, CaptureResult::Empty, LIMIT));
+    assert!(store.start_run(2, RunKind::Regenerate, &options()).is_err());
     assert_eq!(store.event(2, SessionEvent::Close, false), None);
 
     let (first, _) = store
-        .start_run(1, RunKind::Command("fix-grammar".into()), true)
+        .start_run(1, command("fix-grammar"), &options())
         .unwrap();
     // A run can only start once the answer is finished, so a second start is refused...
     let again = RunKind::Prompt(SensitiveText::new("again"));
-    assert!(store.start_run(1, again, true).is_err());
+    assert!(store.start_run(1, again, &options()).is_err());
     assert!(store.append(1, first, &SensitiveText::new("Tôi")));
     assert!(store.finish(1, first));
-    let (second, _) = store.start_run(1, RunKind::Regenerate, true).unwrap();
+    let (second, _) = store.start_run(1, RunKind::Regenerate, &options()).unwrap();
     // ...and pieces of the first run after a newer one started are dropped.
     assert!(!store.append(1, first, &SensitiveText::new("old")));
     assert!(store.append(1, second, &SensitiveText::new("new")));
@@ -75,13 +93,13 @@ fn password_managers_and_fields_never_start_a_request() {
     let blocked = CaptureResult::Unsupported(UnsupportedReason::Blocked);
     let store = ready("KeePassXC.exe", blocked);
     let prompt = RunKind::Prompt(SensitiveText::new("hi"));
-    assert!(store.start_run(1, prompt, true).is_err());
+    assert!(store.start_run(1, prompt, &options()).is_err());
 
     let password = CaptureResult::Unsupported(UnsupportedReason::PasswordField);
     let store = ready("chrome.exe", password);
     assert!(
         store
-            .start_run(1, RunKind::Prompt(SensitiveText::new("hi")), true)
+            .start_run(1, RunKind::Prompt(SensitiveText::new("hi")), &options())
             .is_err()
     );
 }
@@ -91,22 +109,27 @@ fn empty_selection_allows_prompts_but_not_commands() {
     let store = ready("Notepad.exe", CaptureResult::Empty);
     assert!(
         store
-            .start_run(1, RunKind::Command("fix-grammar".into()), true)
+            .start_run(1, command("fix-grammar"), &options())
             .is_err()
     );
     assert!(
         store
-            .start_run(1, RunKind::Prompt(SensitiveText::new("5 ideas")), true)
+            .start_run(
+                1,
+                RunKind::Prompt(SensitiveText::new("5 ideas")),
+                &options()
+            )
             .is_ok()
     );
 }
 
 #[test]
 fn long_selection_is_truncated() {
-    let long = "a".repeat(askanywhere_core::text_limits::MAX_INPUT_CHARS + 1);
+    let long = "a".repeat(LIMIT + 1);
     let store = ready("Notepad.exe", selected(&long));
     let view = serde_json::to_value(store.view()).unwrap();
     assert_eq!(view["truncated"], true);
+    assert_eq!(view["inputLimit"], LIMIT);
 }
 
 #[test]
@@ -133,7 +156,7 @@ fn rewrites_paste_as_written_and_generated_answers_as_plain_text() {
     // A generated answer (Summarize) loses its Markdown markers only.
     let store = ready("Notepad.exe", selected("long text"));
     let (run, _) = store
-        .start_run(1, RunKind::Command("summarize".into()), true)
+        .start_run(1, command("summarize"), &options())
         .unwrap();
     assert!(store.append(1, run, &SensitiveText::new("- **Key** point <Name>")));
     assert!(store.finish(1, run));
@@ -145,7 +168,7 @@ fn rewrites_paste_as_written_and_generated_answers_as_plain_text() {
 fn insert_below_without_selection_pastes_at_the_caret() {
     let store = ready("Notepad.exe", CaptureResult::Empty);
     let (run, _) = store
-        .start_run(1, RunKind::Prompt(SensitiveText::new("hi")), true)
+        .start_run(1, RunKind::Prompt(SensitiveText::new("hi")), &options())
         .unwrap();
     assert!(store.append(1, run, &SensitiveText::new("hello")));
     assert!(store.finish(1, run));
@@ -157,7 +180,7 @@ fn insert_below_without_selection_pastes_at_the_caret() {
 fn failed_answer_defaults_to_copy() {
     let store = ready("Notepad.exe", selected("x"));
     let (run, _) = store
-        .start_run(1, RunKind::Command("translate".into()), true)
+        .start_run(1, command("translate"), &options())
         .unwrap();
     assert!(store.append(1, run, &SensitiveText::new("half")));
     assert!(store.fail(1, run, crate::session_view::SessionError::app("stream")));
@@ -178,6 +201,9 @@ fn result_comes_back_in_a_new_session() {
     assert_eq!(view["state"], "done");
     assert_eq!(view["answer"], "fixed");
     assert_eq!(view["selection"], "x");
+    assert_eq!(view["inputLimit"], LIMIT);
+    // Regenerate and follow-ups keep the command's provider choice.
+    assert_eq!(store.run_command(2).as_deref(), Some("fix-grammar"));
     assert!(store.begin_apply(2, ApplyAction::Replace).is_ok());
 }
 
@@ -209,7 +235,7 @@ fn terminals_only_copy() {
         Some(terminal),
         app_rules::resolve("WindowsTerminal.exe", true),
     );
-    assert!(store.store_capture(1, selected("ls")));
+    assert!(store.store_capture(1, selected("ls"), LIMIT));
     answer(&store, "ls -la");
     assert!(store.begin_apply(1, ApplyAction::Replace).is_err());
     assert!(store.begin_apply(1, ApplyAction::InsertBelow).is_err());
@@ -230,9 +256,7 @@ fn insert_below_uses_the_app_newline_key() {
 #[test]
 fn stop_keeps_the_partial_answer_and_close_ends_the_session() {
     let store = ready("Notepad.exe", selected("x"));
-    let (run, _) = store
-        .start_run(1, RunKind::Command("explain".into()), true)
-        .unwrap();
+    let (run, _) = store.start_run(1, command("explain"), &options()).unwrap();
     assert!(store.append(1, run, &SensitiveText::new("part")));
     assert_eq!(
         store.event(1, SessionEvent::Stop, false),
@@ -255,11 +279,11 @@ fn regenerate_keeps_the_command_and_a_prompt_clears_it() {
     assert_eq!(store.run_command(1), None);
     answer(&store, "Tôi đi học");
     assert_eq!(store.run_command(1).as_deref(), Some("fix-grammar"));
-    let (run, _) = store.start_run(1, RunKind::Regenerate, true).unwrap();
+    let (run, _) = store.start_run(1, RunKind::Regenerate, &options()).unwrap();
     assert!(store.finish(1, run));
     assert_eq!(store.run_command(1).as_deref(), Some("fix-grammar"));
     let prompt = RunKind::Prompt(SensitiveText::new("other"));
-    assert!(store.start_run(1, prompt, true).is_ok());
+    assert!(store.start_run(1, prompt, &options()).is_ok());
     assert_eq!(store.run_command(1), None);
     assert_eq!(store.run_command(2), None);
 }

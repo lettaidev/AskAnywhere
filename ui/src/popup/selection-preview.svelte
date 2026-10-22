@@ -4,9 +4,6 @@
 
   let { view }: { view: SessionView | null } = $props();
 
-  /** Same as `askanywhere_core::text_limits::MAX_INPUT_CHARS`. */
-  const MAX_CHARS = 20000;
-
   const status = $derived.by(() => {
     switch (view?.capture) {
       case undefined:
@@ -34,7 +31,7 @@
     <pre class="text">{view.selection}</pre>
   {/if}
   {#if view?.truncated}
-    <p class="warn" role="alert">{t("capture.truncated", { max: MAX_CHARS })}</p>
+    <p class="warn" role="alert">{t("capture.truncated", { max: view.inputLimit })}</p>
   {/if}
 </section>
 

@@ -5,7 +5,9 @@
 //!   stuck behind a popup that lost focus or a dead webview.
 //! - Busy rule: presses while a capture or paste runs are ignored (both use the clipboard
 //!   and keyboard). A run that is still "busy" after 5 s is treated as stuck and ignored.
-//! - Pause flag: honored by every (re)registration.
+//! - Pause flag: honored by every (re)registration, including a hotkey change.
+//! - Hotkey change: the new hotkey is registered before the old one is released, so a
+//!   hotkey owned by another app leaves the old one working.
 
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
@@ -46,10 +48,27 @@ pub enum PressAction {
     Ignore,
 }
 
-#[derive(Default)]
 pub struct HotkeyManager {
     paused: AtomicBool,
     session: Mutex<Session>,
+    /// The main hotkey. Short locks only: the hotkey handler reads it on the main thread.
+    main: Mutex<Shortcut>,
+    /// Whether the main hotkey is registered with Windows right now.
+    registered: AtomicBool,
+    /// Serializes hotkey changes (registration runs on the main thread, outside `main`).
+    changing: Mutex<()>,
+}
+
+impl Default for HotkeyManager {
+    fn default() -> Self {
+        Self {
+            paused: AtomicBool::new(false),
+            session: Mutex::default(),
+            main: Mutex::new(main_hotkey()),
+            registered: AtomicBool::new(false),
+            changing: Mutex::new(()),
+        }
+    }
 }
 
 #[derive(Default)]
@@ -134,18 +153,69 @@ impl HotkeyManager {
         self.session.lock().popup_open = false;
     }
 
+    /// The main hotkey now.
+    pub fn main(&self) -> Shortcut {
+        *self.main.lock()
+    }
+
+    /// Whether the main hotkey works (registered; false while paused or owned elsewhere).
+    pub fn is_registered(&self) -> bool {
+        self.registered.load(Ordering::Acquire)
+    }
+
+    /// Sets the main hotkey before the first registration (saved setting at startup).
+    pub fn set_initial(&self, shortcut: Shortcut) {
+        *self.main.lock() = shortcut;
+    }
+
+    /// Makes `new` the main hotkey. While paused it is only remembered (registered on
+    /// resume). Otherwise `register` must succeed before the old hotkey is released; false
+    /// means `new` is owned by another app and the old hotkey stays.
+    pub fn change_main(
+        &self,
+        new: Shortcut,
+        register: impl FnOnce(Shortcut) -> bool,
+        unregister: impl FnOnce(Shortcut),
+    ) -> bool {
+        let _changing = self.changing.lock();
+        let old = self.main();
+        if self.paused.load(Ordering::Acquire) {
+            *self.main.lock() = new;
+            return true;
+        }
+        if old == new && self.is_registered() {
+            return true;
+        }
+        if !register(new) {
+            return false;
+        }
+        if old != new && self.is_registered() {
+            unregister(old);
+        }
+        *self.main.lock() = new;
+        self.registered.store(true, Ordering::Release);
+        true
+    }
+
     /// Registers all hotkeys unless paused. Failure (hotkey owned by another app) is logged,
-    /// not fatal: the app keeps running and settings will surface it later.
+    /// not fatal: the app keeps running and settings show it.
     pub fn register_all<R: Runtime>(&self, app: &AppHandle<R>) {
         if self.paused.load(Ordering::Acquire) {
             return;
         }
-        if let Err(e) = app.global_shortcut().register(main_hotkey()) {
-            tracing::warn!(error = %e, "main hotkey registration failed");
-        }
+        let registered = match app.global_shortcut().register(self.main()) {
+            Ok(()) => true,
+            Err(e) => {
+                tracing::warn!(error = %e, "main hotkey registration failed");
+                false
+            }
+        };
+        self.registered.store(registered, Ordering::Release);
     }
 
-    /// Pause/resume all hotkeys (tray toggle in a later phase).
+    /// Pause/resume all hotkeys (tray toggle in a later phase). Its caller must run off the
+    /// main thread before taking `changing` (registration waits for the main thread), so a
+    /// pause cannot interleave with `change_main`.
     #[expect(dead_code, reason = "called by the tray pause toggle, not built yet")]
     pub fn set_paused<R: Runtime>(&self, app: &AppHandle<R>, paused: bool) {
         self.paused.store(paused, Ordering::Release);
@@ -153,6 +223,7 @@ impl HotkeyManager {
             if let Err(e) = app.global_shortcut().unregister_all() {
                 tracing::warn!(error = %e, "hotkey unregister failed");
             }
+            self.registered.store(false, Ordering::Release);
         } else {
             self.register_all(app);
         }
@@ -170,10 +241,11 @@ pub fn plugin<R: Runtime>() -> tauri::plugin::TauriPlugin<R> {
 }
 
 fn on_shortcut<R: Runtime>(app: &AppHandle<R>, shortcut: &Shortcut, event: ShortcutEvent) {
-    if event.state != ShortcutState::Pressed || *shortcut != main_hotkey() {
+    let hotkeys = app.state::<HotkeyManager>();
+    if event.state != ShortcutState::Pressed || *shortcut != hotkeys.main() {
         return;
     }
-    match app.state::<HotkeyManager>().on_press() {
+    match hotkeys.on_press() {
         PressAction::Open(token) => capture_flow::start(app, token),
         PressAction::Close => {
             tracing::info!("hotkey pressed while popup open: closing");
@@ -193,9 +265,10 @@ fn on_shortcut<R: Runtime>(app: &AppHandle<R>, shortcut: &Shortcut, event: Short
 
 #[cfg(test)]
 mod tests {
+    use std::sync::atomic::Ordering;
     use std::time::{Duration, Instant};
 
-    use super::{HotkeyManager, PressAction};
+    use super::{HotkeyManager, PressAction, main_hotkey};
 
     fn open(action: PressAction) -> super::WorkToken {
         match action {
@@ -247,6 +320,43 @@ mod tests {
         // Afterwards the hotkey works normally again.
         manager.end_session();
         open(manager.press_at(later));
+    }
+
+    #[test]
+    fn hotkey_change_keeps_the_old_one_until_the_new_one_registers() {
+        use std::cell::RefCell;
+        let manager = HotkeyManager::default();
+        manager.registered.store(true, Ordering::Release);
+        let (old, new) = (
+            main_hotkey(),
+            crate::hotkey_text::parse("Ctrl+Alt+K").unwrap(),
+        );
+        let released = RefCell::new(Vec::new());
+
+        // Owned by another app: nothing changes, the old hotkey is not released.
+        assert!(!manager.change_main(new, |_| false, |s| released.borrow_mut().push(s)));
+        assert_eq!(manager.main(), old);
+        assert!(released.borrow().is_empty());
+
+        assert!(manager.change_main(new, |_| true, |s| released.borrow_mut().push(s)));
+        assert_eq!(manager.main(), new);
+        assert_eq!(*released.borrow(), [old]);
+    }
+
+    #[test]
+    fn hotkey_change_while_paused_is_only_remembered() {
+        let manager = HotkeyManager::default();
+        manager.paused.store(true, Ordering::Release);
+        let new = crate::hotkey_text::parse("Ctrl+Alt+K").unwrap();
+        let registered = manager.change_main(
+            new,
+            |_| panic!("registered while paused"),
+            |_| panic!("released while paused"),
+        );
+        assert!(registered);
+        assert_eq!(manager.main(), new);
+        assert!(manager.paused.load(Ordering::Acquire), "still paused");
+        assert!(!manager.is_registered());
     }
 
     #[test]

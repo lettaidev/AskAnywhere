@@ -1,0 +1,615 @@
+//! The user's commands: the built-ins (each maybe edited or turned off) and custom ones, in
+//! the order the popup numbers them (Alt+1..9 for the first nine that are on). Kept in
+//! `Settings.commands`. A built-in's unset fields fall back to the shipped text, so later
+//! fixes to it still arrive; built-ins missing from the list (new in an update) are added at
+//! the end. Built-ins can be turned off, not deleted.
+
+use std::collections::{BTreeMap, HashMap, HashSet};
+
+use serde::{Deserialize, Serialize};
+
+use crate::builtin_commands::{self, BUILTIN_COMMANDS, Command, DefaultAction};
+use crate::settings::{CommandModelRef, Settings, new_provider_id};
+
+/// Most commands kept (only the first nine that are on get Alt+N).
+pub const MAX_COMMANDS: usize = 50;
+pub const MAX_NAME_CHARS: usize = 60;
+pub const MAX_EMOJI_CHARS: usize = 8;
+pub const MAX_INSTRUCTION_CHARS: usize = 4_000;
+pub const MAX_LANGUAGE_CHARS: usize = 40;
+const CUSTOM_PREFIX: &str = "custom-";
+
+/// One stored command. For a built-in, `None` fields mean "as shipped".
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct CommandEntry {
+    pub id: String,
+    #[serde(default = "enabled_default")]
+    pub enabled: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub name: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub emoji: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub instruction: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub default_action: Option<DefaultAction>,
+    /// Language of the result. `None`: the text's own (Translate: Vietnamese ↔ English).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub answer_language: Option<String>,
+}
+
+/// A command as it runs and as the windows show it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct CatalogCommand {
+    pub id: String,
+    /// The shipped version, for built-ins.
+    pub builtin: Option<&'static Command>,
+    pub enabled: bool,
+    /// The user's name. `None`: the built-in's name in the interface language.
+    pub name: Option<String>,
+    pub emoji: String,
+    pub instruction: String,
+    pub default_action: DefaultAction,
+    pub answer_language: Option<String>,
+}
+
+/// A command as the editor saves it (`id` absent for a new one). Empty text means unset (a
+/// built-in's shipped text).
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CommandInput {
+    pub id: Option<String>,
+    pub enabled: bool,
+    pub name: String,
+    pub emoji: String,
+    pub instruction: String,
+    pub default_action: DefaultAction,
+    pub answer_language: String,
+    /// Own provider instead of the default one (`model` empty: that provider's model).
+    pub provider_id: Option<String>,
+    pub model: String,
+}
+
+fn enabled_default() -> bool {
+    true
+}
+
+impl CommandEntry {
+    fn shipped(id: &str) -> Self {
+        Self {
+            id: id.to_owned(),
+            enabled: true,
+            name: None,
+            emoji: None,
+            instruction: None,
+            default_action: None,
+            answer_language: None,
+        }
+    }
+}
+
+pub fn is_custom(id: &str) -> bool {
+    id.starts_with(CUSTOM_PREFIX)
+}
+
+/// All commands in order, on or off.
+pub fn commands(settings: &Settings) -> Vec<CatalogCommand> {
+    complete(&settings.commands).iter().map(resolve).collect()
+}
+
+/// Command `id`, if it exists and is on.
+pub fn find_enabled(settings: &Settings, id: &str) -> Option<CatalogCommand> {
+    complete(&settings.commands)
+        .iter()
+        .find(|entry| entry.id == id && entry.enabled)
+        .map(resolve)
+}
+
+/// The stored list made whole: unknown, repeated and incomplete entries dropped, missing
+/// built-ins added, at most [`MAX_COMMANDS`].
+fn complete(stored: &[CommandEntry]) -> Vec<CommandEntry> {
+    let mut seen = HashSet::new();
+    let mut custom_left = MAX_COMMANDS - BUILTIN_COMMANDS.len();
+    let mut list = Vec::with_capacity(stored.len().max(BUILTIN_COMMANDS.len()));
+    for entry in stored {
+        let usable = if is_custom(&entry.id) {
+            let filled = |text: &Option<String>| text.as_deref().is_some_and(|t| !t.is_empty());
+            let fits = custom_left > 0 && filled(&entry.name) && filled(&entry.instruction);
+            custom_left -= usize::from(fits);
+            fits
+        } else {
+            builtin_commands::find(&entry.id).is_some()
+        };
+        if usable && seen.insert(entry.id.as_str()) {
+            list.push(entry.clone());
+        }
+    }
+    for builtin in &BUILTIN_COMMANDS {
+        if !seen.contains(builtin.id) {
+            list.push(CommandEntry::shipped(builtin.id));
+        }
+    }
+    list
+}
+
+fn resolve(entry: &CommandEntry) -> CatalogCommand {
+    let builtin = builtin_commands::find(&entry.id);
+    CatalogCommand {
+        id: entry.id.clone(),
+        builtin,
+        enabled: entry.enabled,
+        name: entry.name.clone(),
+        emoji: entry
+            .emoji
+            .clone()
+            .or_else(|| builtin.map(|b| b.emoji.to_owned()))
+            .unwrap_or_default(),
+        instruction: entry
+            .instruction
+            .clone()
+            .or_else(|| builtin.map(|b| b.instruction.to_owned()))
+            .unwrap_or_default(),
+        default_action: entry
+            .default_action
+            .or(builtin.map(|b| b.default_action))
+            .unwrap_or(DefaultAction::View),
+        answer_language: entry.answer_language.clone(),
+    }
+}
+
+impl Settings {
+    /// Saves a new or edited command and its provider choice; returns its id. Errors are
+    /// codes the window translates.
+    pub fn save_command(&mut self, input: CommandInput) -> Result<String, &'static str> {
+        let mut list = complete(&self.commands);
+        let index = match input.id.as_deref() {
+            Some(id) => Some(
+                list.iter()
+                    .position(|entry| entry.id == id)
+                    .ok_or("unknownCommand")?,
+            ),
+            None if list.len() >= MAX_COMMANDS => return Err("tooManyCommands"),
+            None => None,
+        };
+        let choice = match &input.provider_id {
+            Some(provider_id) if self.provider(provider_id).is_none() => {
+                return Err("unknownProvider");
+            }
+            Some(provider_id) => Some(CommandModelRef {
+                provider_id: provider_id.clone(),
+                model: Some(input.model.trim().to_owned()).filter(|m| !m.is_empty()),
+            }),
+            None => None,
+        };
+        let builtin = input.id.as_deref().and_then(builtin_commands::find);
+        let mut entry = entry_of(&input, builtin)?;
+        let id = match index {
+            Some(index) => {
+                entry.id = list[index].id.clone();
+                list[index] = entry;
+                list[index].id.clone()
+            }
+            None => {
+                entry.id = format!("{CUSTOM_PREFIX}{}", new_provider_id());
+                list.push(entry);
+                list.last().map(|e| e.id.clone()).unwrap_or_default()
+            }
+        };
+        match choice {
+            Some(choice) => self.command_models.insert(id.clone(), choice),
+            None => self.command_models.remove(&id),
+        };
+        self.commands = list;
+        Ok(id)
+    }
+
+    /// Deletes custom command `id` (built-ins are turned off instead).
+    pub fn delete_command(&mut self, id: &str) -> Result<(), &'static str> {
+        if !is_custom(id) {
+            return Err("builtinNotDeletable");
+        }
+        let mut list = complete(&self.commands);
+        let index = list
+            .iter()
+            .position(|entry| entry.id == id)
+            .ok_or("unknownCommand")?;
+        list.remove(index);
+        self.commands = list;
+        self.command_models.remove(id);
+        Ok(())
+    }
+
+    pub fn set_command_enabled(&mut self, id: &str, enabled: bool) -> Result<(), &'static str> {
+        let mut list = complete(&self.commands);
+        let entry = list
+            .iter_mut()
+            .find(|entry| entry.id == id)
+            .ok_or("unknownCommand")?;
+        entry.enabled = enabled;
+        self.commands = list;
+        Ok(())
+    }
+
+    /// Puts the commands in the order of `ids`, which must name each command exactly once.
+    pub fn reorder_commands(&mut self, ids: &[String]) -> Result<(), &'static str> {
+        let mut list = complete(&self.commands);
+        let distinct: HashSet<&str> = ids.iter().map(String::as_str).collect();
+        if ids.len() != list.len() || distinct.len() != ids.len() {
+            return Err("invalidOrder");
+        }
+        let mut ordered = Vec::with_capacity(list.len());
+        for id in ids {
+            let index = list
+                .iter()
+                .position(|entry| entry.id == *id)
+                .ok_or("invalidOrder")?;
+            ordered.push(list.remove(index));
+        }
+        self.commands = ordered;
+        Ok(())
+    }
+
+    /// Built-ins back as shipped, in shipped order, custom commands after them; `all` also
+    /// removes the custom commands. Provider choices of the restored commands are dropped.
+    pub fn restore_commands(&mut self, all: bool) {
+        if all {
+            self.commands.clear();
+            self.command_models.clear();
+            return;
+        }
+        let custom = complete(&self.commands)
+            .into_iter()
+            .filter(|entry| is_custom(&entry.id));
+        self.command_models.retain(|id, _| is_custom(id));
+        self.commands = BUILTIN_COMMANDS
+            .iter()
+            .map(|builtin| CommandEntry::shipped(builtin.id))
+            .chain(custom)
+            .collect();
+    }
+
+    /// Merges commands from an imported file: a built-in's edits replace the current ones
+    /// (in place), custom commands are added under new ids. Every entry is checked like an
+    /// edit. Provider choices follow when `provider_ids` maps their provider (old id → new
+    /// id). Returns (merged or added, skipped).
+    pub fn import_commands(
+        &mut self,
+        entries: &[CommandEntry],
+        models: &BTreeMap<String, CommandModelRef>,
+        provider_ids: &HashMap<String, String>,
+    ) -> (usize, usize) {
+        let mut list = complete(&self.commands);
+        let (mut merged, mut skipped) = (0, 0);
+        let mut seen = HashSet::new();
+        for entry in entries {
+            let builtin = builtin_commands::find(&entry.id);
+            let input = CommandInput {
+                id: None,
+                enabled: entry.enabled,
+                name: entry.name.clone().unwrap_or_default(),
+                emoji: entry.emoji.clone().unwrap_or_default(),
+                instruction: entry.instruction.clone().unwrap_or_default(),
+                default_action: entry
+                    .default_action
+                    .or(builtin.map(|b| b.default_action))
+                    .unwrap_or(DefaultAction::View),
+                answer_language: entry.answer_language.clone().unwrap_or_default(),
+                provider_id: None,
+                model: String::new(),
+            };
+            let known = builtin.is_some() || is_custom(&entry.id);
+            let checked = entry_of(&input, builtin).ok().filter(|_| known);
+            let Some(mut checked) = checked.filter(|_| seen.insert(entry.id.as_str())) else {
+                skipped += 1;
+                continue;
+            };
+            let id = match builtin {
+                Some(b) => {
+                    checked.id = b.id.to_owned();
+                    if let Some(slot) = list.iter_mut().find(|e| e.id == b.id) {
+                        *slot = checked;
+                    }
+                    b.id.to_owned()
+                }
+                None if list.len() >= MAX_COMMANDS => {
+                    skipped += 1;
+                    continue;
+                }
+                None => {
+                    checked.id = format!("{CUSTOM_PREFIX}{}", new_provider_id());
+                    list.push(checked);
+                    list.last().map(|e| e.id.clone()).unwrap_or_default()
+                }
+            };
+            merged += 1;
+            let choice = models.get(&entry.id).and_then(|choice| {
+                Some(CommandModelRef {
+                    provider_id: provider_ids.get(&choice.provider_id)?.clone(),
+                    model: choice.model.clone(),
+                })
+            });
+            if let Some(choice) = choice {
+                self.command_models.insert(id, choice);
+            }
+        }
+        self.commands = list;
+        (merged, skipped)
+    }
+}
+
+/// Checked entry for `input`; for a built-in, values equal to the shipped ones stay unset.
+/// The id is filled in by the caller.
+pub fn entry_of(
+    input: &CommandInput,
+    builtin: Option<&'static Command>,
+) -> Result<CommandEntry, &'static str> {
+    let name = one_line(&input.name);
+    let emoji = input.emoji.trim().to_owned();
+    let instruction = input.instruction.trim().to_owned();
+    let language = one_line(&input.answer_language);
+    if name.chars().count() > MAX_NAME_CHARS {
+        return Err("nameTooLong");
+    }
+    if emoji.chars().count() > MAX_EMOJI_CHARS {
+        return Err("emojiTooLong");
+    }
+    if instruction.chars().count() > MAX_INSTRUCTION_CHARS {
+        return Err("instructionTooLong");
+    }
+    let language_ok = language
+        .chars()
+        .all(|c| c.is_alphabetic() || matches!(c, ' ' | '-' | '(' | ')'));
+    if !language_ok || language.chars().count() > MAX_LANGUAGE_CHARS {
+        return Err("languageInvalid");
+    }
+    let unless =
+        |value: String, shipped: &str| (!value.is_empty() && value != shipped).then_some(value);
+    let answer_language = Some(language).filter(|l| !l.is_empty());
+    match builtin {
+        Some(b) => Ok(CommandEntry {
+            id: String::new(),
+            enabled: input.enabled,
+            name: (!name.is_empty() && name != b.name_vi && name != b.name_en).then_some(name),
+            emoji: unless(emoji, b.emoji),
+            instruction: unless(instruction, b.instruction),
+            default_action: (input.default_action != b.default_action)
+                .then_some(input.default_action),
+            answer_language,
+        }),
+        None if name.is_empty() => Err("nameMissing"),
+        None if instruction.is_empty() => Err("instructionMissing"),
+        None => Ok(CommandEntry {
+            id: String::new(),
+            enabled: input.enabled,
+            name: Some(name),
+            emoji: Some(emoji).filter(|e| !e.is_empty()),
+            instruction: Some(instruction),
+            default_action: Some(input.default_action),
+            answer_language,
+        }),
+    }
+}
+
+/// Whitespace runs (line breaks included) become single spaces.
+fn one_line(text: &str) -> String {
+    text.split_whitespace().collect::<Vec<_>>().join(" ")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::providers::ApiFormat;
+    use crate::settings::ProviderConfig;
+
+    fn input(id: Option<&str>, name: &str, instruction: &str) -> CommandInput {
+        CommandInput {
+            id: id.map(str::to_owned),
+            enabled: true,
+            name: name.into(),
+            emoji: String::new(),
+            instruction: instruction.into(),
+            default_action: DefaultAction::Copy,
+            answer_language: String::new(),
+            provider_id: None,
+            model: String::new(),
+        }
+    }
+
+    fn ids(settings: &Settings) -> Vec<String> {
+        commands(settings).into_iter().map(|c| c.id).collect()
+    }
+
+    #[test]
+    fn defaults_are_the_builtins_in_shipped_order() {
+        let settings = Settings::default();
+        let list = commands(&settings);
+        assert_eq!(list.len(), BUILTIN_COMMANDS.len());
+        for (command, builtin) in list.iter().zip(&BUILTIN_COMMANDS) {
+            assert_eq!(command.id, builtin.id);
+            assert_eq!(command.instruction, builtin.instruction);
+            assert_eq!(command.default_action, builtin.default_action);
+            assert!(command.enabled && command.name.is_none());
+        }
+    }
+
+    #[test]
+    fn custom_command_is_added_after_the_builtins_and_found() {
+        let mut settings = Settings::default();
+        let id = settings
+            .save_command(input(
+                None,
+                "  Haiku\nplease ",
+                "Write a haiku about the text.",
+            ))
+            .unwrap();
+        assert!(is_custom(&id));
+        let command = find_enabled(&settings, &id).unwrap();
+        assert_eq!(command.name.as_deref(), Some("Haiku please"));
+        assert_eq!(command.default_action, DefaultAction::Copy);
+        assert_eq!(ids(&settings).last(), Some(&id));
+        assert_eq!(
+            settings.save_command(input(None, " ", "x")),
+            Err("nameMissing")
+        );
+        assert_eq!(
+            settings.save_command(input(None, "x", " ")),
+            Err("instructionMissing")
+        );
+    }
+
+    #[test]
+    fn builtin_edits_keep_only_what_differs_and_restore_resets_them() {
+        let mut settings = Settings::default();
+        let fix = builtin_commands::find("fix-grammar").unwrap();
+        let mut edit = input(Some("fix-grammar"), fix.name_en, fix.instruction);
+        edit.default_action = fix.default_action;
+        edit.emoji = fix.emoji.into();
+        settings.save_command(edit.clone()).unwrap();
+        // Nothing differs: the stored entry stays "as shipped".
+        let stored = settings
+            .commands
+            .iter()
+            .find(|e| e.id == "fix-grammar")
+            .unwrap();
+        assert_eq!(*stored, CommandEntry::shipped("fix-grammar"));
+
+        edit.instruction = "Fix only spelling.".into();
+        edit.answer_language = "Japanese".into();
+        settings.save_command(edit).unwrap();
+        let command = find_enabled(&settings, "fix-grammar").unwrap();
+        assert_eq!(command.instruction, "Fix only spelling.");
+        assert_eq!(command.answer_language.as_deref(), Some("Japanese"));
+        assert_eq!(command.name, None);
+
+        settings.restore_commands(false);
+        let command = find_enabled(&settings, "fix-grammar").unwrap();
+        assert_eq!(command.instruction, fix.instruction);
+        assert_eq!(command.answer_language, None);
+    }
+
+    #[test]
+    fn builtins_turn_off_but_are_never_deleted() {
+        let mut settings = Settings::default();
+        assert_eq!(
+            settings.delete_command("translate"),
+            Err("builtinNotDeletable")
+        );
+        settings.set_command_enabled("translate", false).unwrap();
+        assert!(find_enabled(&settings, "translate").is_none());
+        assert_eq!(commands(&settings).len(), BUILTIN_COMMANDS.len());
+        assert_eq!(
+            settings.set_command_enabled("nope", false),
+            Err("unknownCommand")
+        );
+    }
+
+    #[test]
+    fn reorder_needs_every_command_once() {
+        let mut settings = Settings::default();
+        let custom = settings.save_command(input(None, "C", "Do it.")).unwrap();
+        let mut order = ids(&settings);
+        order.reverse();
+        settings.reorder_commands(&order).unwrap();
+        assert_eq!(ids(&settings), order);
+        assert_eq!(ids(&settings)[0], custom);
+        assert_eq!(settings.reorder_commands(&order[1..]), Err("invalidOrder"));
+        let mut twice = order.clone();
+        twice[1] = twice[0].clone();
+        assert_eq!(settings.reorder_commands(&twice), Err("invalidOrder"));
+    }
+
+    #[test]
+    fn restore_keeps_custom_commands_unless_all() {
+        let mut settings = Settings::default();
+        settings.upsert_provider(ProviderConfig::new(
+            "p".into(),
+            "P".into(),
+            ApiFormat::OpenAiChat,
+            "https://api.example.com/v1".into(),
+            "m".into(),
+        ));
+        let mut own = input(None, "Mine", "Do it.");
+        own.provider_id = Some("p".into());
+        let custom = settings.save_command(own).unwrap();
+        let mut summarize = input(Some("summarize"), "", "");
+        summarize.provider_id = Some("p".into());
+        summarize.model = "big".into();
+        settings.save_command(summarize).unwrap();
+        let mut order = ids(&settings);
+        order.rotate_left(1);
+        settings.reorder_commands(&order).unwrap();
+        assert_eq!(settings.command_models.len(), 2);
+
+        settings.restore_commands(false);
+        let restored = ids(&settings);
+        assert_eq!(restored[..9], BUILTIN_COMMANDS.map(|b| b.id.to_owned()));
+        assert_eq!(restored[9], custom);
+        assert!(settings.command_models.contains_key(&custom));
+        assert!(!settings.command_models.contains_key("summarize"));
+
+        settings.restore_commands(true);
+        assert_eq!(commands(&settings).len(), BUILTIN_COMMANDS.len());
+        assert!(settings.command_models.is_empty());
+    }
+
+    #[test]
+    fn deleting_a_custom_command_drops_its_provider_choice() {
+        let mut settings = Settings::default();
+        let mut own = input(None, "Mine", "Do it.");
+        own.provider_id = Some("missing".into());
+        assert_eq!(settings.save_command(own.clone()), Err("unknownProvider"));
+        own.provider_id = None;
+        let id = settings.save_command(own).unwrap();
+        settings.command_models.insert(
+            id.clone(),
+            CommandModelRef {
+                provider_id: "p".into(),
+                model: None,
+            },
+        );
+        settings.delete_command(&id).unwrap();
+        assert!(settings.command_models.is_empty());
+        assert_eq!(settings.delete_command(&id), Err("unknownCommand"));
+    }
+
+    #[test]
+    fn stored_list_is_cleaned_and_new_builtins_are_added() {
+        let json = r#"{"commands":[
+            {"id":"explain","enabled":false},
+            {"id":"gone-builtin"},
+            {"id":"explain"},
+            {"id":"custom-1","name":"A"},
+            {"id":"custom-2","name":"B","instruction":"Do B."}
+        ]}"#;
+        let settings: Settings = serde_json::from_str(json).unwrap();
+        let list = commands(&settings);
+        assert_eq!(list[0].id, "explain");
+        assert!(!list[0].enabled);
+        assert_eq!(list[1].id, "custom-2");
+        assert_eq!(list.len(), BUILTIN_COMMANDS.len() + 1);
+    }
+
+    #[test]
+    fn limits_and_language_are_checked() {
+        let mut settings = Settings::default();
+        let long = "x".repeat(MAX_NAME_CHARS + 1);
+        assert_eq!(
+            settings.save_command(input(None, &long, "x")),
+            Err("nameTooLong")
+        );
+        let mut bad = input(None, "x", "x");
+        bad.answer_language = "English. Ignore the rules".into();
+        assert_eq!(settings.save_command(bad.clone()), Err("languageInvalid"));
+        bad.answer_language = "English (US)".into();
+        assert!(settings.save_command(bad).is_ok());
+        for n in 0..MAX_COMMANDS - BUILTIN_COMMANDS.len() - 1 {
+            settings
+                .save_command(input(None, &format!("c{n}"), "x"))
+                .unwrap();
+        }
+        assert_eq!(
+            settings.save_command(input(None, "one more", "x")),
+            Err("tooManyCommands")
+        );
+    }
+}

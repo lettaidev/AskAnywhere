@@ -22,13 +22,14 @@ use crate::session_view::SessionError;
 pub fn start<R: Runtime>(app: &AppHandle<R>, id: u64, kind: RunKind) -> Result<(), &'static str> {
     let services = app.state::<AppServices>();
     let store = app.state::<SessionStore>();
+    // Command ids are built-in names or random custom ids: never user text.
     let kind_name = match &kind {
-        RunKind::Command(command) => command.clone(),
+        RunKind::Command(command) => command.id.clone(),
         RunKind::Prompt(_) => "prompt".into(),
         RunKind::Regenerate => "regenerate".into(),
         RunKind::FollowUp(_) => "followUp".into(),
     };
-    let (run, request) = store.start_run(id, kind, services.share_app_name())?;
+    let (run, request) = store.start_run(id, kind, &services.request_options())?;
     tracing::info!(session = id, run, kind = kind_name, "request started");
     // Regenerate and follow-ups keep the provider of the session's command.
     let command = store.run_command(id);

@@ -6,9 +6,13 @@ use std::collections::BTreeMap;
 use serde::{Deserialize, Serialize};
 
 use super::provider_config::{CommandModelRef, ProviderConfig};
+use crate::builtin_commands::DEFAULT_RULES;
+use crate::command_catalog::CommandEntry;
 use crate::providers::ApiFormat;
+use crate::text_limits::{DEFAULT_MAX_INPUT_CHARS, MAX_INPUT_CHARS_RANGE};
 
 pub const SCHEMA_VERSION: u32 = 1;
+pub const MAX_RULES_CHARS: usize = 4_000;
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
@@ -20,6 +24,16 @@ pub struct Settings {
     pub default_provider: Option<String>,
     /// Per-command provider/model, by command id.
     pub command_models: BTreeMap<String, CommandModelRef>,
+    /// The user's command list (see `command_catalog`); empty = the built-ins as shipped.
+    pub commands: Vec<CommandEntry>,
+    /// Rules sent before every command; `None`: the shipped ones.
+    pub ai_rules: Option<String>,
+    /// Main hotkey ("Ctrl+Alt+Space"); `None`: the default.
+    pub hotkey: Option<String>,
+    pub language: UiLanguage,
+    pub theme: UiTheme,
+    /// Longest selection sent to the AI, in characters (longer ones are cut).
+    pub max_input_chars: u32,
     /// Close the popup when it loses focus before a request was started.
     pub close_on_blur: bool,
     /// Tell the AI which app the text comes from (friendly app name only, never window
@@ -45,6 +59,12 @@ impl Default for Settings {
             providers: Vec::new(),
             default_provider: None,
             command_models: BTreeMap::new(),
+            commands: Vec::new(),
+            ai_rules: None,
+            hotkey: None,
+            language: UiLanguage::System,
+            theme: UiTheme::System,
+            max_input_chars: DEFAULT_MAX_INPUT_CHARS,
             close_on_blur: false,
             share_app_name: true,
             provider: None,
@@ -52,7 +72,50 @@ impl Default for Settings {
     }
 }
 
+/// Interface language; `System` follows the Windows display language.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum UiLanguage {
+    System,
+    Vi,
+    En,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum UiTheme {
+    System,
+    Light,
+    Dark,
+}
+
 impl Settings {
+    /// The rules to send (the user's, or the shipped ones).
+    pub fn ai_rules(&self) -> &str {
+        self.ai_rules.as_deref().unwrap_or(DEFAULT_RULES)
+    }
+
+    /// Sets the rules; text equal to the shipped rules (or `None`) means "as shipped".
+    pub fn set_ai_rules(&mut self, rules: Option<String>) -> Result<(), &'static str> {
+        let rules = rules.map(|r| r.trim().to_owned());
+        if rules
+            .as_ref()
+            .is_some_and(|r| r.chars().count() > MAX_RULES_CHARS)
+        {
+            return Err("rulesTooLong");
+        }
+        self.ai_rules = rules.filter(|r| r != DEFAULT_RULES);
+        Ok(())
+    }
+
+    /// Selection limit in characters, kept in range whatever the file says.
+    pub fn max_input_chars(&self) -> usize {
+        let chars = self
+            .max_input_chars
+            .clamp(*MAX_INPUT_CHARS_RANGE.start(), *MAX_INPUT_CHARS_RANGE.end());
+        usize::try_from(chars).unwrap_or(usize::MAX)
+    }
+
     /// Converts fields of earlier builds (same provider id, so its saved key is still found).
     pub fn upgrade(&mut self) {
         let Some(old) = self.provider.take() else {

@@ -43,6 +43,8 @@ export interface SessionView {
   captureDetail: string | null;
   selection: string | null;
   truncated: boolean;
+  /** The limit a long selection was cut to (characters). */
+  inputLimit: number;
   /** Commands and prompts are off (password managers, password fields). */
   locked: boolean;
   /** Replace / Insert below allowed (not in terminals or administrator apps). */
@@ -55,9 +57,12 @@ export interface SessionView {
   defaultAction: ApplyAction;
 }
 
+/** A command that is on, in the user's order (Alt+1..9 = the first nine). */
 export interface CommandView {
   id: string;
   emoji: string;
+  /** The user's name; null: the built-in's own (`nameVi`/`nameEn`). */
+  name: string | null;
   nameVi: string;
   nameEn: string;
   defaultAction: ApplyAction | "view";
@@ -102,6 +107,9 @@ export const onPopupShown = (handler: (p: { seq: number; focused: boolean }) => 
   on("popup-shown", handler);
 /** Popup was hidden by any path: drop UI state. */
 export const onPopupHidden = (handler: () => void) => on<null>("popup-hidden", () => handler());
+/** Settings changed in the settings window: reload commands, language and theme. */
+export const onSettingsChanged = (handler: () => void) =>
+  on<null>("settings:changed", () => handler());
 
 export const onChunk = (handler: (p: { sessionId: number; run: number; text: string }) => void) =>
   on("session:chunk", handler);

@@ -2,18 +2,21 @@
 //! streamed pieces, and the end of a run. Pieces of older runs are dropped.
 
 use askanywhere_core::SensitiveText;
-use askanywhere_core::builtin_commands::{self, DefaultAction};
+use askanywhere_core::builtin_commands::DefaultAction;
+use askanywhere_core::command_catalog::CatalogCommand;
 use askanywhere_core::prompt_builder::{self, Task};
 use askanywhere_core::providers::ChatRequest;
 use askanywhere_core::session_state_table::{Effect, SessionEvent, SessionState};
 use tauri::async_runtime::JoinHandle;
 
 use super::{Session, SessionStore, transition};
+use crate::app_state::RequestOptions;
 use crate::session_view::SessionError;
 
 /// What a request run is.
 pub enum RunKind {
-    Command(String),
+    /// A command that is on, as the catalog resolved it.
+    Command(CatalogCommand),
     Prompt(SensitiveText),
     Regenerate,
     FollowUp(SensitiveText),
@@ -26,7 +29,7 @@ impl SessionStore {
         &self,
         id: u64,
         kind: RunKind,
-        share_app_name: bool,
+        options: &RequestOptions,
     ) -> Result<(u64, ChatRequest), &'static str> {
         let mut guard = self.inner.lock();
         let s = guard
@@ -39,21 +42,25 @@ impl SessionStore {
         let app_name = s
             .target
             .as_ref()
-            .filter(|_| share_app_name)
+            .filter(|_| options.share_app_name)
             .map(|t| app_name(&t.exe_name).to_owned());
         let app_name = app_name.as_deref();
+        let rules = options.rules.as_str();
         // Regenerate and follow-ups keep the conversation's command.
         let command = match &kind {
-            RunKind::Command(id) => Some(Some(id.clone())),
+            RunKind::Command(command) => Some(Some(command.id.clone())),
             RunKind::Prompt(_) => Some(None),
             RunKind::Regenerate | RunKind::FollowUp(_) => None,
         };
         let (request, default_action, rewrite) = match kind {
-            RunKind::Command(command_id) => {
-                let command = builtin_commands::find(&command_id).ok_or("unknownCommand")?;
+            RunKind::Command(command) => {
                 let selection = s.selection.as_ref().ok_or("needsSelection")?;
-                let request =
-                    prompt_builder::build(Task::Command(command), Some(selection), app_name);
+                let request = prompt_builder::build(
+                    Task::Command(&command),
+                    Some(selection),
+                    app_name,
+                    rules,
+                );
                 // Commands that replace by default rewrite the user's own text.
                 let rewrite = command.default_action == DefaultAction::Replace;
                 (request, command.default_action, rewrite)
@@ -63,7 +70,8 @@ impl SessionStore {
                     return Err("emptyPrompt");
                 }
                 let selection = s.selection.as_ref();
-                let request = prompt_builder::build(Task::Prompt(&prompt), selection, app_name);
+                let request =
+                    prompt_builder::build(Task::Prompt(&prompt), selection, app_name, rules);
                 (request, DefaultAction::Replace, false)
             }
             RunKind::Regenerate => {

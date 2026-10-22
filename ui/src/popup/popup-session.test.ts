@@ -14,6 +14,7 @@ function view(overrides: Partial<SessionView>): SessionView {
     captureDetail: "uia",
     selection: "x",
     truncated: false,
+    inputLimit: 20000,
     locked: false,
     pasteAllowed: true,
     interacted: false,

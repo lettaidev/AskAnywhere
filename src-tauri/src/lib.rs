@@ -4,6 +4,7 @@ mod answer_stream;
 mod app_state;
 mod capture_flow;
 mod hotkey_manager;
+mod hotkey_text;
 mod ipc;
 mod latency_stats;
 mod main_thread_watchdog;
@@ -18,6 +19,7 @@ mod provider_admin;
 mod provider_setup;
 mod session_store;
 mod session_view;
+mod settings_admin;
 mod settings_window;
 
 use std::time::Instant;
@@ -27,7 +29,7 @@ use tauri::{AppHandle, Manager, Runtime};
 
 use app_state::AppServices;
 use hotkey_manager::HotkeyManager;
-use ipc::{provider_commands, session_commands};
+use ipc::{provider_commands, session_commands, settings_commands};
 use popup_frame_timing::FrameTiming;
 use popup_window::PopupState;
 use session_store::SessionStore;
@@ -115,6 +117,18 @@ fn configure<R: Runtime>(builder: tauri::Builder<R>, process_start: Instant) -> 
             provider_commands::provider_set_default,
             provider_commands::provider_test,
             provider_commands::settings_reset,
+            settings_commands::ui_prefs,
+            settings_commands::settings_general,
+            settings_commands::setting_set,
+            settings_commands::hotkey_set,
+            settings_commands::commands_list,
+            settings_commands::command_save,
+            settings_commands::command_delete,
+            settings_commands::command_set_enabled,
+            settings_commands::commands_reorder,
+            settings_commands::commands_restore,
+            settings_commands::settings_export,
+            settings_commands::settings_import,
         ])
 }
 
@@ -134,8 +148,11 @@ pub fn run() {
         },
     ));
 
+    // Dialog and autostart are used from Rust only: no capability grants their JS commands.
     configure(builder, process_start)
         .plugin(hotkey_manager::plugin())
+        .plugin(tauri_plugin_dialog::init())
+        .plugin(tauri_plugin_autostart::Builder::new().build())
         .setup(|app| {
             // A missing/locked log file must never stop the app from starting.
             let log_dir = app.path().app_log_dir().ok();
@@ -149,7 +166,25 @@ pub fn run() {
             }
             popup_window::init(app.handle());
             popup_recovery::watch(app.handle());
-            app.state::<HotkeyManager>().register_all(app.handle());
+            let saved_hotkey = app
+                .state::<AppServices>()
+                .settings()
+                .and_then(|s| s.get().hotkey.clone());
+            if let Some(text) = saved_hotkey {
+                match hotkey_text::parse(&text) {
+                    Ok(shortcut) => app.state::<HotkeyManager>().set_initial(shortcut),
+                    Err(code) => tracing::warn!(code, "saved hotkey unusable; default used"),
+                }
+            }
+            let hotkeys = app.state::<HotkeyManager>();
+            hotkeys.register_all(app.handle());
+            // No tray yet: without a working hotkey the app could not be reached at all. The
+            // saved choice stays in settings; the General tab shows the default in use.
+            if !hotkeys.is_registered() && hotkeys.main() != hotkey_manager::main_hotkey() {
+                tracing::warn!("saved hotkey not registered; using the default");
+                hotkeys.set_initial(hotkey_manager::main_hotkey());
+                hotkeys.register_all(app.handle());
+            }
             main_thread_watchdog::spawn(app.handle().clone());
             app.state::<SessionStore>().warm_up();
             // Start the clipboard owner window now so the first capture does not wait for it.

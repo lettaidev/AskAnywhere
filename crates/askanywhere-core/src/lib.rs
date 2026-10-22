@@ -5,6 +5,7 @@
 
 pub mod app_rules;
 pub mod builtin_commands;
+pub mod command_catalog;
 pub mod logging;
 pub mod markdown_to_plain_text;
 pub mod prompt_builder;

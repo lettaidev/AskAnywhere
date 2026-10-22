@@ -38,7 +38,7 @@ export class PopupSession {
   }
 
   commandName(command: CommandView): string {
-    return language === "vi" ? command.nameVi : command.nameEn;
+    return command.name ?? (language === "vi" ? command.nameVi : command.nameEn);
   }
 
   /** Popup visible, selection being read: forget everything from before. */
@@ -51,6 +51,7 @@ export class PopupSession {
       captureDetail: null,
       selection: null,
       truncated: false,
+      inputLimit: 0,
       locked: true,
       pasteAllowed: false,
       interacted: false,

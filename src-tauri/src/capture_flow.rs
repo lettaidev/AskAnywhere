@@ -14,6 +14,7 @@ use askanywhere_platform::target_window::TargetWindow;
 use askanywhere_platform::windows::{capture_key_guard, caret_locator, target_window_info};
 use tauri::{AppHandle, Manager, Runtime};
 
+use crate::app_state::AppServices;
 use crate::hotkey_manager::{HotkeyManager, WorkToken};
 use crate::popup_frame_timing::elapsed_ms;
 use crate::session_store::SessionStore;
@@ -114,7 +115,11 @@ fn finish<R: Runtime>(
         return;
     }
     // Activate first: keys typed until then are swallowed instead of reaching the target.
-    if app.state::<SessionStore>().store_capture(seq, result) {
+    let max_chars = app.state::<AppServices>().max_input_chars();
+    if app
+        .state::<SessionStore>()
+        .store_capture(seq, result, max_chars)
+    {
         popup_window::activate(app, seq);
     }
     let swallowed = capture_key_guard::disarm();

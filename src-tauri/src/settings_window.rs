@@ -1,6 +1,6 @@
-//! The settings window: created when opened, destroyed when closed (no idle cost). Only the
-//! AI providers page for now. Its own capability file grants it the provider commands; it
-//! never sees session text.
+//! The settings window: created when opened, destroyed when closed (no idle cost). Tabs
+//! General / AI / Commands / Advanced. Its own capability file grants it the provider,
+//! preference, hotkey, command-list and export/import commands; it never sees session text.
 
 use tauri::{AppHandle, Manager, Runtime, WebviewUrl, WebviewWindowBuilder};
 

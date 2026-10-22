@@ -1,5 +1,6 @@
 import { mount } from "svelte";
 import "../lib/theme.css";
+import "./settings-form.css";
 import SettingsApp from "./settings-app.svelte";
 
 const target = document.getElementById("app");

@@ -20,7 +20,8 @@ const POPUP_ONLY: &[&str] = &[
     "open_link",
 ];
 
-/// Commands that change providers and keys: settings window only.
+/// Commands that change providers, keys, preferences, the hotkey or the command list, and
+/// export/import: settings window only.
 const SETTINGS_ONLY: &[&str] = &[
     "providers_list",
     "provider_upsert",
@@ -28,7 +29,21 @@ const SETTINGS_ONLY: &[&str] = &[
     "provider_set_default",
     "provider_test",
     "settings_reset",
+    "settings_general",
+    "setting_set",
+    "hotkey_set",
+    "commands_list",
+    "command_save",
+    "command_delete",
+    "command_set_enabled",
+    "commands_reorder",
+    "commands_restore",
+    "settings_export",
+    "settings_import",
 ];
+
+/// Language and theme: every app window.
+const SHARED: &[&str] = &["ui_prefs"];
 
 fn app() -> App<MockRuntime> {
     configure(mock_builder(), std::time::Instant::now())
@@ -95,6 +110,39 @@ fn only_the_settings_window_may_change_providers() {
             "{cmd} not denied for popup"
         );
         assert!(denied(invoke(&app, "other", cmd)), "{cmd} not denied");
+    }
+}
+
+#[test]
+fn both_windows_may_read_interface_preferences() {
+    let app = app();
+    for cmd in SHARED {
+        assert!(
+            invoke(&app, "popup", cmd).is_ok(),
+            "{cmd} refused for popup"
+        );
+        assert!(
+            invoke(&app, "settings", cmd).is_ok(),
+            "{cmd} refused for settings"
+        );
+        assert!(denied(invoke(&app, "other", cmd)), "{cmd} not denied");
+    }
+}
+
+/// Dialog, autostart (and dialog's fs dependency) are used from Rust only. Checked on the
+/// capability files: the mock app has no plugins, so invoking them proves nothing.
+#[test]
+fn rust_only_plugins_grant_nothing_to_windows() {
+    for (file, json) in [
+        ("popup.json", include_str!("../capabilities/popup.json")),
+        (
+            "settings.json",
+            include_str!("../capabilities/settings.json"),
+        ),
+    ] {
+        for plugin in ["dialog:", "autostart:", "fs:"] {
+            assert!(!json.contains(plugin), "{file} grants {plugin}");
+        }
     }
 }
 

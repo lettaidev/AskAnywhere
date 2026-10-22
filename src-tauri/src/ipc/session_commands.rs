@@ -5,7 +5,8 @@
 //! path); the slow parts (requests, pastes) run on tasks/workers.
 
 use askanywhere_core::SensitiveText;
-use askanywhere_core::builtin_commands::{BUILTIN_COMMANDS, DefaultAction};
+use askanywhere_core::builtin_commands::DefaultAction;
+use askanywhere_core::command_catalog;
 use askanywhere_core::session_state_table::{Effect, SessionEvent};
 use serde::Serialize;
 use tauri::{AppHandle, Manager, Runtime};
@@ -22,12 +23,13 @@ use crate::settings_window;
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct CommandView {
-    id: &'static str,
-    emoji: &'static str,
+    id: String,
+    emoji: String,
+    /// The user's name (`None`: the built-in's own, below).
+    name: Option<String>,
     name_vi: &'static str,
     name_en: &'static str,
-    /// `replace`, `insertBelow`, `copy` or `view`.
-    default_action: &'static str,
+    default_action: DefaultAction,
 }
 
 #[tauri::command]
@@ -35,22 +37,24 @@ pub fn session_view<R: Runtime>(app: AppHandle<R>) -> SessionView {
     app.state::<SessionStore>().view()
 }
 
-/// Built-in commands in Alt+1..9 order.
+/// Commands that are on, in Alt+1..9 order (the user's order).
 #[tauri::command]
-pub fn session_commands() -> Vec<CommandView> {
-    BUILTIN_COMMANDS
-        .iter()
+pub fn session_commands<R: Runtime>(app: AppHandle<R>) -> Vec<CommandView> {
+    let settings = app
+        .state::<AppServices>()
+        .settings()
+        .map(|s| s.get())
+        .unwrap_or_default();
+    command_catalog::commands(&settings)
+        .into_iter()
+        .filter(|c| c.enabled)
         .map(|c| CommandView {
+            name_vi: c.builtin.map_or("", |b| b.name_vi),
+            name_en: c.builtin.map_or("", |b| b.name_en),
             id: c.id,
             emoji: c.emoji,
-            name_vi: c.name_vi,
-            name_en: c.name_en,
-            default_action: match c.default_action {
-                DefaultAction::Replace => "replace",
-                DefaultAction::InsertBelow => "insertBelow",
-                DefaultAction::Copy => "copy",
-                DefaultAction::View => "view",
-            },
+            name: c.name,
+            default_action: c.default_action,
         })
         .collect()
 }
@@ -61,7 +65,13 @@ pub fn run_command<R: Runtime>(
     session_id: u64,
     command_id: String,
 ) -> Result<(), &'static str> {
-    answer_stream::start(&app, session_id, RunKind::Command(command_id))
+    let settings = app
+        .state::<AppServices>()
+        .settings()
+        .map(|s| s.get())
+        .unwrap_or_default();
+    let command = command_catalog::find_enabled(&settings, &command_id).ok_or("unknownCommand")?;
+    answer_stream::start(&app, session_id, RunKind::Command(command))
 }
 
 #[tauri::command]

@@ -1,241 +1,138 @@
 <script lang="ts">
-  import { onMount } from "svelte";
-  import { messageKey, t } from "../lib/i18n";
-  import ProviderForm from "../lib/provider-form.svelte";
-  import {
-    type ProvidersView,
-    type ProviderView,
-    providerDelete,
-    providerSetDefault,
-    providersList,
-    settingsReset,
-  } from "../lib/settings-client";
+  import { onMount, tick } from "svelte";
+  import { t } from "../lib/i18n";
+  import { providersList } from "../lib/settings-client";
+  import { applyPrefs, type UiPrefs, uiPrefs } from "../lib/ui-prefs";
+  import AdvancedTab from "./advanced-tab.svelte";
+  import AiTab from "./ai-tab.svelte";
+  import CommandsTab from "./commands-tab.svelte";
+  import GeneralTab from "./general-tab.svelte";
 
-  // Settings window, AI providers page (General/Commands/Advanced tabs come later).
-  // Changes apply to the next request: the popup reads settings per request.
+  // Settings window: General / AI / Commands / Advanced tabs. Tabs follow the ARIA tabs
+  // pattern (arrow keys, Home/End). A language change re-renders everything.
 
-  let view = $state<ProvidersView | null>(null);
-  /** Provider being edited: a provider, "new", or nothing. */
-  let editing = $state<ProviderView | "new" | null>(null);
-  let confirmDelete = $state<string | null>(null);
-  let confirmReset = $state(false);
-  let error = $state("");
+  const TABS = [
+    { id: "general", label: "tabs.general" },
+    { id: "ai", label: "tabs.ai" },
+    { id: "commands", label: "tabs.commands" },
+    { id: "advanced", label: "tabs.advanced" },
+  ] as const;
+  type Tab = (typeof TABS)[number]["id"];
 
-  async function load() {
-    view = await providersList();
-    if (view.providers.length === 0 && !view.readOnly) editing = "new";
+  let tab = $state<Tab>("general");
+  /** Bumped after a language change so every string is rendered again. */
+  let rendered = $state(0);
+
+  function prefsChanged(prefs: UiPrefs) {
+    applyPrefs(prefs);
+    rendered += 1;
   }
 
-  function refused(code: unknown) {
-    error = t(messageKey(`provider.error.${String(code)}`, "provider.error.notSaved"));
-  }
-
-  /** Runs a change, then reloads the list. */
-  function change(action: Promise<unknown>) {
-    error = "";
-    action.then(() => load()).catch(refused);
-  }
-
-  function remove(id: string) {
-    confirmDelete = null;
-    change(providerDelete(id));
-  }
-
-  function reset() {
-    confirmReset = false;
-    change(settingsReset());
-  }
-
-  function saved() {
-    editing = null;
-    load().catch(refused);
+  async function onTabKey(event: KeyboardEvent) {
+    const index = TABS.findIndex((item) => item.id === tab);
+    const next =
+      event.key === "ArrowRight"
+        ? (index + 1) % TABS.length
+        : event.key === "ArrowLeft"
+          ? (index + TABS.length - 1) % TABS.length
+          : event.key === "Home"
+            ? 0
+            : event.key === "End"
+              ? TABS.length - 1
+              : -1;
+    const target = TABS[next];
+    if (!target) return;
+    event.preventDefault();
+    tab = target.id;
+    await tick();
+    document.getElementById(`tab-${tab}`)?.focus();
   }
 
   onMount(() => {
-    load().catch(refused);
+    uiPrefs().then(prefsChanged, (e: unknown) => console.error("ui_prefs failed", e));
+    // Opened to set up a first provider: start on the AI tab.
+    providersList().then(
+      (view) => {
+        if (view.providers.length === 0) tab = "ai";
+      },
+      (e: unknown) => console.error("providers_list failed", e),
+    );
   });
 </script>
 
-<main class="settings">
-  <h1>{t("settings.providers")}</h1>
-  <p class="hint">{t("settings.providersHint")}</p>
-  {#if view?.readOnly}
-    <div class="warning" role="alert">
-      <p>{t("provider.readOnly")}</p>
-      {#if confirmReset}
-        <button type="button" onclick={reset}>{t("provider.resetConfirm")}</button>
-        <button type="button" onclick={() => (confirmReset = false)}>{t("form.cancel")}</button>
-      {:else}
-        <button type="button" onclick={() => (confirmReset = true)}>{t("provider.reset")}</button>
-      {/if}
-    </div>
-  {/if}
-  {#if error}
-    <p class="error" role="alert">{error}</p>
-  {/if}
-
-  {#if editing}
-    <ProviderForm
-      initial={editing === "new" ? null : editing}
-      readOnly={!!view?.readOnly}
-      onsaved={saved}
-      oncancel={() => (editing = null)}
-    />
-  {:else if view}
-    {#if view.providers.length === 0}
-      <p>{t("settings.noProviders")}</p>
-    {/if}
-    <ul class="providers">
-      {#each view.providers as provider (provider.id)}
-        <li>
-          <div class="summary">
-            <strong>{provider.name}</strong>
-            {#if provider.id === view.defaultId}<span class="badge">{t("settings.default")}</span>{/if}
-            <span class="meta">
-              {t(provider.apiFormat === "anthropic" ? "form.formatAnthropic" : "form.formatOpenai")} ·
-              {provider.model} · {t(provider.hasKey ? "settings.keySaved" : "settings.noKey")}
-            </span>
-            <span class="meta url">{provider.baseUrl}</span>
-          </div>
-          <div class="buttons">
-            {#if provider.id !== view.defaultId}
-              <button type="button" disabled={view.readOnly} onclick={() => change(providerSetDefault(provider.id))}>
-                {t("settings.makeDefault")}
-              </button>
-            {/if}
-            <button type="button" onclick={() => (editing = provider)}>{t("settings.edit")}</button>
-            {#if confirmDelete === provider.id}
-              <button type="button" class="danger" onclick={() => remove(provider.id)}>
-                {t("settings.deleteConfirm")}
-              </button>
-              <button type="button" onclick={() => (confirmDelete = null)}>{t("form.cancel")}</button>
-            {:else}
-              <button type="button" disabled={view.readOnly} onclick={() => (confirmDelete = provider.id)}>
-                {t("settings.delete")}
-              </button>
-            {/if}
-          </div>
-        </li>
+{#key rendered}
+  <div class="shell">
+    <div class="tabs" role="tablist" aria-label={t("tabs.label")} tabindex="-1" onkeydown={onTabKey}>
+      {#each TABS as item (item.id)}
+        <button
+          type="button"
+          role="tab"
+          id="tab-{item.id}"
+          aria-selected={tab === item.id}
+          aria-controls="tab-panel"
+          tabindex={tab === item.id ? 0 : -1}
+          onclick={() => (tab = item.id)}
+        >
+          {t(item.label)}
+        </button>
       {/each}
-    </ul>
-    <button type="button" class="primary" disabled={view.readOnly} onclick={() => (editing = "new")}>
-      {t("settings.add")}
-    </button>
-  {/if}
-</main>
+    </div>
+    <main>
+      <div id="tab-panel" class="tab-page" role="tabpanel" aria-labelledby="tab-{tab}">
+        {#if tab === "general"}
+          <GeneralTab onprefs={prefsChanged} />
+        {:else if tab === "ai"}
+          <AiTab />
+        {:else if tab === "commands"}
+          <CommandsTab />
+        {:else}
+          <AdvancedTab />
+        {/if}
+      </div>
+    </main>
+  </div>
+{/key}
 
 <style>
-  .settings {
+  .shell {
     display: flex;
     flex-direction: column;
-    gap: 10px;
-    max-width: 640px;
-    padding: 16px 20px;
+    max-width: 680px;
   }
 
-  h1 {
-    margin: 0;
-    font-size: 18px;
-  }
-
-  p {
-    margin: 0;
-  }
-
-  .hint,
-  .meta {
-    font-size: 12px;
-    opacity: 0.75;
-  }
-
-  .url {
-    overflow-wrap: anywhere;
-  }
-
-  .warning {
+  .tabs {
+    position: sticky;
+    top: 0;
+    z-index: 1;
     display: flex;
-    flex-wrap: wrap;
-    gap: 6px;
-    align-items: center;
-    padding: 8px;
-    border-left: 3px solid var(--warn);
-    background: var(--surface);
+    gap: 2px;
+    padding: 8px 20px 0;
+    background: var(--bg);
+    border-bottom: 1px solid var(--border);
   }
 
-  .warning p {
-    flex-basis: 100%;
-  }
-
-  .error {
-    color: var(--warn);
-  }
-
-  .providers {
-    display: flex;
-    flex-direction: column;
-    gap: 8px;
-    margin: 0;
-    padding: 0;
-    list-style: none;
-  }
-
-  .providers li {
-    display: flex;
-    flex-direction: column;
-    gap: 6px;
-    padding: 8px 10px;
-    border: 1px solid var(--border);
-    border-radius: 6px;
-  }
-
-  .summary {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 2px 8px;
-    align-items: baseline;
-  }
-
-  .summary .meta {
-    flex-basis: 100%;
-  }
-
-  .badge {
-    padding: 0 6px;
-    font-size: 11px;
-    color: #ffffff;
-    background: var(--accent);
-    border-radius: 8px;
-  }
-
-  .buttons {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 6px;
-  }
-
-  button {
-    align-self: flex-start;
-    padding: 4px 12px;
+  .tabs button {
+    padding: 6px 14px;
     font: inherit;
     font-size: 13px;
     color: inherit;
     background: transparent;
-    border: 1px solid var(--border);
-    border-radius: 4px;
+    border: none;
+    border-bottom: 2px solid transparent;
+    opacity: 0.75;
   }
 
-  button.primary {
-    color: #ffffff;
-    background: var(--accent);
-    border-color: var(--accent);
+  .tabs button[aria-selected="true"] {
+    border-bottom-color: var(--accent);
+    opacity: 1;
   }
 
-  button.danger {
-    color: var(--warn);
-    border-color: var(--warn);
+  .tabs button:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: -2px;
   }
 
-  button:disabled {
-    opacity: 0.4;
+  main {
+    padding: 16px 20px;
   }
 </style>
