@@ -6,8 +6,8 @@ incl. buffer, no hard deadline). macOS follows as a separate plan.
 | # | Phase | Effort | Status |
 |---|---|---|---|
 | 1 | Foundation scaffold | 2d | Done 2026-10-21 (releases repo deferred to before phase 7) |
-| 2 | Spike gate: capture, paste, perf (2a UI gate, 2b capture gate) | 6d | In progress — 2a passed 2026-10-21; 2b next |
-| 3 | Core loop | 8d | Pending |
+| 2 | Spike gate: capture, paste, perf (2a UI gate, 2b capture gate) | 6d | Done 2026-10-22 (2a: Tauri 2; 2b: all apps support, terminals Copy-only) |
+| 3 | Core loop | 8d | In progress |
 | 4 | Providers and secrets | 5d | Pending |
 | 5 | Commands and settings — **Beta-0 cut** (unsigned private beta) | 5d | Pending |
 | 6 | Context and per-app rules | 6d | Pending |
@@ -17,8 +17,10 @@ incl. buffer, no hard deadline). macOS follows as a separate plan.
 ## Gates & open decisions
 
 - Gate 2a: **passed 2026-10-21 — continue with Tauri 2** (p95 75 ms, total private WS
-  9–26 MB, core 3.9 MB, IME + focus pass). Open: focus after clipboard-path capture (2b).
-- Gate 2b: per-app capture/paste rulings; Word/Chrome/Notepad failure → stop or redesign.
+  9–26 MB, core 3.9 MB, IME + focus pass).
+- Gate 2b: **passed 2026-10-22** — every matrix app support (Word, Excel, Outlook classic/new,
+  Notepad, Chrome/Edge, Google Docs, Zalo, Telegram, VS Code); terminals Copy-only; elevated
+  targets refused. See `docs/app-compatibility-matrix.md`.
 - Code-signing vendor: decide before phase 8; blocks public release only.
 
 ## Changelog
@@ -29,3 +31,6 @@ incl. buffer, no hard deadline). macOS follows as a separate plan.
 - 2026-10-21 — Gate 2a: Ctrl+Alt+Space popup (non-activating show → verified focus, toggle
   hotkey, Esc hides), native title bar without max/min, WebView2 hidden-state hints,
   main-thread watchdog, latency/memory/CPU tools. Decision: Tauri 2.
+- 2026-10-22 — Gate 2b: UIA + clipboard capture (key guard, whitelisted snapshot/restore,
+  history/cloud exclusion tags), delayed-render paste with verified foreground and restore
+  after the target's read, clipboard-watcher settle wait, Copy-only terminals, app matrix pass.

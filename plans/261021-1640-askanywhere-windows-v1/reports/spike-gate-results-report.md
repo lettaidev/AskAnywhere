@@ -76,8 +76,61 @@ gain. No tune step needed.
 
 ## Gate 2b — Capture / paste
 
-Not started.
+Status: **passed 2026-10-22**. Code done (slices A–F of the phase file) + code review fixes
+(4 High, 7 Medium; `reports/from-code-reviewer-to-main-gate-2b-capture-paste-review-report.md`),
+automated checks green, manual app matrix passed (user). Terminals are Copy-only (user ruling
+2026-10-22). Dummy transform = uppercase (+ bold HTML copy so rich targets show HTML paste).
+
+### Manual round (user, 2026-10-22)
+
+All rows of `docs/app-compatibility-matrix.md` pass: capture, Replace, Insert below,
+clipboard restore and focus return in Word, Excel, Outlook classic/new, Notepad, Chrome,
+Edge, Zalo, Telegram, VS Code, Google Docs, delayed-paste target; Windows Terminal Copy-only
+with no ^C; elevated Notepad refused with a message. Typing guard (`1` right after the
+hotkey) and side-effect checks pass. Per-app log timings and Win+V per-setting values were
+not written down.
+
+**Rulings:** every app **support**; terminals support as Copy-only; elevated targets
+unsupported (by design). No app needs degrade/stop → phase 3 unblocked.
+
+### Automated checks (2026-10-22)
+
+| Check | Result |
+|---|---|
+| fmt, clippy `-D warnings`, `cargo test --workspace` | pass (app shell 21, core 5, platform 10) |
+| Real-clipboard round trip (`--ignored`): text + HTML + DIB + HDROP snapshot → restore → byte-identical | pass |
+| Delayed render: payload served on `WM_RENDERFORMAT`; reader in target pid detected, other readers not | pass |
+| svelte-check, vitest | 0 errors; 10/10 |
+| Release build + startup | installer 1.56 MB; startup 331–428 ms; memory with UIA warmed: core 3.6 MB, total 16.9 MB |
+| Notepad smoke (scripted keys) | capture via UIA 5–68 ms, popup visible 6–17 ms, ready 90–160 ms, activation 1st try; Replace → `HELLO SMOKE TEST`, payload read by Notepad, clipboard restored unchanged, paste 273 ms. Empty selection → Ctrl+C copies nothing → no restore (clipboard untouched) |
+
+Finding (fixed): `msrdc.exe` (Remote Desktop / WSLg clipboard sync) reads every new clipboard
+item at once and ignores the monitor-exclusion tag. Our Ctrl+V landed while it held the
+clipboard open, so Notepad's paste failed silently (payload never read; 3 s restore
+ceiling). Proven by probes: immediate data, tags, HTML and delayed rendering all paste fine
+with a 200 ms gap. Fix: after offering the payload wait 100 ms, then ≤ 300 ms until no app
+holds the clipboard open, then Ctrl+V. Log now names readers (`paste payload read …
+reader_exe`). Not testable by script: the typing guard (scripted keys are "injected" and
+pass by design) — needs a real keypress in the manual round.
+
+### Manual test procedure (per app in `docs/app-compatibility-matrix.md`)
+
+1. Put text on the clipboard first (e.g. copy the word `CANARY` somewhere).
+2. In the app, select a few words (include Vietnamese, e.g. `xin chào`) → Ctrl+Alt+Space.
+   Popup shows "Selection read via …", the selection and the UPPERCASE result.
+3. Replace → selection replaced by the uppercase text (bold where the app takes HTML).
+4. Again with Insert below → result on a new line under the selection; the original stays.
+5. After each paste: Ctrl+V somewhere neutral → must paste `CANARY` (clipboard restored).
+6. Typing guard: select text, press Ctrl+Alt+Space and immediately type `1` → the `1` must
+   not appear in the app (selection intact).
+7. Watch for side effects: DevTools opening, Office KeyTips/menu letters, terminal ^C,
+   VS Code "screen reader optimized" prompt, chat message sent by Insert below.
+8. Win+V (if history on): note whether the selected text or the result appears.
+9. Log lines to copy into the matrix: `selection captured … status detail capture_ms`,
+   `popup shown … outcome`, `paste finished … outcome paste_ms`
+   (`%LOCALAPPDATA%\com.askanywhere.app\logs\askanywhere.log`; no user text is logged).
 
 ## Unresolved questions
 
-- None blocking 2a. Open items carried into 2b/3/7: see Remaining risks 1–4.
+- None blocking. Open items carried into 3/7/8: 2a Remaining risks 2–6; Win+V values and
+  per-app timings to re-record in the phase 8 passes.

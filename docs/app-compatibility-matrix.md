@@ -5,18 +5,61 @@ Ruling per app: **support** · **degrade** (documented limitation, accepted) · 
 
 Legend: ✅ works · ⚠️ works with caveat · ❌ fails · — not tested.
 
+Capture method: UI Automation unless the app is skip-listed (Chromium/Electron/Qt chat apps,
+VS Code, new Outlook → clipboard, Ctrl+C). Terminals (Windows Terminal, classic console): UIA,
+else clipboard with Ctrl+Shift+C; results are **Copy-only** there (Enter or a multi-line
+paste would run commands).
+Insert below: Right → new line → paste; new line = Alt+Enter in Excel, Shift+Enter in Zalo
+and Telegram, Enter elsewhere (in web chat apps such as Slack/Teams/WhatsApp in a browser,
+Enter sends the message: record per app).
+
+Gate 2b run (2026-10-22): capture method column = designed path (UIA may fall back to the
+clipboard); per-app log timings were not recorded.
+
 | App (exe) | Capture method | Plain text | HTML/rich | Replace | Insert below | Clipboard restored | Focus return | Ruling | Notes |
 |---|---|---|---|---|---|---|---|---|---|
-| Word (`WINWORD.EXE`) | — | — | — | — | — | — | — | — | |
-| Excel cell edit (`EXCEL.EXE`) | — | — | — | — | — | — | — | — | |
-| Outlook classic (`OUTLOOK.EXE`) | — | — | — | — | — | — | — | — | |
-| New Outlook (`olk.exe`) | — | — | — | — | — | — | — | — | |
-| Notepad (`Notepad.exe`) | — | — | — | — | — | — | — | — | |
-| Chrome input (`chrome.exe`) | — | — | — | — | — | — | — | — | |
-| Edge input (`msedge.exe`) | — | — | — | — | — | — | — | — | |
-| Zalo (`Zalo.exe`) | — | — | — | — | — | — | — | — | |
-| Telegram (`Telegram.exe`) | — | — | — | — | — | — | — | — | |
-| VS Code (`Code.exe`) | — | — | — | — | — | — | — | — | |
+| Word (`WINWORD.EXE`) | UIA | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | support | user manual pass 2026-10-22 |
+| Excel cell edit (`EXCEL.EXE`) | UIA | ✅ | n/a | ✅ | ✅ | ✅ | ✅ | support | user manual pass 2026-10-22; new line = Alt+Enter |
+| Outlook classic (`OUTLOOK.EXE`) | UIA | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | support | user manual pass 2026-10-22 |
+| New Outlook (`olk.exe`) | clipboard | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | support | user manual pass 2026-10-22 |
+| Notepad (`Notepad.exe`) | UIA | ✅ | n/a | ✅ | ✅ | ✅ | ✅ | support | scripted smoke + user manual pass 2026-10-22; typing guard pass |
+| Chrome textarea (`chrome.exe`) | clipboard | ✅ | n/a | ✅ | ✅ | ✅ | ✅ | support | user manual pass 2026-10-22 |
+| Chrome contenteditable (`chrome.exe`) | clipboard | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | support | user manual pass 2026-10-22 |
+| Edge input (`msedge.exe`) | clipboard | ✅ | n/a | ✅ | ✅ | ✅ | ✅ | support | user manual pass 2026-10-22 |
+| Zalo (`Zalo.exe`) | clipboard | ✅ | n/a | ✅ | ✅ | ✅ | ✅ | support | user manual pass 2026-10-22; new line = Shift+Enter, no send |
+| Telegram (`Telegram.exe`) | clipboard | ✅ | n/a | ✅ | ✅ | ✅ | ✅ | support | user manual pass 2026-10-22; new line = Shift+Enter, no send |
+| VS Code (`Code.exe`) | clipboard | ✅ | n/a | ✅ | ✅ | ✅ | ✅ | support | user manual pass 2026-10-22 |
+| Windows Terminal (`WindowsTerminal.exe`) | UIA / Ctrl+Shift+C | ✅ | n/a | n/a | n/a | ✅ | ✅ | support (Copy-only) | user manual pass 2026-10-22; Replace/Insert disabled, no ^C |
+| Google Docs in Chrome | clipboard | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | support | user manual pass 2026-10-22 |
+| Elevated Notepad | — | — | — | — | — | ✅ | ✅ | unsupported | user manual pass 2026-10-22; message shown, nothing pasted |
+| Delayed-paste target (`tools/delayed-paste-test-target.ps1`) | UIA → clipboard | ✅ | n/a | ✅ | ✅ | ✅ | ✅ | support | user manual pass 2026-10-22 |
+
+## Known degradations (by design)
+
+- Only whitelisted clipboard formats are restored: text, HTML, RTF, DIB/DIBV5, PNG, file
+  lists (HDROP). App-private formats are dropped (e.g. Office's own formats, Explorer's
+  cut/copy marker: a restored "cut" file list pastes as a copy).
+- The target's own Ctrl+C during capture is a normal clipboard write, so it may appear in
+  Win+V history / cloud clipboard. Our writes (payload, restores) are tagged to stay out.
+- An app that reads the pasted data later than 3 s after Ctrl+V gets the restored (old)
+  clipboard instead.
+- Keys typed between the hotkey and the popup taking focus are dropped (not forwarded).
+- Paste waits ~100–400 ms after putting the payload on the clipboard, so clipboard watchers
+  (e.g. `msrdc.exe` for Remote Desktop/WSLg, which ignores the exclusion tag) are done
+  before Ctrl+V; otherwise the target's paste can fail silently.
+- Terminals: Replace / Insert below disabled (Copy only).
+- Quitting within ~3 s of a paste can leave the clipboard without the restored content (no
+  quit path yet; the tray Quit will wait for a running paste).
+
+## Clipboard history / cloud leak (record per test run)
+
+| Setting | Value |
+|---|---|
+| Clipboard history (`HKCU\Software\Microsoft\Clipboard\EnableClipboardHistory`) | |
+| Cloud sync | |
+| Capture via clipboard → entry in Win+V? | |
+| Paste payload → entry in Win+V? | |
+| Restore → extra entry in Win+V? | |
 
 ## Test environment
 

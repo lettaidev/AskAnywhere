@@ -1,7 +1,7 @@
 ---
 phase: 2
 title: "Spike gate: capture, paste, perf"
-status: in-progress
+status: completed
 priority: P1
 effort: "6d"
 dependencies: [1]
@@ -94,17 +94,53 @@ Each target app that fails 2b gets a ruling recorded in the gate report: **suppo
 11. Capture orchestrator.
 12. Matrix on Win11: Word, Excel cell edit, Outlook (classic + new), Notepad, Chrome textarea/contenteditable, Zalo, Telegram, VS Code; plus Windows Terminal, Google Docs, elevated Notepad, delayed-paste test target. Record Win+V leak. **Per-app rulings.**
 
+## 2b build slices (decided 2026-10-21)
+Order = dependency order; each slice ends green (fmt, clippy -D warnings, tests).
+- **A. Types + target + input** — `capture.rs`, `paste.rs`, `target_window.rs` (plain types,
+  no traits until a 2nd impl/fake needs them); `windows/target_window_info.rs` (foreground →
+  hwnd, pid, `GetProcessTimes` start, exe name, focus hwnd, elevated-vs-us, `ES_PASSWORD`;
+  `still_same()` re-check); `keyboard_input.rs` (single-array `SendInput`, modifier release
+  ≤300 ms + `0xE8` mask, all-keys-up wait); `capture_key_guard.rs` (low-level keyboard hook
+  on the main thread from hotkey until popup activation: swallows physical non-modifier key
+  presses so "1" never reaches the target; injected keys pass); `builtin_skip_lists.rs`
+  (skip-UIA, blocklist, terminal → Ctrl+Shift+C); `caret_locator.rs` (`rcCaret` → cursor).
+- **B. Clipboard** — `clipboard_snapshot.rs` (whitelist, worker thread + 500 ms deadline,
+  hung-owner + 64 MB checks, restore tagged no-history/no-cloud); `clipboard_owner_window.rs`
+  (message-only window on its own thread: owns our writes, serves `WM_RENDERFORMAT`, records
+  whether the opener is the target pid, sees `WM_DESTROYCLIPBOARD`); `clipboard_capture.rs`;
+  `clipboard_paste.rs`. Restore checks use clipboard *ownership* (owner pid/hwnd), not the
+  sequence number (delayed rendering by Office may bump it). Real-clipboard byte-compare tests
+  are `#[ignore]` (run manually: they touch the user's clipboard).
+- **C. UIA** — `uia_worker_pool.rs` (1 MTA worker, per-request reply channel = stale results
+  dropped, deadline → replace worker + 60 s per-pid cool-down), `uia_capture.rs` (focused
+  element in target pid, `IsPassword`, TextPattern selection, 200 ms UIA timeouts).
+- **D. `capture_orchestrator.rs`** — blocklist/elevated/password → UIA (unless skip) →
+  clipboard per strategy.
+- **E. App shell** — `capture_flow.rs` (session: target + capture result + uppercase dummy
+  transform; capture on a worker; activate popup after capture), `paste_flow.rs` (identity +
+  snapshot while popup visible → hide → keys up → delayed-render write → verify foreground →
+  `SendInput` → restore); hotkey states Idle/Capturing/Open/Applying (presses ignored while
+  Capturing/Applying, unless stuck > 5 s); commands `popup_capture_state`, `popup_apply`;
+  spike UI: capture status, selected text, result, Replace / Insert below / Copy.
+  Insert-below newline: Excel Alt+Enter, Zalo/Telegram Shift+Enter, else Enter.
+- **F. Tools + docs** — `tools/delayed-paste-test-target.ps1` (WinForms box reading the
+  clipboard 1 s after Ctrl+V), matrix doc + gate report 2b section; then manual matrix (user).
+
+Deferred to phase 3: UIA selection rect for caret placement; forwarding keys typed during
+capture into the popup (2b only drops them); re-showing the popup when a paste fails after
+hide (2b logs + restores the clipboard).
+
 ## Success Criteria (gate)
 - 2a:
-  - [x] Hotkey→visible p95 <200 ms (50 warm runs); popup gains focus ≥50/50 incl. after clipboard-path capture and when user clicks during capture (fallback state shown otherwise). — p95 74.7 ms, 51/51 focus, click-during-show pass; **after clipboard-path capture: verify in 2b**.
+  - [x] Hotkey→visible p95 <200 ms (50 warm runs); popup gains focus ≥50/50 incl. after clipboard-path capture and when user clicks during capture (fallback state shown otherwise). — p95 74.7 ms, 51/51 focus, click-during-show pass; after clipboard-path capture: pass in the 2b manual round (2026-10-22).
   - [x] IME works with Unikey, EVKey, built-in.
   - [x] Core <50 MB; total measured. Decision: **continue** (total ≤120 MB) / **tune** (≤2d) / **swap UI to Slint** (→ re-plan phases 3–7). — core 3.9 MB, total 9–26 MB → **continue with Tauri 2** (2026-10-21).
 - 2b:
-  - [ ] Capture + Replace + Insert green or ruled in all 8 apps.
-  - [ ] Clipboard restore byte-identical (whitelisted formats) in all 8 apps; delayed-paste target receives the result, not the old clipboard.
-  - [ ] No stray side effects (DevTools, KeyTips, SIGINT, VS Code screen-reader mode).
-  - [ ] Typing "1" immediately after hotkey never reaches the target app.
-  - [ ] Win+V/cloud leak behavior recorded.
+  - [x] Capture + Replace + Insert green or ruled in all 8 apps. — all support; terminals Copy-only, elevated targets unsupported (user manual round 2026-10-22).
+  - [x] Clipboard restore byte-identical (whitelisted formats) in all 8 apps; delayed-paste target receives the result, not the old clipboard. — automated round trip + manual round pass.
+  - [x] No stray side effects (DevTools, KeyTips, SIGINT, VS Code screen-reader mode).
+  - [x] Typing "1" immediately after hotkey never reaches the target app.
+  - [x] Win+V/cloud leak behavior recorded. — manual round pass; per-setting values not written down (re-record in phase 8 passes).
 
 ## Risk Assessment
 - Some apps lose selection when deactivated → ruling degrade (Insert-at-caret / Copy).

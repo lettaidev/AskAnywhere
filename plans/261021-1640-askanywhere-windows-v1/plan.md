@@ -54,8 +54,8 @@ Phase 2 = two timeboxed gates: **2a UI** (Tauri vs Slint) and **2b capture** (pe
 | Phase | Name | Depends on | Effort | Status |
 |-------|------|-----------|--------|--------|
 | 1 | [Foundation scaffold](./phase-01-foundation-scaffold.md) | — | 2d | Completed 2026-10-21 (releases repo deferred to before phase 7; CI pending first push) |
-| 2 | [Spike gate: capture, paste, perf](./phase-02-spike-gate-capture-paste-perf.md) | 1 | 6d (2a 1.5d + 2b 4.5d) | In progress — 2a passed 2026-10-21, continue with Tauri 2 ([gate report](./reports/spike-gate-results-report.md)); 2b next |
-| 3 | [Core loop](./phase-03-core-loop.md) | 2 (both gates pass) | 8d | Pending |
+| 2 | [Spike gate: capture, paste, perf](./phase-02-spike-gate-capture-paste-perf.md) | 1 | 6d (2a 1.5d + 2b 4.5d) | Completed 2026-10-22 — 2a: continue with Tauri 2; 2b: all 8 apps support (terminals Copy-only) ([gate report](./reports/spike-gate-results-report.md)) |
+| 3 | [Core loop](./phase-03-core-loop.md) | 2 (both gates pass) | 8d | In progress |
 | 4 | [Providers and secrets](./phase-04-providers-and-secrets.md) | 3 | 5d | Pending |
 | 5 | [Commands and settings](./phase-05-commands-and-settings.md) — **Beta-0 cut** | 4 | 5d | Pending |
 | 6 | [Context and per-app rules](./phase-06-context-and-per-app-rules.md) | 3, 5 | 6d | Pending |
@@ -176,3 +176,4 @@ Resolved without asking: corporate proxy → reqwest default (static system prox
 - Decision deltas checked: 5 (releases repo, signing deferred, OS floor 1809, proxy scope, effort 8→9d / total 55d)
 - Reconciled stale references: 0 remaining (scan: old Win10 22H2-only floor, signing procurement wording, generic GitHub Releases endpoint, 54/45-day totals, proxy/license open questions)
 - Unresolved contradictions: 0
+

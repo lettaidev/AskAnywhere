@@ -1,7 +1,8 @@
 # System Architecture
 
-Status: foundation scaffold. Sections marked _(planned)_ describe the target design from the
-v1 plan and are not implemented yet.
+Status: hotkey → capture → popup → paste works end to end with a stand-in transform
+(uppercase); AI providers, settings and tray come later. Sections marked _(planned)_
+describe the target design from the v1 plan and are not implemented yet.
 
 ## Process & crates
 
@@ -17,14 +18,14 @@ ui/ (Svelte, in WebView2) ──IPC (per-window capabilities)──► src-tauri
 | Crate | Owns | Must not |
 |---|---|---|
 | `askanywhere-core` | redaction (`SensitiveText`), logging; _(planned)_ settings, app rules, commands, prompt, providers, session, history, i18n | depend on `windows` or `tauri` (CI-enforced) |
-| `askanywhere-platform` | `ffi_guard!`, DLL hardening; _(planned)_ capture orchestrator, UIA, clipboard, paste, input, caret, keyring | contain product logic |
-| `src-tauri` | windows, plugins, IPC commands + capabilities, navigation guard; _(planned)_ hotkey manager, tray | contain Win32 calls |
+| `askanywhere-platform` | `ffi_guard!`, DLL hardening, target window identity, capture orchestrator (UIA worker pool, clipboard capture), clipboard snapshot/restore + owner window (delayed rendering), paste, keyboard input + capture key guard, caret, built-in app lists; _(planned)_ keyring | contain product logic |
+| `src-tauri` | windows, plugins, IPC commands + capabilities, navigation guard, hotkey manager (busy/stuck rules), capture/paste flows, popup session state; _(planned)_ tray | contain Win32 calls |
 
 ## Windows
 
 | Label | Created | Notes |
 |---|---|---|
-| `popup` | at startup from `tauri.conf.json`, hidden | `visible:false`, undecorated, no taskbar, always-on-top, `focus:false`; pre-warmed for < 200 ms show |
+| `popup` | at startup from `tauri.conf.json`, hidden | `visible:false`, native title bar (no max/min), no taskbar, always-on-top, `focus:false`; pre-warmed for < 200 ms show |
 | `settings`, `onboarding`, `history` | _(planned)_ on demand | each gets its own capability file |
 
 ## Security baseline
@@ -60,10 +61,23 @@ current file and retries after 60 s. User text is `SensitiveText` (`Debug`/`Disp
 `<redacted len=N>`); keys will be `secrecy::SecretString`. Data/log paths come only from
 Tauri path APIs so the NSIS uninstaller can remove them.
 
-## Main flow _(planned)_
+## Main flow
 
-Hotkey (`Ctrl+Alt+Space`) → capture target window identity → UIA selection read (skip-list
-for Chromium/Electron) or clipboard Ctrl+C fallback with whitelisted snapshot/restore →
-popup near caret → provider stream → Replace/Insert: fresh snapshot → delayed-render
-clipboard write → verified foreground → single `SendInput` → restore only if clipboard
-unchanged. Details: `plans/261021-1640-askanywhere-windows-v1/phase-02…`.
+1. **Hotkey** (`Ctrl+Alt+Space`, main thread): ignored while a capture/paste runs (released
+   after 10 s as stuck; run tokens stop a late run from touching a newer one). Record the
+   target (foreground hwnd + pid + start time, Store-app content pid, elevation, terminal,
+   password edit), arm the key guard (low-level hook swallows typed keys until the popup has
+   focus), show the popup without activation at the caret (else cursor).
+2. **Capture** (worker): blocklist / elevated / password → unsupported. UIA on a replaceable
+   worker (400 ms deadline, 60 s per-app cool-down) unless skip-listed (Chromium/Electron/Qt
+   chat apps, VS Code, new Outlook). Fallback: modifiers released → whitelisted clipboard
+   snapshot (500 ms, hung-owner and 64 MB checks) → one `SendInput` Ctrl+C (Ctrl+Shift+C in
+   terminals) → copy must come from the target → restore while the copy is still the target's.
+3. **Ready** (main thread): store result, activate popup (verified), disarm the key guard.
+4. **Replace / Insert below** (worker): identity + snapshot while the popup is up (failure →
+   popup stays, Copy offered) → hide hands the foreground back → keys up → payload offered by
+   our clipboard owner window with delayed rendering (HTML + text, kept out of history/cloud)
+   → foreground + focus verified → one `SendInput` batch → restore after the target read it
+   (+150 ms) or 3 s, only while we still own the clipboard. Terminals are Copy-only.
+
+Per-app results: `docs/app-compatibility-matrix.md`.
