@@ -9,7 +9,7 @@ incl. buffer, no hard deadline). macOS follows as a separate plan.
 | 2 | Spike gate: capture, paste, perf (2a UI gate, 2b capture gate) | 6d | Done 2026-10-22 (2a: Tauri 2; 2b: all apps support, terminals Copy-only) |
 | 3 | Core loop | 8d | In progress |
 | 4 | Providers and secrets | 5d | In progress (built; manual round pending) |
-| 5 | Commands and settings — **Beta-0 cut** (unsigned private beta) | 5d | Pending |
+| 5 | Commands and settings — **Beta-0 cut** (unsigned private beta) | 5d | In progress (built; manual round + tester distribution pending) |
 | 6 | Context and per-app rules | 6d | Pending |
 | 7 | Product shell (tray, onboarding, history, updater, About) | 5d | Pending |
 | 8 | Hardening and release (signed) | 9d | Pending |

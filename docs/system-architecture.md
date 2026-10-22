@@ -18,16 +18,16 @@ ui/ (Svelte, in WebView2) ──IPC (per-window capabilities)──► src-tauri
 
 | Crate | Owns | Must not |
 |---|---|---|
-| `askanywhere-core` | redaction (`SensitiveText`), logging, settings store, app rules, built-in commands, prompt builder, providers (OpenAI Chat + Anthropic Messages protocols over one stream driver, HTTP policy, SSE), session state table, Markdown → plain text; _(planned)_ history | depend on `windows` or `tauri` (CI-enforced) |
+| `askanywhere-core` | redaction (`SensitiveText`), logging, settings store + export/import, app rules, built-in commands + user command catalog, prompt builder, providers (OpenAI Chat + Anthropic Messages protocols over one stream driver, HTTP policy, SSE), session state table, Markdown → plain text; _(planned)_ history | depend on `windows` or `tauri` (CI-enforced) |
 | `askanywhere-platform` | `ffi_guard!`, DLL hardening, target window identity, capture orchestrator (UIA worker pool, clipboard capture), clipboard snapshot/restore + owner window (delayed rendering), paste, keyboard input + capture key guard, caret, credential store, durable file replace, foreground watch, browser launcher, WebView2 crash watch | contain product logic |
-| `src-tauri` | windows, plugins, IPC commands + capabilities, navigation guard, hotkey manager (busy/stuck rules), capture/paste flows, session store + answer stream, provider setup/admin, settings window, popup recovery; _(planned)_ tray | contain Win32 calls |
+| `src-tauri` | windows, plugins, IPC commands + capabilities, navigation guard, hotkey manager (busy/stuck rules, hotkey change), capture/paste flows, session store + answer stream, provider setup/admin, settings admin + window, popup recovery; _(planned)_ tray | contain Win32 calls |
 
 ## Windows
 
 | Label | Created | Notes |
 |---|---|---|
 | `popup` | at startup from `tauri.conf.json`, hidden | `visible:false`, native title bar (no max/min), no taskbar, always-on-top, `focus:false`; pre-warmed for < 200 ms show |
-| `settings` | on demand (popup setup prompt), destroyed on close | AI providers page only for now; capability `settings.json` grants provider commands, no session commands |
+| `settings` | on demand (popup setup prompt, Settings link, Ctrl+,), destroyed on close | tabs General / AI / Commands / Advanced; capability `settings.json` grants provider, preference, hotkey, command-list and export/import commands, no session commands |
 | `onboarding`, `history` | _(planned)_ on demand | each gets its own capability file |
 
 ## Security baseline
@@ -66,7 +66,7 @@ Tauri path APIs so the NSIS uninstaller can remove them.
 
 ## Main flow
 
-1. **Hotkey** (`Ctrl+Alt+Space`, main thread): ignored while a capture/paste runs (released
+1. **Hotkey** (default `Ctrl+Alt+Space`, changeable without restart; main thread): ignored while a capture/paste runs (released
    after 10 s as stuck; run tokens stop a late run from touching a newer one) or while the
    popup page is not loaded. Record the target (foreground hwnd + pid + start time, Store-app
    content pid, elevation, terminal, password edit), resolve its app rule, arm the key guard
@@ -78,11 +78,14 @@ Tauri path APIs so the NSIS uninstaller can remove them.
    (Chromium/Electron/Qt chat apps, VS Code, new Outlook). Fallback: modifiers released →
    whitelisted clipboard snapshot (500 ms, hung-owner and 64 MB checks) → one `SendInput`
    Ctrl+C (Ctrl+Shift+C in terminals) → copy must come from the target → restore while the
-   copy is still the target's. Text over 20 000 characters is cut (popup warns).
+   copy is still the target's. Text over the input limit (20 000 characters by default,
+   1 000–100 000 in Advanced) is cut (popup warns).
 3. **Ready** (main thread): store the result in the session, activate the popup (verified),
    disarm the key guard. Empty selection → "ask anything" (commands off).
-4. **Request** (async task): command (Alt+1..9) or prompt → `prompt_builder` (fixed rules +
-   command instruction + app name; user text inside `<text-{nonce}>` markers) →
+4. **Request** (async task): command (Alt+1..9 = first nine commands that are on, in the
+   user's order) or prompt → `prompt_builder` (user-editable rules + the fixed "text is data"
+   rule + command instruction + optional answer language + app name; user text inside
+   `<text-{nonce}>` markers) →
    provider of the command (per-command choice, else the default provider; regenerate and
    follow-ups keep it) → `Provider::stream` in its API format: OpenAI Chat
    (`{base}/chat/completions`, Bearer) or Anthropic Messages (`{base}/v1/messages`,
@@ -131,12 +134,31 @@ popup never shows previous content.
   origin, so a changed URL never receives the old key; changing the origin or deleting the
   provider deletes the old key. Only the settings window can save or remove keys (keep /
   replace / clear); no command returns one (the window sees `hasKey`).
-- Settings window (`settings` label, own capability): created on open (from the popup's
-  setup prompt; built off the main thread, which would deadlock on Windows), destroyed on
-  close. Providers list, shared provider form with presets (OpenAI, Anthropic, DeepSeek in
-  both formats, OpenRouter, Gemini via its OpenAI-compatible endpoint, Ollama, LM Studio,
-  Custom), endpoint preview, Test connection (model list; servers without one get a small
-  non-streaming request).
+- Commands (`settings.commands`, `command_catalog`): the 9 built-ins stored as overrides by id
+  (unset field = shipped text, so later fixes arrive; off, never deleted) plus custom
+  commands (`custom-<random>`); list order = Alt+N order; built-ins missing from the list are
+  appended. Fields: name, emoji, instruction, default action, answer language, provider/model
+  (`command_models`). Restore: built-ins only (custom kept) or all.
+- Preferences: `ai_rules` (`None` = shipped), `hotkey` (`None` = default; Ctrl or Alt
+  required), `language` (system/vi/en), `theme` (system/light/dark, `data-theme` on both
+  windows), `max_input_chars`, `close_on_blur`. Every settings-window change emits
+  `settings:changed` to the warm popup, which reloads commands and preferences.
+- Hotkey change: the new hotkey is registered before the old one is released (taken by
+  another app → old one stays, "already used"); while paused it is only stored.
+- Export/import (Advanced; Rust file dialogs via `tauri-plugin-dialog`, no JS permissions):
+  export = settings JSON (keys never in it). Import (≤ 1 MB, newer schema refused) merges:
+  providers get new ids and no key (a file can never route a saved key elsewhere), built-ins
+  merge by id, custom commands are added under new ids, preferences are taken; the file's
+  hotkey applies only if it registers. Every entry is checked like an edit.
+- Launch at startup: `tauri-plugin-autostart` (HKCU Run entry is the source of truth, Rust
+  only).
+- Settings window (`settings` label, own capability): created on open (popup setup prompt,
+  Settings link, Ctrl+,; built off the main thread, which would deadlock on Windows),
+  destroyed on close; opens on the AI tab while no provider exists. AI tab: providers list,
+  shared provider form with presets (OpenAI, Anthropic, DeepSeek in both formats,
+  OpenRouter, Gemini via its OpenAI-compatible endpoint, Ollama, LM Studio, Custom), endpoint
+  preview, Test connection (model list; servers without one get a small non-streaming
+  request), global rules.
 - HTTP: reqwest with OS TLS (schannel: Windows certificate store), system proxy, no
   redirects, `http://` only to loopback (never through a proxy), no `user:pass@` URLs,
   connect 10 s, first stream event 30 s (per provider), idle 60 s; keep-alive pings never

@@ -6,7 +6,8 @@ near the caret runs a command or free prompt against your own AI provider → **
 
 Status: **pre-alpha** — the core loop works (capture → your AI provider → streamed answer →
 Replace / Insert below / Copy). Providers (any OpenAI- or Anthropic-compatible server, cloud or
-local, key optional) are set up in the settings window. Commands/general settings and tray are
+local, key optional), commands (edit, reorder, custom), hotkey, language, theme and
+export/import live in the settings window (popup → Settings or Ctrl+,). Tray and onboarding are
 next. See
 [development roadmap](docs/development-roadmap.md).
 
@@ -18,7 +19,7 @@ Tauri 2 · Rust (cargo workspace) · Svelte 5 + Vite + TypeScript · pnpm. Windo
 crates/askanywhere-core/      platform-agnostic logic (never depends on windows/tauri)
 crates/askanywhere-platform/  OS integration (Windows impl under src/windows/)
 src-tauri/                    app shell: windows, IPC commands + capabilities, plugins
-ui/                           Svelte UI (popup now; settings/onboarding/history later)
+ui/                           Svelte UI (popup, settings window; onboarding/history later)
 docs/                         architecture, standards, roadmap, app compatibility matrix
 ```
 
