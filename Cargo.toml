@@ -13,6 +13,7 @@ publish = false
 askanywhere-core = { path = "crates/askanywhere-core" }
 askanywhere-platform = { path = "crates/askanywhere-platform" }
 parking_lot = "0.12"
+secrecy = "0.10"
 tracing = "0.1"
 tracing-subscriber = { version = "0.3", default-features = false, features = ["fmt", "std", "registry"] }
 # Same version as tauri/wry/webview2-com (one copy of the Windows bindings in the build).

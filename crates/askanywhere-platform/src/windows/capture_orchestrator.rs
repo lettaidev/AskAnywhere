@@ -1,10 +1,9 @@
-//! Decides how a selection is captured: safety checks, then UI Automation (unless the app
-//! is skip-listed), then the clipboard. Per-app knowledge lives in `builtin_skip_lists`,
-//! never in the clipboard code.
+//! Decides how a selection is captured: safety checks, then UI Automation (unless the app's
+//! rule says clipboard only), then the clipboard. Per-app knowledge comes in as the
+//! `CaptureStrategy` from the app rules, never from the clipboard code.
 
 use crate::capture::{CaptureMethod, CaptureResult, CaptureStrategy, UnsupportedReason};
 use crate::target_window::TargetWindow;
-use crate::windows::builtin_skip_lists::{is_blocked, skips_uia};
 use crate::windows::clipboard_capture;
 use crate::windows::uia_capture::UiaSelection;
 use crate::windows::uia_worker_pool::UiaWorkerPool;
@@ -25,9 +24,6 @@ impl CaptureOrchestrator {
     /// deadline + clipboard waits), usually far less; never call it on the UI thread.
     pub fn capture(&self, target: &TargetWindow, strategy: CaptureStrategy) -> CaptureResult {
         let unsupported = CaptureResult::Unsupported;
-        if is_blocked(&target.exe_name) {
-            return unsupported(UnsupportedReason::Blocked);
-        }
         if target.elevated {
             return unsupported(UnsupportedReason::Elevated);
         }
@@ -35,8 +31,7 @@ impl CaptureOrchestrator {
             return unsupported(UnsupportedReason::PasswordField);
         }
 
-        let try_uia = matches!(strategy, CaptureStrategy::Auto | CaptureStrategy::UiaOnly)
-            && !skips_uia(&target.exe_name);
+        let try_uia = matches!(strategy, CaptureStrategy::Auto | CaptureStrategy::UiaOnly);
         if try_uia {
             match self.uia.read_selection(target) {
                 Some(UiaSelection::Selected(text)) => {

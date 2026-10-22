@@ -3,69 +3,111 @@ import { listen, type UnlistenFn } from "@tauri-apps/api/event";
 
 // Typed wrappers for app commands and events. Command names must match `APP_COMMANDS` in
 // src-tauri/build.rs, and each window may only call what its capability file grants.
-
-/** Popup hides itself. */
-export function popupDismiss(): Promise<void> {
-  return invoke<void>("popup_dismiss");
-}
+// Session commands take the session id; Rust ignores calls for a closed or older session.
 
 /** First painted frame after show `seq` (0 = initial page load), for latency measurement. */
 export function popupFramePresented(seq: number, hasFocus: boolean): Promise<void> {
   return invoke<void>("popup_frame_presented", { seq, hasFocus });
 }
 
-export type CaptureStatus = "none" | "capturing" | "selected" | "empty" | "unsupported";
+export type SessionState =
+  | "none"
+  | "capturing"
+  | "ready"
+  | "streaming"
+  | "done"
+  | "failed"
+  | "stopped"
+  | "applying";
 
-/** Captured selection and result (Rust `CaptureView`). Holds user text: never log it. */
-export interface CaptureView {
-  seq: number;
-  status: CaptureStatus;
-  /** Capture method (`uia`/`clipboard`) or unsupported reason. */
+export type ApplyAction = "replace" | "insertBelow" | "copy";
+
+export interface ErrorView {
+  /** `noProvider`, `keyUnavailable`, `invalidUrl`, `connect`, `timeout`, `http`, … */
+  code: string;
+  status: number | null;
+  /** The provider's own message: show as text, never log. */
   detail: string | null;
+}
+
+/** The open session (Rust `SessionView`). Holds user and AI text: never log it. */
+export interface SessionView {
+  sessionId: number;
+  state: SessionState;
+  capture: "capturing" | "selected" | "empty" | "unsupported";
+  /** Capture method (`uia`/`clipboard`) or unsupported reason. */
+  captureDetail: string | null;
   selection: string | null;
-  result: string | null;
-  /** False in terminals, where results are Copy-only. */
+  truncated: boolean;
+  /** Commands and prompts are off (password managers, password fields). */
+  locked: boolean;
+  /** Replace / Insert below allowed (not in terminals or administrator apps). */
   pasteAllowed: boolean;
+  /** The user went back to the app: Replace will copy instead. */
+  interacted: boolean;
+  run: number;
+  answer: string;
+  error: ErrorView | null;
+  defaultAction: ApplyAction;
 }
 
-export function popupCaptureState(): Promise<CaptureView> {
-  return invoke<CaptureView>("popup_capture_state");
+export interface CommandView {
+  id: string;
+  emoji: string;
+  nameVi: string;
+  nameEn: string;
+  defaultAction: ApplyAction | "view";
 }
 
-export type ApplyMode = "replace" | "insertBelow";
+export interface ProviderStatus {
+  configured: boolean;
+  baseUrl: string | null;
+  model: string | null;
+  hasKey: boolean;
+  readOnly: boolean;
+}
 
-/** Pastes the result into the source app; the popup hides when the paste starts. */
-export function popupApply(mode: ApplyMode): Promise<void> {
-  return invoke<void>("popup_apply", { mode });
+export const sessionView = () => invoke<SessionView>("session_view");
+export const sessionCommands = () => invoke<CommandView[]>("session_commands");
+export const runCommand = (sessionId: number, commandId: string) =>
+  invoke<void>("run_command", { sessionId, commandId });
+export const sendPrompt = (sessionId: number, text: string) =>
+  invoke<void>("send_prompt", { sessionId, text });
+export const followUp = (sessionId: number, text: string) =>
+  invoke<void>("follow_up", { sessionId, text });
+export const regenerate = (sessionId: number) => invoke<void>("regenerate", { sessionId });
+export const stop = (sessionId: number) => invoke<void>("stop", { sessionId });
+export const apply = (sessionId: number, action: ApplyAction) =>
+  invoke<void>("apply", { sessionId, action });
+export const closePopup = (sessionId: number) => invoke<void>("close_popup", { sessionId });
+export const openLink = (url: string) => invoke<void>("open_link", { url });
+export const providerStatus = () => invoke<ProviderStatus>("provider_status");
+/** Temporary setup form; an empty key keeps the saved one. Rejects with an error code. */
+export const providerSave = (baseUrl: string, model: string, apiKey: string | null) =>
+  invoke<void>("provider_save", { baseUrl, model, apiKey });
+/** Replaces an unusable settings file with defaults (after the user confirmed). */
+export const settingsReset = () => invoke<void>("settings_reset");
+
+function on<T>(event: string, handler: (payload: T) => void): Promise<UnlistenFn> {
+  return listen<T>(event, (e) => handler(e.payload));
 }
 
 /** Popup became visible; the selection is being read (no focus yet). */
-export function onPopupCapturing(handler: (seq: number) => void): Promise<UnlistenFn> {
-  return listen<{ seq: number }>("popup-capturing", (event) => handler(event.payload.seq));
-}
+export const onPopupCapturing = (handler: (p: { seq: number }) => void) =>
+  on("popup-capturing", handler);
+/** Popup ready; `focused` false when activation could not be verified. */
+export const onPopupShown = (handler: (p: { seq: number; focused: boolean }) => void) =>
+  on("popup-shown", handler);
+/** Popup was hidden by any path: drop UI state. */
+export const onPopupHidden = (handler: () => void) => on<null>("popup-hidden", () => handler());
 
-/** Payload of the `popup-apply-failed` event: paste did not start, popup stays. */
-export interface ApplyFailed {
-  seq: number;
-  outcome: string;
-}
-
-export function onPopupApplyFailed(handler: (payload: ApplyFailed) => void): Promise<UnlistenFn> {
-  return listen<ApplyFailed>("popup-apply-failed", (event) => handler(event.payload));
-}
-
-/** Payload of the `popup-shown` event (Rust `PopupShown`). */
-export interface PopupShown {
-  seq: number;
-  /** False when activation could not be verified: show the "click to focus" state. */
-  focused: boolean;
-}
-
-export function onPopupShown(handler: (payload: PopupShown) => void): Promise<UnlistenFn> {
-  return listen<PopupShown>("popup-shown", (event) => handler(event.payload));
-}
-
-/** Popup was hidden by any path (Esc, hotkey, Alt+F4): drop UI state. */
-export function onPopupHidden(handler: () => void): Promise<UnlistenFn> {
-  return listen("popup-hidden", () => handler());
-}
+export const onChunk = (handler: (p: { sessionId: number; run: number; text: string }) => void) =>
+  on("session:chunk", handler);
+export const onDone = (handler: (p: { sessionId: number; run: number }) => void) =>
+  on("session:done", handler);
+export const onError = (
+  handler: (p: { sessionId: number; run: number; error: ErrorView }) => void,
+) => on("session:error", handler);
+/** Apply left everything unchanged (`copiedInstead`, `copyFailed`, paste outcomes). */
+export const onApplyNotice = (handler: (p: { sessionId: number; outcome: string }) => void) =>
+  on("session:apply-notice", handler);

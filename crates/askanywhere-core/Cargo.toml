@@ -8,12 +8,23 @@ license.workspace = true
 publish.workspace = true
 
 [dependencies]
+bytes = "1"
+futures-util = { version = "0.3", default-features = false, features = ["std"] }
+getrandom = "0.4"
 parking_lot.workspace = true
+pulldown-cmark = { version = "0.13", default-features = false }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+# OS TLS (Windows schannel: system certificate store), system proxy, streaming bodies.
+reqwest = { version = "0.13", default-features = false, features = ["native-tls", "http2", "system-proxy", "json", "stream"] }
+secrecy.workspace = true
+tokio = { version = "1", features = ["time"] }
 tracing.workspace = true
 tracing-subscriber.workspace = true
 
 [dev-dependencies]
 tempfile = "3"
+tokio = { version = "1", features = ["macros", "rt", "net", "io-util"] }
 
 [lints]
 workspace = true

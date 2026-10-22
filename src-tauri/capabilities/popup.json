@@ -1,14 +1,24 @@
 {
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "popup",
-  "description": "Popup window: only the commands it needs. Never settings/secrets commands.",
+  "description": "Popup window: only the commands it needs. Never settings/secrets reads (provider-save is the temporary write-only setup form).",
   "local": true,
   "windows": ["popup"],
   "permissions": [
-    "allow-popup-dismiss",
     "allow-popup-frame-presented",
-    "allow-popup-capture-state",
-    "allow-popup-apply",
+    "allow-open-link",
+    "allow-session-view",
+    "allow-session-commands",
+    "allow-run-command",
+    "allow-send-prompt",
+    "allow-follow-up",
+    "allow-regenerate",
+    "allow-stop",
+    "allow-apply",
+    "allow-close-popup",
+    "allow-provider-status",
+    "allow-provider-save",
+    "allow-settings-reset",
     "core:event:allow-listen",
     "core:event:allow-unlisten"
   ]

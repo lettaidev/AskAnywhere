@@ -5,6 +5,22 @@ use tauri::test::{INVOKE_KEY, MockRuntime, get_ipc_response, mock_builder};
 use tauri::webview::InvokeRequest;
 use tauri::{App, Manager, WebviewUrl, WebviewWindowBuilder};
 
+/// Commands that carry user/AI text or act on the target app or provider setup.
+const POPUP_ONLY: &[&str] = &[
+    "session_view",
+    "run_command",
+    "send_prompt",
+    "follow_up",
+    "regenerate",
+    "stop",
+    "apply",
+    "close_popup",
+    "provider_status",
+    "provider_save",
+    "open_link",
+    "settings_reset",
+];
+
 fn app() -> App<MockRuntime> {
     configure(mock_builder(), std::time::Instant::now())
         .build(tauri::generate_context!(test = true))
@@ -33,65 +49,31 @@ fn invoke(app: &App<MockRuntime>, label: &str, cmd: &str) -> Result<(), serde_js
     .map(|_| ())
 }
 
-#[test]
-fn popup_may_invoke_its_granted_command() {
-    let app = app();
-    assert!(invoke(&app, "popup", "popup_dismiss").is_ok());
+fn denied(result: Result<(), serde_json::Value>) -> bool {
+    result.is_err_and(|e| e.to_string().contains("not allowed"))
 }
 
 #[test]
-fn other_window_cannot_invoke_popup_command() {
+fn popup_may_invoke_its_commands() {
     let app = app();
-    let err = invoke(&app, "settings", "popup_dismiss").expect_err("must be denied");
-    assert!(
-        err.to_string().contains("not allowed"),
-        "unexpected error: {err}"
-    );
+    assert!(invoke(&app, "popup", "session_view").is_ok());
+    assert!(invoke(&app, "popup", "session_commands").is_ok());
+    for cmd in POPUP_ONLY {
+        // Allowed by the ACL; commands with arguments then refuse the empty body.
+        assert!(!denied(invoke(&app, "popup", cmd)), "{cmd} denied by ACL");
+    }
 }
 
 #[test]
-fn other_window_cannot_read_captured_selection() {
+fn other_windows_cannot_invoke_popup_commands() {
     let app = app();
-    let err = invoke(&app, "settings", "popup_capture_state").expect_err("must be denied");
-    assert!(
-        err.to_string().contains("not allowed"),
-        "unexpected error: {err}"
-    );
-}
-
-#[test]
-fn popup_may_read_capture_state() {
-    let app = app();
-    assert!(invoke(&app, "popup", "popup_capture_state").is_ok());
-}
-
-#[test]
-fn other_window_cannot_paste() {
-    let app = app();
-    let err = invoke(&app, "settings", "popup_apply").expect_err("must be denied");
-    assert!(
-        err.to_string().contains("not allowed"),
-        "unexpected error: {err}"
-    );
-}
-
-#[test]
-fn popup_may_invoke_paste_command() {
-    let app = app();
-    // Allowed by the ACL; the command itself refuses (no args, nothing captured).
-    let err = invoke(&app, "popup", "popup_apply").expect_err("nothing to paste");
-    assert!(
-        !err.to_string().contains("not allowed"),
-        "denied by ACL: {err}"
-    );
+    for cmd in POPUP_ONLY {
+        assert!(denied(invoke(&app, "settings", cmd)), "{cmd} not denied");
+    }
 }
 
 #[test]
 fn popup_cannot_invoke_non_granted_core_command() {
     let app = app();
-    let err = invoke(&app, "popup", "plugin:window|close").expect_err("must be denied");
-    assert!(
-        err.to_string().contains("not allowed"),
-        "unexpected error: {err}"
-    );
+    assert!(denied(invoke(&app, "popup", "plugin:window|close")));
 }

@@ -1,52 +1,59 @@
 //! AskAnywhere app shell: wires windows, plugins and IPC commands.
 
+mod answer_stream;
+mod app_state;
 mod capture_flow;
-mod capture_session;
-mod dummy_transform;
 mod hotkey_manager;
+mod ipc;
 mod latency_stats;
 mod main_thread_watchdog;
 mod navigation_guard;
 mod paste_flow;
+mod paste_retry;
 mod popup_frame_timing;
 mod popup_placement;
+mod popup_recovery;
 mod popup_window;
+mod provider_setup;
+mod session_store;
+mod session_view;
 
 use std::time::Instant;
 
+use askanywhere_core::session_state_table::SessionEvent;
 use tauri::{AppHandle, Manager, Runtime};
 
-use capture_session::{CaptureState, CaptureView};
+use app_state::AppServices;
 use hotkey_manager::HotkeyManager;
-use paste_flow::ApplyMode;
+use ipc::session_commands;
 use popup_frame_timing::FrameTiming;
 use popup_window::PopupState;
-
-// Commands are sync, so Tauri runs them on the main thread, which owns the popup window
-// (required by the Win32 focus calls in `popup_window`).
-
-/// Popup asks to hide itself (Esc). Granted only to the `popup` window.
-#[tauri::command]
-fn popup_dismiss<R: Runtime>(app: AppHandle<R>) {
-    popup_window::hide(&app);
-}
+use session_store::SessionStore;
 
 /// Popup reports its first painted frame after a show (`seq`), or page load (`seq == 0`).
 #[tauri::command]
 fn popup_frame_presented<R: Runtime>(app: AppHandle<R>, seq: u64, has_focus: bool) {
+    if seq == 0 {
+        popup_recovery::mark_ready();
+    }
     popup_frame_timing::frame_presented(&app, seq, has_focus);
 }
 
-/// Captured selection and (dummy) result for the popup. Returns user text: popup only.
+/// Opens a link from an answer in the system browser, after the user confirmed it.
 #[tauri::command]
-fn popup_capture_state<R: Runtime>(app: AppHandle<R>) -> CaptureView {
-    app.state::<CaptureState>().view()
-}
-
-/// Replace / Insert below: paste the result into the app the popup was opened from.
-#[tauri::command]
-fn popup_apply<R: Runtime>(app: AppHandle<R>, mode: ApplyMode) -> Result<(), String> {
-    paste_flow::apply(&app, mode)
+fn open_link(url: String) -> Result<(), &'static str> {
+    let parsed = tauri::Url::parse(&url).map_err(|_| "invalidLink")?;
+    let web = matches!(parsed.scheme(), "http" | "https");
+    if !web || !parsed.username().is_empty() || parsed.password().is_some() {
+        return Err("invalidLink");
+    }
+    // Scheme only: the URL may carry user or model text.
+    tracing::info!(scheme = parsed.scheme(), "opening link in browser");
+    if askanywhere_platform::windows::browser_launcher::open_url(parsed.as_str()) {
+        Ok(())
+    } else {
+        Err("browserFailed")
+    }
 }
 
 /// Runtime-agnostic part of the app, shared by `run()` and the IPC/ACL tests.
@@ -55,25 +62,52 @@ fn configure<R: Runtime>(builder: tauri::Builder<R>, process_start: Instant) -> 
         .manage(HotkeyManager::default())
         .manage(PopupState::default())
         .manage(FrameTiming::new(process_start))
-        .manage(CaptureState::default())
+        .manage(SessionStore::default())
+        .manage(AppServices::default())
         .plugin(navigation_guard::init())
         .on_window_event(|window, event| {
-            // Alt+F4 on the popup must hide it, not quit the app (it is the only window).
             // Runs inside tao's window procedure, hence the guard.
             askanywhere_platform::ffi_guard!((), {
-                if let tauri::WindowEvent::CloseRequested { api, .. } = event
-                    && window.label() == popup_window::POPUP_LABEL
-                {
-                    api.prevent_close();
-                    popup_window::hide(window.app_handle());
+                if window.label() != popup_window::POPUP_LABEL {
+                    return;
+                }
+                let app = window.app_handle();
+                if matches!(event, tauri::WindowEvent::Destroyed) {
+                    popup_recovery::on_destroyed(app);
+                    return;
+                }
+                let id = app.state::<SessionStore>().current_id();
+                match (event, id) {
+                    // Alt+F4 / close button hide the popup (never quit: it is the only window).
+                    (tauri::WindowEvent::CloseRequested { api, .. }, id) => {
+                        api.prevent_close();
+                        match id {
+                            Some(id) => popup_window::close_session(app, id, SessionEvent::Close),
+                            None => popup_window::hide(app),
+                        }
+                    }
+                    (tauri::WindowEvent::Focused(false), Some(id)) => {
+                        popup_window::close_session(app, id, SessionEvent::Blur);
+                    }
+                    _ => {}
                 }
             })
         })
         .invoke_handler(tauri::generate_handler![
-            popup_dismiss,
             popup_frame_presented,
-            popup_capture_state,
-            popup_apply
+            open_link,
+            session_commands::session_view,
+            session_commands::session_commands,
+            session_commands::run_command,
+            session_commands::send_prompt,
+            session_commands::follow_up,
+            session_commands::regenerate,
+            session_commands::stop,
+            session_commands::apply,
+            session_commands::close_popup,
+            session_commands::provider_status,
+            session_commands::provider_save,
+            session_commands::settings_reset,
         ])
 }
 
@@ -102,13 +136,27 @@ pub fn run() {
                 tracing::warn!(kind = ?e.kind(), "file logging unavailable");
             }
             tracing::info!(version = env!("CARGO_PKG_VERSION"), "AskAnywhere started");
+            match app.path().app_data_dir() {
+                Ok(dir) => app.state::<AppServices>().init(dir.join("settings.json")),
+                Err(e) => tracing::error!(error = %e, "app data dir unknown; settings unavailable"),
+            }
             popup_window::init(app.handle());
+            popup_recovery::watch(app.handle());
             app.state::<HotkeyManager>().register_all(app.handle());
             main_thread_watchdog::spawn(app.handle().clone());
-            app.state::<CaptureState>().warm_up();
+            app.state::<SessionStore>().warm_up();
             // Start the clipboard owner window now so the first capture does not wait for it.
             if askanywhere_platform::windows::clipboard_owner_window::get().is_none() {
                 tracing::warn!("clipboard owner window unavailable; capture/paste disabled");
+            }
+            let watcher_app = app.handle().clone();
+            let watching = askanywhere_platform::windows::foreground_watch::watch(move |window| {
+                watcher_app
+                    .state::<SessionStore>()
+                    .foreground_changed(window);
+            });
+            if !watching {
+                tracing::warn!("foreground watch unavailable; Replace is not downgraded");
             }
             Ok(())
         })

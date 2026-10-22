@@ -16,6 +16,9 @@ use tauri_plugin_global_shortcut::{
     Code, GlobalShortcutExt, Modifiers, Shortcut, ShortcutEvent, ShortcutState,
 };
 
+use askanywhere_core::session_state_table::SessionEvent;
+
+use crate::session_store::SessionStore;
 use crate::{capture_flow, popup_window};
 
 /// Captures (≤ ~3.5 s) and pastes (≤ ~6.5 s incl. the 3 s restore ceiling) finish well
@@ -37,6 +40,9 @@ pub enum PressAction {
     /// Open the popup and capture; the capture run holds the token.
     Open(WorkToken),
     Close,
+    /// A capture or paste was stuck and has just been given up: hide the popup whatever
+    /// its session state says, so it can never stay open for good.
+    ForceClose,
     Ignore,
 }
 
@@ -71,15 +77,21 @@ impl HotkeyManager {
 
     fn press_at(&self, now: Instant) -> PressAction {
         let mut session = self.session.lock();
+        let mut was_stuck = false;
         if let Some((_, since)) = session.busy {
             if now.saturating_duration_since(since) < STUCK_AFTER {
                 return PressAction::Ignore;
             }
             tracing::warn!("capture or paste still running after 10 s; hotkey accepted again");
             session.busy = None;
+            was_stuck = true;
         }
         if session.popup_open {
-            return PressAction::Close;
+            return if was_stuck {
+                PressAction::ForceClose
+            } else {
+                PressAction::Close
+            };
         }
         session.popup_open = true;
         PressAction::Open(session.claim(now))
@@ -108,6 +120,13 @@ impl HotkeyManager {
         if session.busy.is_some_and(|(busy, _)| busy == token) {
             session.busy = None;
         }
+    }
+
+    /// The app opens the popup itself (a paste failed after the popup hid). False if a popup
+    /// session is already open (the user opened a new one meanwhile).
+    pub fn reopen(&self) -> bool {
+        let mut session = self.session.lock();
+        !std::mem::replace(&mut session.popup_open, true)
     }
 
     /// Called by every path that hides the popup.
@@ -158,6 +177,14 @@ fn on_shortcut<R: Runtime>(app: &AppHandle<R>, shortcut: &Shortcut, event: Short
         PressAction::Open(token) => capture_flow::start(app, token),
         PressAction::Close => {
             tracing::info!("hotkey pressed while popup open: closing");
+            // Never stuck: without a session (e.g. a failed show) the popup just hides.
+            match app.state::<SessionStore>().current_id() {
+                Some(id) => popup_window::close_session(app, id, SessionEvent::Hotkey),
+                None => popup_window::hide(app),
+            }
+        }
+        PressAction::ForceClose => {
+            tracing::warn!("hotkey pressed after a stuck run: hiding popup");
             popup_window::hide(app);
         }
         PressAction::Ignore => tracing::info!("hotkey ignored: capture or paste running"),
@@ -208,5 +235,25 @@ mod tests {
         assert!(!manager.is_current(paste));
         manager.end_work(paste);
         assert!(manager.is_current(next));
+    }
+
+    #[test]
+    fn stuck_capture_with_open_popup_forces_close() {
+        let manager = HotkeyManager::default();
+        let start = Instant::now();
+        let _stuck = open(manager.press_at(start));
+        let later = start + Duration::from_secs(11);
+        assert_eq!(manager.press_at(later), PressAction::ForceClose);
+        // Afterwards the hotkey works normally again.
+        manager.end_session();
+        open(manager.press_at(later));
+    }
+
+    #[test]
+    fn reopen_only_when_closed() {
+        let manager = HotkeyManager::default();
+        assert!(manager.reopen());
+        assert!(!manager.reopen());
+        assert_eq!(manager.on_press(), PressAction::Close);
     }
 }

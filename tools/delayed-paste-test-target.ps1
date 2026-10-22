@@ -3,12 +3,12 @@
   Paste target that reads the clipboard late (default 1 s after Ctrl+V), like apps that
   paste asynchronously.
 .DESCRIPTION
-  Select text in the box, press Ctrl+Alt+Space, then Replace or Insert below. Pass: the box
-  receives the uppercase result (not your previous clipboard), and afterwards Ctrl+V in any
-  app pastes your previous clipboard again.
+  Select text in the box, press Ctrl+Alt+Space, run a command, then Replace or Insert below.
+  Pass: the box receives the AI result (not your previous clipboard), and afterwards Ctrl+V
+  in any app pastes your previous clipboard again.
   With -DelayMs above 3000 the read comes after AskAnywhere's restore ceiling: expect the
   previous clipboard to be pasted (documented limit).
-  Ctrl+Shift+C also copies, because AskAnywhere treats powershell.exe as a terminal.
+  Ctrl+Shift+C also copies (as in terminals), for testing the Ctrl+Shift+C capture path.
 .EXAMPLE
   powershell -File tools/delayed-paste-test-target.ps1 -DelayMs 1000
 #>

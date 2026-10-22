@@ -1,0 +1,147 @@
+//! Request runs of the open session: start (command, prompt, regenerate, follow-up), the
+//! streamed pieces, and the end of a run. Pieces of older runs are dropped.
+
+use askanywhere_core::SensitiveText;
+use askanywhere_core::builtin_commands::{self, DefaultAction};
+use askanywhere_core::prompt_builder::{self, Task};
+use askanywhere_core::providers::ChatRequest;
+use askanywhere_core::session_state_table::{Effect, SessionEvent, SessionState};
+use tauri::async_runtime::JoinHandle;
+
+use super::{Session, SessionStore, transition};
+use crate::session_view::SessionError;
+
+/// What a request run is.
+pub enum RunKind {
+    Command(String),
+    Prompt(SensitiveText),
+    Regenerate,
+    FollowUp(SensitiveText),
+}
+
+impl SessionStore {
+    /// Starts a request run; returns `(run, request)`. Errors are codes naming why nothing
+    /// started.
+    pub fn start_run(
+        &self,
+        id: u64,
+        kind: RunKind,
+        share_app_name: bool,
+    ) -> Result<(u64, ChatRequest), &'static str> {
+        let mut guard = self.inner.lock();
+        let s = guard
+            .as_mut()
+            .filter(|s| s.id == id)
+            .ok_or("sessionClosed")?;
+        if s.locked() {
+            return Err("notAvailable");
+        }
+        let app_name = s
+            .target
+            .as_ref()
+            .filter(|_| share_app_name)
+            .map(|t| app_name(&t.exe_name).to_owned());
+        let app_name = app_name.as_deref();
+        let (request, default_action, rewrite) = match kind {
+            RunKind::Command(command_id) => {
+                let command = builtin_commands::find(&command_id).ok_or("unknownCommand")?;
+                let selection = s.selection.as_ref().ok_or("needsSelection")?;
+                let request =
+                    prompt_builder::build(Task::Command(command), Some(selection), app_name);
+                // Commands that replace by default rewrite the user's own text.
+                let rewrite = command.default_action == DefaultAction::Replace;
+                (request, command.default_action, rewrite)
+            }
+            RunKind::Prompt(prompt) => {
+                if prompt.expose().trim().is_empty() {
+                    return Err("emptyPrompt");
+                }
+                let selection = s.selection.as_ref();
+                let request = prompt_builder::build(Task::Prompt(&prompt), selection, app_name);
+                (request, DefaultAction::Replace, false)
+            }
+            RunKind::Regenerate => {
+                let request = s.request.clone().ok_or("nothingToRegenerate")?;
+                (request, s.default_action, s.rewrite)
+            }
+            RunKind::FollowUp(text) => {
+                let mut request = s.request.clone().ok_or("nothingToFollowUp")?;
+                if s.answer.is_empty() || text.expose().trim().is_empty() {
+                    return Err("nothingToFollowUp");
+                }
+                prompt_builder::follow_up(&mut request, s.answer.clone(), text);
+                (request, s.default_action, s.rewrite)
+            }
+        };
+        if transition(s, SessionEvent::Run) != Effect::StartRequest {
+            return Err("busy");
+        }
+        s.cancel_request();
+        s.run += 1;
+        s.answer = SensitiveText::default();
+        s.error = None;
+        s.request = Some(request.clone());
+        s.default_action = default_action;
+        s.rewrite = rewrite;
+        Ok((s.run, request))
+    }
+
+    /// Keeps the task of run `run` so Stop/close can cancel it (or cancels it at once if the
+    /// run is already over).
+    pub fn attach_task(&self, id: u64, run: u64, task: JoinHandle<()>) {
+        let mut guard = self.inner.lock();
+        match guard.as_mut() {
+            Some(s) if s.id == id && s.run == run && s.state == SessionState::Streaming => {
+                s.task = Some(task);
+            }
+            _ => task.abort(),
+        }
+    }
+
+    /// Appends a piece of run `run`'s answer. False if the piece is stale.
+    pub fn append(&self, id: u64, run: u64, piece: &SensitiveText) -> bool {
+        self.with_run(id, run, SessionEvent::Piece, |s| {
+            s.answer.push_str(piece.expose())
+        })
+    }
+
+    pub fn finish(&self, id: u64, run: u64) -> bool {
+        self.with_run(id, run, SessionEvent::Finished, |s| s.task = None)
+    }
+
+    pub fn fail(&self, id: u64, run: u64, error: SessionError) -> bool {
+        self.with_run(id, run, SessionEvent::Failed, |s| {
+            s.task = None;
+            s.error = Some(error);
+        })
+    }
+
+    /// Applies an answer event of run `run`, if it is the current run and the table agrees.
+    fn with_run(
+        &self,
+        id: u64,
+        run: u64,
+        event: SessionEvent,
+        f: impl FnOnce(&mut Session),
+    ) -> bool {
+        self.with(id, |s| {
+            if s.run != run {
+                return false;
+            }
+            let acted = transition(s, event) != Effect::Ignore;
+            if acted {
+                f(s);
+            }
+            acted
+        })
+        .unwrap_or(false)
+    }
+}
+
+/// Name passed to the AI for `exe` ("WINWORD.EXE" → "WINWORD"); friendly names come later.
+fn app_name(exe: &str) -> &str {
+    exe.len()
+        .checked_sub(4)
+        .filter(|&dot| exe.is_char_boundary(dot) && exe[dot..].eq_ignore_ascii_case(".exe"))
+        .map_or(exe, |dot| &exe[..dot])
+}

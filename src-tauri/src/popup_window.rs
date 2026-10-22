@@ -9,11 +9,14 @@ use parking_lot::Mutex;
 use serde::Serialize;
 use tauri::{AppHandle, Emitter, Manager, Runtime, WebviewWindow};
 
-use crate::capture_session::CaptureState;
+use askanywhere_core::session_state_table::{Effect, SessionEvent};
+
+use crate::app_state::AppServices;
 use crate::hotkey_manager::HotkeyManager;
 use crate::main_thread_watchdog::{self as watchdog, Step};
 use crate::popup_frame_timing::{FrameTiming, elapsed_ms};
 use crate::popup_placement::popup_position;
+use crate::session_store::SessionStore;
 
 pub const POPUP_LABEL: &str = "popup";
 
@@ -115,12 +118,18 @@ pub fn activate<R: Runtime>(app: &AppHandle<R>, seq: u64) {
 /// ends the session. Every hide path (Esc, hotkey toggle, Alt+F4, failed show, paste) goes
 /// through here.
 pub fn hide<R: Runtime>(app: &AppHandle<R>) {
+    hide_with(app, true);
+}
+
+/// `restore_focus` false: the user already clicked elsewhere (blur), so focus stays there.
+fn hide_with<R: Runtime>(app: &AppHandle<R>, restore_focus: bool) {
     let previous = app
         .state::<PopupState>()
         .inner
         .lock()
         .previous_foreground
-        .take();
+        .take()
+        .filter(|_| restore_focus);
     // Give focus back while the popup still owns the foreground (and so the right to pass
     // it on); after SW_HIDE Windows would pick the next window itself.
     // Step guards drop in reverse order at the end of the function (back to the caller's step).
@@ -135,7 +144,7 @@ pub fn hide<R: Runtime>(app: &AppHandle<R>) {
         foreground_window::hide(handle);
         set_webview_hidden(&window, true);
     }
-    app.state::<CaptureState>().clear();
+    app.state::<SessionStore>().clear();
     // UI drops its state (prompt text) so a warm popup never shows previous content.
     let _step = watchdog::enter(Step::Emit);
     if let Err(e) = app.emit_to(POPUP_LABEL, "popup-hidden", ()) {
@@ -145,10 +154,33 @@ pub fn hide<R: Runtime>(app: &AppHandle<R>) {
     tracing::info!("popup hidden");
 }
 
-/// Initial state at startup: hidden popup with WebView2 invisible + memory target LOW.
+/// Closes session `id` if the state table agrees (`event`: Close, Hotkey or Blur); e.g. Esc
+/// is ignored while the selection is read or a paste starts.
+pub fn close_session<R: Runtime>(app: &AppHandle<R>, id: u64, event: SessionEvent) {
+    let close_on_blur = app.state::<AppServices>().close_on_blur();
+    let effect = app.state::<SessionStore>().event(id, event, close_on_blur);
+    if effect == Some(Effect::Close) {
+        hide_with(app, event != SessionEvent::Blur);
+    }
+}
+
+/// Initial state (startup, rebuild): hidden popup with WebView2 invisible + memory target
+/// LOW, and the browser's own shortcuts off (F5/Ctrl+R reload, Ctrl+P print, Ctrl+F find,
+/// zoom), so only the popup keymap acts on keys.
 pub fn init<R: Runtime>(app: &AppHandle<R>) {
     if let Some((window, _)) = popup(app) {
         set_webview_hidden(&window, true);
+        let result = window.with_webview(|webview| {
+            askanywhere_platform::ffi_guard!((), {
+                if let Err(e) = webview_visibility::disable_browser_shortcuts(&webview.controller())
+                {
+                    tracing::warn!(error = %e, "WebView2 browser shortcuts still on");
+                }
+            })
+        });
+        if let Err(e) = result {
+            tracing::debug!(error = %e, "with_webview failed");
+        }
     }
 }
 

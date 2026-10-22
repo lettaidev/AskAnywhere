@@ -1,99 +1,118 @@
 <script lang="ts">
   import { onMount } from "svelte";
-  import {
-    type ApplyMode,
-    type CaptureView,
-    onPopupApplyFailed,
-    onPopupCapturing,
-    onPopupHidden,
-    onPopupShown,
-    popupApply,
-    popupCaptureState,
-    popupFramePresented,
-  } from "../lib/ipc";
-  import { applyFailedText, captureStatusText } from "./capture-status-text";
+  import { t } from "../lib/i18n";
+  import * as ipc from "../lib/ipc";
+  import { keyAction } from "../lib/popup-keymap";
+  import ClickToFocusHint from "./click-to-focus-hint.svelte";
+  import CommandList from "./command-list.svelte";
   import { reportFirstFrame } from "./popup-frame-report";
-  import { handlePopupKey } from "./popup-keys";
+  import { PopupSession } from "./popup-session.svelte";
+  import PromptInput from "./prompt-input.svelte";
+  import ProviderSetupForm from "./provider-setup-form.svelte";
+  import ResponseView from "./response-view.svelte";
+  import ResultActions from "./result-actions.svelte";
+  import SelectionPreview from "./selection-preview.svelte";
 
-  // Spike UI: captured selection + uppercase stand-in result with Replace / Insert below /
-  // Copy, plus a prompt box for IME testing. The real popup UI (commands, streaming answer)
-  // replaces it.
-  let focused = $state(true);
+  const session = new PopupSession();
   let prompt = $state("");
-  let capture = $state<CaptureView | null>(null);
-  let notice = $state("");
   let input: HTMLTextAreaElement | undefined = $state();
-  const canApply = $derived(capture?.status === "selected" && capture.pasteAllowed);
+
+  const view = $derived(session.view);
+  const showAnswer = $derived(session.answer !== "" || !!view?.error || session.state === "streaming");
+  const placeholder = $derived(
+    session.finished
+      ? t("prompt.followUp")
+      : view?.selection
+        ? t("prompt.askSelection")
+        : t("prompt.askAnything"),
+  );
 
   function onkeydown(event: KeyboardEvent) {
-    if (handlePopupKey(event)) event.preventDefault();
+    if (session.showSetup) {
+      if (event.key === "Escape") session.close();
+      return;
+    }
+    const focus = document.activeElement;
+    const action = keyAction(event, {
+      state: session.state,
+      hasInput: prompt.trim() !== "",
+      inCommandList: !!focus?.closest("[data-command-list]"),
+      onButton: !!focus?.closest("button, a"),
+    });
+    if (!action) return;
+    event.preventDefault();
+    switch (action.kind) {
+      case "command":
+        return session.runCommand(action.index);
+      case "sendPrompt":
+      case "followUp": {
+        // The typed text stays if the request was refused (e.g. busy).
+        const text = prompt;
+        void session.send(text).then((started) => {
+          if (started && prompt === text) prompt = "";
+        });
+        return;
+      }
+      case "applyDefault":
+        return session.apply(view?.defaultAction ?? "copy");
+      case "insertBelow":
+        return view?.pasteAllowed ? session.apply("insertBelow") : undefined;
+      case "copy":
+        return session.apply("copy");
+      case "regenerate":
+        return session.regenerate();
+      case "stop":
+        return session.stop();
+      case "close":
+        return session.close();
+    }
   }
 
   function onfocus() {
-    focused = true;
+    session.focused = true;
     input?.focus();
   }
 
-  function apply(mode: ApplyMode) {
-    notice = "";
-    popupApply(mode).catch((error: unknown) => {
-      notice = `Paste not started: ${String(error)}`;
-    });
-  }
-
-  function copyResult() {
-    if (!capture?.result) return;
-    navigator.clipboard.writeText(capture.result).then(
-      () => (notice = "Copied"),
-      () => (notice = "Copy failed"),
-    );
-  }
-
-  function loadCapture(seq: number) {
-    popupCaptureState()
-      .then((view) => {
-        if (view.seq === seq) capture = view;
-      })
-      .catch((error: unknown) => console.error("popup_capture_state failed", error));
+  function setupDone() {
+    session.showSetup = false;
+    void session.loadProvider();
+    input?.focus();
   }
 
   onMount(() => {
     // Page loaded (hidden): startup measurement. No rAF — hidden pages may not paint.
-    popupFramePresented(0, document.hasFocus()).catch((error: unknown) =>
-      console.error("popup_frame_presented failed", error),
+    ipc.popupFramePresented(0, document.hasFocus()).catch((e: unknown) =>
+      console.error("popup_frame_presented failed", e),
+    );
+    ipc.sessionCommands().then(
+      (commands) => (session.commands = commands),
+      (e: unknown) => console.error("session_commands failed", e),
     );
     const unlisteners = [
-      onPopupCapturing((seq) => {
-        capture = {
-          seq,
-          status: "capturing",
-          detail: null,
-          selection: null,
-          result: null,
-          pasteAllowed: false,
-        };
-        notice = "";
-      }),
-      onPopupShown(({ seq, focused: activated }) => {
-        focused = activated;
-        if (activated) input?.focus();
-        loadCapture(seq);
-        // Window activation is verified in Rust; the webview's own focus is checked here.
-        reportFirstFrame(
-          seq,
-          () => document.hasFocus(),
-          (hasFocus) => {
-            if (!hasFocus) focused = false;
-          },
-        );
-      }),
-      onPopupApplyFailed(({ seq, outcome }) => {
-        if (capture?.seq === seq) notice = applyFailedText(outcome);
-      }),
-      onPopupHidden(() => {
+      ipc.onPopupCapturing(({ seq }) => {
+        session.capturing(seq);
         prompt = "";
-        capture = null;
-        notice = "";
+      }),
+      ipc.onPopupShown(({ seq, focused }) => {
+        session.focused = focused;
+        if (focused) input?.focus();
+        if (session.id === seq) void session.refresh();
+        void session.loadProvider().then(() => {
+          if (session.provider && !session.provider.configured) session.showSetup = true;
+        });
+        // Window activation is verified in Rust; the webview's own focus is checked here.
+        reportFirstFrame(seq, () => document.hasFocus(), (hasFocus) => {
+          if (!hasFocus) session.focused = false;
+        });
+      }),
+      ipc.onChunk(({ sessionId, run, text }) => session.chunk(sessionId, run, text)),
+      ipc.onDone(({ sessionId }) => session.changed(sessionId)),
+      ipc.onError(({ sessionId }) => session.changed(sessionId)),
+      ipc.onApplyNotice(({ sessionId, outcome }) => session.changed(sessionId, outcome)),
+      ipc.onPopupHidden(() => {
+        // A warm popup must never show the previous session.
+        session.reset();
+        prompt = "";
       }),
     ];
     return () => {
@@ -104,36 +123,64 @@
 
 <svelte:window {onkeydown} {onfocus} />
 
-<main class="popup" class:unfocused={!focused}>
-  {#if !focused}
-    <p class="hint" role="status">Click to focus</p>
+<main class="popup" class:unfocused={!session.focused}>
+  {#if !session.focused}
+    <ClickToFocusHint />
   {/if}
-  <p class="status" role="status">{captureStatusText(capture)}</p>
-  {#if capture?.selection}
-    <pre class="text" aria-label="Selected text">{capture.selection}</pre>
-    <pre class="text result" aria-label="Result">{capture.result}</pre>
+  {#if session.showSetup}
+    <ProviderSetupForm
+      status={session.provider}
+      onsaved={setupDone}
+      onreset={() => void session.loadProvider()}
+      oncancel={() => (session.showSetup = false)}
+    />
+  {:else if view}
+    <SelectionPreview {view} />
+    {#if !view.locked}
+      {#if session.state === "ready"}
+        <CommandList
+          commands={session.commands}
+          enabled={!!view.selection}
+          name={(c) => session.commandName(c)}
+          onrun={(index) => session.runCommand(index)}
+        />
+      {/if}
+      {#if showAnswer}
+        <ResponseView
+          answer={session.answer}
+          sessionState={session.state}
+          error={view.error}
+          onsetup={() => (session.showSetup = true)}
+        />
+        <ResultActions
+          {view}
+          hasAnswer={session.answer.trim() !== ""}
+          onapply={(action) => session.apply(action)}
+          onregenerate={() => session.regenerate()}
+          onstop={() => session.stop()}
+        />
+      {/if}
+      <PromptInput
+        bind:value={prompt}
+        bind:element={input}
+        {placeholder}
+        disabled={session.state === "streaming" || session.state === "applying"}
+      />
+    {/if}
   {/if}
-  <div class="actions">
-    <button type="button" disabled={!canApply} onclick={() => apply("replace")}>Replace</button>
-    <button type="button" disabled={!canApply} onclick={() => apply("insertBelow")}>
-      Insert below
-    </button>
-    <button type="button" disabled={!capture?.result} onclick={copyResult}>Copy</button>
-  </div>
-  {#if notice}
-    <p class="hint" role="alert">{notice}</p>
+  {#if session.notice}
+    <p class="notice" role="alert">{session.notice}</p>
   {/if}
-  <textarea
-    bind:this={input}
-    bind:value={prompt}
-    rows="2"
-    placeholder="Ask anything…"
-    aria-label="Prompt"
-    spellcheck="false"
-  ></textarea>
 </main>
 
 <style>
+  :global(:root) {
+    --accent: #2563eb;
+    --warn: #b45309;
+    --border: color-mix(in srgb, currentColor 30%, transparent);
+    --surface: color-mix(in srgb, currentColor 7%, transparent);
+  }
+
   :global(html, body) {
     margin: 0;
     font-family: "Segoe UI Variable", "Segoe UI", system-ui, sans-serif;
@@ -143,6 +190,11 @@
   }
 
   @media (prefers-color-scheme: dark) {
+    :global(:root) {
+      --accent: #3b82f6;
+      --warn: #f59e0b;
+    }
+
     :global(html, body) {
       color: #f3f3f3;
       background: #202020;
@@ -152,76 +204,17 @@
   .popup {
     display: flex;
     flex-direction: column;
-    gap: 6px;
+    gap: 8px;
     padding: 10px 12px;
   }
 
-  .unfocused textarea {
+  .unfocused :global(textarea) {
     opacity: 0.6;
   }
 
-  .hint,
-  .status {
+  .notice {
     margin: 0;
     font-size: 12px;
-    opacity: 0.8;
-  }
-
-  .text {
-    max-height: 3.6em;
-    margin: 0;
-    padding: 4px 6px;
-    overflow: auto;
-    font: inherit;
-    font-size: 12px;
-    white-space: pre-wrap;
-    overflow-wrap: anywhere;
-    border-radius: 4px;
-    background: color-mix(in srgb, currentColor 6%, transparent);
-  }
-
-  .result {
-    font-weight: 600;
-  }
-
-  .actions {
-    display: flex;
-    gap: 6px;
-  }
-
-  button {
-    padding: 4px 10px;
-    font: inherit;
-    font-size: 13px;
-    color: inherit;
-    background: transparent;
-    border: 1px solid color-mix(in srgb, currentColor 30%, transparent);
-    border-radius: 4px;
-  }
-
-  button:focus-visible {
-    border-color: #2563eb;
-    outline: none;
-  }
-
-  button:disabled {
-    opacity: 0.4;
-  }
-
-  textarea {
-    box-sizing: border-box;
-    width: 100%;
-    resize: none;
-    padding: 8px;
-    font: inherit;
-    color: inherit;
-    background: transparent;
-    border: 1px solid color-mix(in srgb, currentColor 30%, transparent);
-    border-radius: 6px;
-    outline: none;
-  }
-
-  textarea:focus {
-    border-color: #2563eb;
+    color: var(--warn);
   }
 </style>

@@ -1,15 +1,7 @@
 //! Pasting a result back into the target app.
 
 use askanywhere_core::SensitiveText;
-
-/// Key that starts a new line in the target app ("Enter" sends the message in chat apps
-/// and commits the cell in Excel).
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum NewlineKey {
-    Enter,
-    ShiftEnter,
-    AltEnter,
-}
+pub use askanywhere_core::app_rules::NewlineKey;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum PasteMode {
@@ -29,12 +21,22 @@ pub struct PastePayload {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum PasteOutcome {
     Pasted,
-    /// Foreground or focus moved away before or while pasting; nothing (more) was sent.
+    /// Foreground or focus moved away before the keys were sent; nothing was sent.
     TargetChanged,
+    /// The keys were sent, but the target was no longer in front right after: the paste
+    /// may or may not have landed.
+    FocusMovedAfterSend,
     /// The target window or process is gone (or replaced); the clipboard was not touched.
     TargetUnavailable,
     /// The clipboard could not be saved or written; it was not touched.
     ClipboardBusy,
     /// Pasting was refused for safety (keys still held, elevated target).
     RefusedUnsafe,
+}
+
+impl PasteOutcome {
+    /// No key reached the target, so offering the result again is safe.
+    pub fn nothing_sent(self) -> bool {
+        !matches!(self, Self::Pasted | Self::FocusMovedAfterSend)
+    }
 }

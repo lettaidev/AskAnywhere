@@ -2,10 +2,20 @@
 /// permission per command and denies any command not granted by the calling window's
 /// capability file in `capabilities/` (one file per window label).
 const APP_COMMANDS: &[&str] = &[
-    "popup_dismiss",
     "popup_frame_presented",
-    "popup_capture_state",
-    "popup_apply",
+    "open_link",
+    "session_view",
+    "session_commands",
+    "run_command",
+    "send_prompt",
+    "follow_up",
+    "regenerate",
+    "stop",
+    "apply",
+    "close_popup",
+    "provider_status",
+    "provider_save",
+    "settings_reset",
 ];
 
 fn main() {

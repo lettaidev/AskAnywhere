@@ -9,8 +9,17 @@ use windows::core::w;
 
 use crate::platform_types::WindowHandle;
 use crate::target_window::TargetWindow;
-use crate::windows::builtin_skip_lists::is_terminal_class;
 use crate::windows::process_info;
+
+/// Console windows (Windows Terminal, classic console), whatever process hosts them. Ctrl+C
+/// there interrupts the running program; Enter or a multi-line paste runs commands.
+const TERMINAL_CLASSES: &[&str] = &["CASCADIA_HOSTING_WINDOW_CLASS", "ConsoleWindowClass"];
+
+fn is_terminal_class(window_class: &str) -> bool {
+    TERMINAL_CLASSES
+        .iter()
+        .any(|class| class.eq_ignore_ascii_case(window_class))
+}
 
 pub(crate) fn hwnd(window: WindowHandle) -> HWND {
     HWND(window.raw() as *mut core::ffi::c_void)

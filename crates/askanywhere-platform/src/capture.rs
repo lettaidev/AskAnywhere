@@ -1,17 +1,7 @@
 //! Selection capture: what to read from the target app and what came back.
 
 use askanywhere_core::SensitiveText;
-
-/// How the selection is read. `Auto` tries UI Automation first and falls back to the
-/// clipboard (Ctrl+C); built-in rules may refine it per app (e.g. terminals copy with
-/// Ctrl+Shift+C, because Ctrl+C there would interrupt the running program).
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum CaptureStrategy {
-    Auto,
-    UiaOnly,
-    ClipboardOnly,
-    ClipboardCtrlShiftC,
-}
+pub use askanywhere_core::app_rules::CaptureStrategy;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum CaptureMethod {

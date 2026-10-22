@@ -10,7 +10,8 @@
 
 use std::time::Duration;
 
-use windows::Win32::System::DataExchange::GetOpenClipboardWindow;
+use askanywhere_core::SensitiveText;
+use windows::Win32::System::DataExchange::{EmptyClipboard, GetOpenClipboardWindow};
 use windows::Win32::UI::Input::KeyboardAndMouse::{
     INPUT, VK_CONTROL, VK_MENU, VK_RETURN, VK_RIGHT, VK_SHIFT,
 };
@@ -89,7 +90,7 @@ pub fn paste(
     let outcome = if is_in_front(target) {
         PasteOutcome::Pasted
     } else {
-        PasteOutcome::TargetChanged
+        PasteOutcome::FocusMovedAfterSend
     };
     match owner.wait_for_target_read(READ_CEILING) {
         PayloadRead::ByTarget => std::thread::sleep(READ_GRACE),
@@ -98,6 +99,23 @@ pub fn paste(
     }
     restore(owner, snapshot);
     outcome
+}
+
+/// Puts `text` on the clipboard as an ordinary copy the user asked for: no restore, kept
+/// after AskAnywhere exits, and clipboard history applies as for any copy.
+pub fn copy(text: &SensitiveText) -> bool {
+    let Some(owner) = clipboard_owner_window::get() else {
+        return false;
+    };
+    let Some(_open) = access::open(Some(owner.hwnd())) else {
+        return false;
+    };
+    // SAFETY: the clipboard is open on this thread with our window as owner. Emptying it
+    // also ends any payload we were still offering (WM_DESTROYCLIPBOARD to our owner).
+    if unsafe { EmptyClipboard() }.is_err() {
+        return false;
+    }
+    access::write_format(UNICODE_TEXT, &access::unicode_bytes(text.expose())).is_ok()
 }
 
 /// No app has the clipboard open right now.

@@ -1,6 +1,6 @@
 //! Windows implementation of the platform layer.
 
-pub mod builtin_skip_lists;
+pub mod browser_launcher;
 pub mod capture_key_guard;
 pub mod capture_orchestrator;
 pub mod caret_locator;
@@ -10,7 +10,10 @@ pub mod clipboard_html_format;
 pub mod clipboard_owner_window;
 pub mod clipboard_paste;
 pub mod clipboard_snapshot;
+pub mod credential_store;
 pub mod dll_hardening;
+pub mod durable_file_replace;
+pub mod foreground_watch;
 pub mod foreground_window;
 pub mod keyboard_input;
 pub mod message_only_window;
@@ -18,6 +21,7 @@ pub mod process_info;
 pub mod target_window_info;
 pub mod uia_capture;
 pub mod uia_worker_pool;
+pub mod webview_process_watch;
 pub mod webview_visibility;
 
 use std::time::{Duration, Instant};

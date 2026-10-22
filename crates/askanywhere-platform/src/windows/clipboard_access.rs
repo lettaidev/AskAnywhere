@@ -137,6 +137,10 @@ pub struct FormatIds {
     pub html: u32,
     pub rtf: u32,
     pub png: u32,
+    /// VS Code's own copy metadata, and Chromium's container for web-page custom formats
+    /// (where Electron apps may put it instead).
+    pub vscode_editor_data: u32,
+    pub chromium_custom_data: u32,
     exclude_from_monitors: u32,
     can_include_in_history: u32,
     can_upload_to_cloud: u32,
@@ -150,6 +154,10 @@ pub fn format_ids() -> &'static FormatIds {
             html: RegisterClipboardFormatW(w!("HTML Format")),
             rtf: RegisterClipboardFormatW(w!("Rich Text Format")),
             png: RegisterClipboardFormatW(w!("PNG")),
+            vscode_editor_data: RegisterClipboardFormatW(w!("vscode-editor-data")),
+            chromium_custom_data: RegisterClipboardFormatW(w!(
+                "Chromium Web Custom MIME Data Format"
+            )),
             exclude_from_monitors: RegisterClipboardFormatW(w!(
                 "ExcludeClipboardContentFromMonitorProcessing"
             )),

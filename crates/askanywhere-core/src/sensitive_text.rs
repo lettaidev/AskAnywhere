@@ -24,6 +24,11 @@ impl SensitiveText {
         self.0
     }
 
+    /// Appends more text (e.g. the next piece of a streamed answer).
+    pub fn push_str(&mut self, text: &str) {
+        self.0.push_str(text);
+    }
+
     /// Length in bytes (UTF-8). Safe to log.
     pub fn len(&self) -> usize {
         self.0.len()

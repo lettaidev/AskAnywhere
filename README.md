@@ -4,7 +4,9 @@ Smart-pen AI for any Windows app: select text → press **Ctrl+Alt+Space** → a
 near the caret runs a command or free prompt against your own AI provider → **Replace**,
 **Insert below** or **Copy**. Bring your own API key; no backend, no telemetry.
 
-Status: **pre-alpha** — foundation scaffold only (no product behavior yet). See
+Status: **pre-alpha** — the core loop works (capture → one OpenAI-compatible provider →
+streamed answer → Replace / Insert below / Copy); the provider is set up in a temporary form
+inside the popup. Settings window, more providers and tray are next. See
 [development roadmap](docs/development-roadmap.md).
 
 ## Stack
