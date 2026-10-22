@@ -1,7 +1,7 @@
 ---
 phase: 4
 title: "Providers and secrets"
-status: pending
+status: in-progress
 priority: P1
 effort: "5d"
 dependencies: [3]
@@ -90,6 +90,55 @@ Gaps added to this phase:
 7. Per-command model resolution; Retry after drop.
 8. Shared provider form; replace phase 3 temporary form; IPC.
 9. Live tests: extend `crates/askanywhere-core/tests/live_provider_test.rs` with `ASKANYWHERE_LIVE_FORMAT` (openai|anthropic); keyring read-back from a fresh process test.
+
+## Build slices (decided 2026-10-22)
+
+Decisions (user, 2026-10-22):
+- Provider form lives in a **minimal Settings window** (label `settings`, own capability,
+  created on open / destroyed on close; only the AI tab now, phase 5 adds the rest). Popup
+  keeps `provider_status` + `open_settings`; `provider_save`/`settings_reset` leave the popup.
+- Test connection: model listing first; on 404/405 one small non-streaming request (any 2xx
+  = OK). Replaces "never a generation".
+- "Thinking…" status: provider stream reports reasoning activity once; popup shows it until
+  the first text.
+- Native Gemini dropped (Gemini via OpenAI-compatible preset).
+
+Deviations (simplifications): no per-model `params` and no model-capability rule — the
+OpenAI-format body sends no `temperature`/`max_tokens` at all, so reasoning models need no
+special case; Anthropic auth = `x-api-key` only. Per-command model override = schema +
+resolution here, UI in phase 5 (Commands tab). Regenerate/follow-up/retry reuse the
+provider resolved for the session's command.
+
+Contracts:
+- `ApiFormat { OpenAiChat, AnthropicMessages }`; `ProviderConfig { id, name, api_format,
+  base_url, model, streaming=true, first_token_timeout_secs=30, max_tokens=4096 }`.
+  OpenAI base includes version (`…/v1` + `/chat/completions`, `/models`); Anthropic base
+  excludes it (+ `/v1/messages`, `/v1/models`).
+- `Settings { providers: Vec<ProviderConfig>, default_provider, command_models:
+  {command_id → {provider_id, model?}}, … }`; legacy `provider` read once and converted
+  (same id ⇒ saved key still found).
+- `Provider::stream → StreamEvent { Text, Thinking }`; `Provider::list_models`,
+  `Provider::test_connection`. Errors: `Http { status, class, detail }` with class
+  `invalidKey | quota | modelNotFound | contextTooLong | badRequest | server | other`
+  (status + body), new `CutOff` (token limit; partial kept) and `ContentBlocked`.
+- IPC (settings window only, async): `providers_list`, `provider_upsert`, `provider_delete`,
+  `provider_set_default`, `provider_test` (lists models; empty model ⇒ listing only),
+  `settings_reset`. Popup: `provider_status`, `open_settings` (setup prompt, Settings link,
+  Ctrl+,).
+  Key change = keep | replace | clear; origin change or delete removes the old key.
+
+Slices (each ends with fmt, clippy `-D warnings`, all tests green):
+- A. Core protocols: shared stream driver (timeouts, SSE, cancel) used by OpenAI + Anthropic
+  adapters; StreamEvent; error classes, CutOff/ContentBlocked; non-streaming; model listing +
+  test connection. Scripted-server tests per format.
+- B. Settings: provider list, default, command overrides, legacy conversion, validation,
+  resolution + tests.
+- C. App shell: provider registry, provider IPC + key hygiene, settings window + capability
+  + ACL tests, `session:thinking` event, popup `open_settings`.
+- D. UI: settings page (second Vite entry), shared `provider-form.svelte` with presets,
+  provider list (default/delete/test/models), popup setup button, Thinking…, error classes +
+  Retry, i18n vi/en.
+- E. Live tests both formats (DeepSeek OpenAI + Anthropic), review, docs; manual round (user).
 
 ## Success Criteria
 - [ ] Same command works with Claude, OpenAI (incl. a reasoning model), DeepSeek in both formats, Gemini (OpenAI-compatible), Ollama, LM Studio, OpenRouter.

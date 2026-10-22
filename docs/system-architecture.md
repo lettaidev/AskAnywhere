@@ -1,7 +1,8 @@
 # System Architecture
 
-Status: hotkey → capture → popup → AI answer (one OpenAI-compatible provider) → Replace /
-Insert below / Copy works end to end; more providers, settings window and tray come later. Sections marked _(planned)_
+Status: hotkey → capture → popup → AI answer (any number of providers in OpenAI- or
+Anthropic-compatible format, set up in the settings window) → Replace / Insert below / Copy
+works end to end; the other settings tabs and tray come later. Sections marked _(planned)_
 describe the target design from the v1 plan and are not implemented yet.
 
 ## Process & crates
@@ -17,16 +18,17 @@ ui/ (Svelte, in WebView2) ──IPC (per-window capabilities)──► src-tauri
 
 | Crate | Owns | Must not |
 |---|---|---|
-| `askanywhere-core` | redaction (`SensitiveText`), logging, settings store, app rules, built-in commands, prompt builder, OpenAI-compatible provider (HTTP policy, SSE), session state table, Markdown → plain text; _(planned)_ history | depend on `windows` or `tauri` (CI-enforced) |
+| `askanywhere-core` | redaction (`SensitiveText`), logging, settings store, app rules, built-in commands, prompt builder, providers (OpenAI Chat + Anthropic Messages protocols over one stream driver, HTTP policy, SSE), session state table, Markdown → plain text; _(planned)_ history | depend on `windows` or `tauri` (CI-enforced) |
 | `askanywhere-platform` | `ffi_guard!`, DLL hardening, target window identity, capture orchestrator (UIA worker pool, clipboard capture), clipboard snapshot/restore + owner window (delayed rendering), paste, keyboard input + capture key guard, caret, credential store, durable file replace, foreground watch, browser launcher, WebView2 crash watch | contain product logic |
-| `src-tauri` | windows, plugins, IPC commands + capabilities, navigation guard, hotkey manager (busy/stuck rules), capture/paste flows, session store + answer stream, provider setup, popup recovery; _(planned)_ tray | contain Win32 calls |
+| `src-tauri` | windows, plugins, IPC commands + capabilities, navigation guard, hotkey manager (busy/stuck rules), capture/paste flows, session store + answer stream, provider setup/admin, settings window, popup recovery; _(planned)_ tray | contain Win32 calls |
 
 ## Windows
 
 | Label | Created | Notes |
 |---|---|---|
 | `popup` | at startup from `tauri.conf.json`, hidden | `visible:false`, native title bar (no max/min), no taskbar, always-on-top, `focus:false`; pre-warmed for < 200 ms show |
-| `settings`, `onboarding`, `history` | _(planned)_ on demand | each gets its own capability file |
+| `settings` | on demand (popup setup prompt), destroyed on close | AI providers page only for now; capability `settings.json` grants provider commands, no session commands |
+| `onboarding`, `history` | _(planned)_ on demand | each gets its own capability file |
 
 ## Security baseline
 
@@ -81,9 +83,16 @@ Tauri path APIs so the NSIS uninstaller can remove them.
    disarm the key guard. Empty selection → "ask anything" (commands off).
 4. **Request** (async task): command (Alt+1..9) or prompt → `prompt_builder` (fixed rules +
    command instruction + app name; user text inside `<text-{nonce}>` markers) →
-   OpenAI-compatible `/chat/completions` SSE stream. Pieces go to the session and to the popup
-   as `session:chunk` events (session id + run); the popup renders sanitized Markdown at most
-   every 60 ms. Stop / close / a newer run aborts the task, which drops the HTTP request.
+   provider of the command (per-command choice, else the default provider; regenerate and
+   follow-ups keep it) → `Provider::stream` in its API format: OpenAI Chat
+   (`{base}/chat/completions`, Bearer) or Anthropic Messages (`{base}/v1/messages`,
+   `x-api-key`, `max_tokens`), streaming SSE or one non-streamed reply. Pieces go to the
+   session and to the popup as `session:chunk` events (session id + run); reasoning before
+   the first text sends one `session:thinking` ("Thinking…"), reasoning text is never shown.
+   The popup renders sanitized Markdown at most every 60 ms. An answer stopped by the output
+   limit ends as `cutOff` (part kept), a refused one as `contentBlocked`; HTTP errors are
+   classed from status + body (`invalidKey`, `quota`, `modelNotFound`, `contextTooLong`,
+   `endpointNotFound`, `server`, …) and Retry re-runs the request. Stop / close / a newer run aborts the task, which drops the HTTP request.
    Follow-up appends the answer and the question to the conversation; Regenerate re-runs it.
 5. **Replace / Insert below** (worker): answer → paste text (rewrite commands such as fix,
    shorter, translate: as written, so the user's own Markdown/markup survives; generated
@@ -113,14 +122,26 @@ popup never shows previous content.
   writer at a time: `.tmp` (synced) → previous file copied to `.bak` → `MoveFileExW`
   write-through replace with retries. Unreadable or newer-version files are never
   overwritten: the store runs read-only until the user resets.
+- Providers (`settings.providers`): id, name, API format (`openai` | `anthropic`), base URL,
+  model, streaming, first-token timeout, max output tokens; `default_provider`;
+  `command_models` (command id → provider + optional model). Same shape for cloud and local
+  servers. The earlier single `provider` field is converted once on load (same id).
 - API keys: Windows Credential Manager, generic credential `AskAnywhere/api-key/{provider id}/{origin}`,
-  saved for this machine only (no roaming). Bound to the base URL's origin, so a changed URL
-  never receives the old key. The popup can save a key (temporary setup form) but no command
-  returns one.
+  saved for this machine only (no roaming); optional (local servers). Bound to the base URL's
+  origin, so a changed URL never receives the old key; changing the origin or deleting the
+  provider deletes the old key. Only the settings window can save or remove keys (keep /
+  replace / clear); no command returns one (the window sees `hasKey`).
+- Settings window (`settings` label, own capability): created on open (from the popup's
+  setup prompt; built off the main thread, which would deadlock on Windows), destroyed on
+  close. Providers list, shared provider form with presets (OpenAI, Anthropic, DeepSeek in
+  both formats, OpenRouter, Gemini via its OpenAI-compatible endpoint, Ollama, LM Studio,
+  Custom), endpoint preview, Test connection (model list; servers without one get a small
+  non-streaming request).
 - HTTP: reqwest with OS TLS (schannel: Windows certificate store), system proxy, no
   redirects, `http://` only to loopback (never through a proxy), no `user:pass@` URLs,
-  connect 10 s, first stream event 30 s, idle 60 s; an answer cut off without `[DONE]` or a
-  finish reason is an error. The popup's WebView2 browser shortcuts (reload, print, find,
+  connect 10 s, first stream event 30 s (per provider), idle 60 s; keep-alive pings never
+  extend the first-token wait; an answer whose stream ends without an end marker or finish
+  reason is an error. The popup's WebView2 browser shortcuts (reload, print, find,
   zoom) are off.
 
 ## Popup recovery
