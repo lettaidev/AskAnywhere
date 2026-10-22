@@ -46,6 +46,8 @@ pub(crate) struct Session {
     pub answer: SensitiveText,
     pub error: Option<SessionError>,
     pub default_action: DefaultAction,
+    /// Command that started the conversation (`None`: typed prompt); picks the provider.
+    pub command: Option<String>,
     /// The answer rewrites the user's text (fix, shorter, translate…): paste it as written.
     pub rewrite: bool,
     /// Current request; pieces of older ones are dropped.
@@ -69,6 +71,7 @@ impl Session {
             answer: SensitiveText::default(),
             error: None,
             default_action: DefaultAction::Replace,
+            command: None,
             rewrite: false,
             run: 0,
             task: None,

@@ -1,0 +1,30 @@
+:root {
+  --accent: #2563eb;
+  --warn: #b45309;
+  --ok: #15803d;
+  --border: color-mix(in srgb, currentColor 30%, transparent);
+  --surface: color-mix(in srgb, currentColor 7%, transparent);
+}
+
+html,
+body {
+  margin: 0;
+  font-family: "Segoe UI Variable", "Segoe UI", system-ui, sans-serif;
+  font-size: 14px;
+  color: #1f1f1f;
+  background: #ffffff;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --accent: #3b82f6;
+    --warn: #f59e0b;
+    --ok: #4ade80;
+  }
+
+  html,
+  body {
+    color: #f3f3f3;
+    background: #202020;
+  }
+}

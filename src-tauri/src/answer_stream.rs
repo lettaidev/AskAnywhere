@@ -7,7 +7,7 @@
 use std::panic::AssertUnwindSafe;
 use std::time::Instant;
 
-use askanywhere_core::providers::{ChatRequest, Provider};
+use askanywhere_core::providers::{ChatRequest, Provider, StreamEvent};
 use futures_util::{FutureExt, StreamExt};
 use tauri::{AppHandle, Manager, Runtime};
 
@@ -30,7 +30,9 @@ pub fn start<R: Runtime>(app: &AppHandle<R>, id: u64, kind: RunKind) -> Result<(
     };
     let (run, request) = store.start_run(id, kind, services.share_app_name())?;
     tracing::info!(session = id, run, kind = kind_name, "request started");
-    let provider = provider_setup::provider(&services);
+    // Regenerate and follow-ups keep the provider of the session's command.
+    let command = store.run_command(id);
+    let provider = provider_setup::provider(&services, command.as_deref());
     let task_app = app.clone();
     let task = tauri::async_runtime::spawn(async move {
         let answer = stream(&task_app, id, run, provider, request);
@@ -60,7 +62,8 @@ async fn stream<R: Runtime>(
     let (mut count, mut first_ms) = (0u32, None);
     while let Some(piece) = pieces.next().await {
         match piece {
-            Ok(text) => {
+            Ok(StreamEvent::Thinking) => session_events::thinking(app, id, run),
+            Ok(StreamEvent::Text(text)) => {
                 if !store.append(id, run, &text) {
                     return;
                 }

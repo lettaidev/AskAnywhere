@@ -6,13 +6,16 @@ import type { SessionState } from "./ipc";
 // |------------------------------|-----------------|-----------|----------------------------------|
 // | Alt+1..9 (digits: list only) | run command N   | —         | —                                |
 // | Enter                        | send prompt     | —         | follow-up if typed, else default |
+// |                              |                 |           | (Failed: Retry, never a paste)   |
 // | Ctrl+Enter                   | —               | —         | Insert below                     |
 // | Ctrl+Shift+C                 | —               | —         | Copy                             |
-// | Ctrl+R                       | —               | —         | Regenerate                       |
+// | Ctrl+R                       | —               | —         | Regenerate / Retry               |
+// | Ctrl+,                       | settings        | —         | settings                         |
 // | Esc                          | close           | Stop      | close                            |
 //
 // Plain digits run commands only while the command list has focus, so typing "5 ideas"
-// into the prompt never runs command 5. Shift+Enter is a new line in the prompt.
+// into the prompt never runs command 5. Shift+Enter is a new line in the prompt. A failed
+// answer may be cut off, so Enter retries instead of pasting it over the user's text.
 
 export type KeyAction =
   | { kind: "command"; index: number }
@@ -23,6 +26,7 @@ export type KeyAction =
   | { kind: "copy" }
   | { kind: "regenerate" }
   | { kind: "stop" }
+  | { kind: "settings" }
   | { kind: "close" };
 
 export interface KeyContext {
@@ -58,8 +62,13 @@ export function keyAction(event: Key, ctx: KeyContext): KeyAction | null {
   if (event.key === "Enter" && !event.altKey && !event.shiftKey && !ctx.onButton) {
     if (event.ctrlKey) return finished ? { kind: "insertBelow" } : null;
     if (ctx.state === "ready") return ctx.hasInput ? { kind: "sendPrompt" } : null;
-    if (finished) return ctx.hasInput ? { kind: "followUp" } : { kind: "applyDefault" };
+    if (ctx.hasInput && finished) return { kind: "followUp" };
+    if (ctx.state === "failed") return { kind: "regenerate" };
+    if (finished) return { kind: "applyDefault" };
     return null;
+  }
+  if (event.ctrlKey && !event.altKey && !event.shiftKey && event.key === ",") {
+    return ctx.state === "ready" || finished ? { kind: "settings" } : null;
   }
   if (finished && event.ctrlKey && !event.altKey) {
     if (event.shiftKey && event.code === "KeyC") return { kind: "copy" };

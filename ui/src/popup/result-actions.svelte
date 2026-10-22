@@ -49,7 +49,7 @@
       <kbd>{isDefault("copy") ? "Enter" : "Ctrl+Shift+C"}</kbd>
     </button>
     <button type="button" disabled={!finished} onclick={onregenerate}>
-      {t("actions.regenerate")} <kbd>Ctrl+R</kbd>
+      {t(view.state === "failed" ? "actions.retry" : "actions.regenerate")} <kbd>Ctrl+R</kbd>
     </button>
   {/if}
 </div>

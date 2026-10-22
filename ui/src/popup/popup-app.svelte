@@ -8,7 +8,6 @@
   import { reportFirstFrame } from "./popup-frame-report";
   import { PopupSession } from "./popup-session.svelte";
   import PromptInput from "./prompt-input.svelte";
-  import ProviderSetupForm from "./provider-setup-form.svelte";
   import ResponseView from "./response-view.svelte";
   import ResultActions from "./result-actions.svelte";
   import SelectionPreview from "./selection-preview.svelte";
@@ -30,6 +29,10 @@
   function onkeydown(event: KeyboardEvent) {
     if (session.showSetup) {
       if (event.key === "Escape") session.close();
+      if (event.key === "Enter" && !event.repeat) {
+        event.preventDefault();
+        openSettings();
+      }
       return;
     }
     const focus = document.activeElement;
@@ -63,6 +66,8 @@
         return session.regenerate();
       case "stop":
         return session.stop();
+      case "settings":
+        return openSettings();
       case "close":
         return session.close();
     }
@@ -73,10 +78,16 @@
     input?.focus();
   }
 
-  function setupDone() {
-    session.showSetup = false;
-    void session.loadProvider();
-    input?.focus();
+  let openingSettings = false;
+
+  /** Provider setup lives in the settings window; the popup closes. */
+  function openSettings() {
+    if (openingSettings) return;
+    openingSettings = true;
+    ipc
+      .openSettings()
+      .catch((e: unknown) => console.error("open_settings failed", e))
+      .finally(() => (openingSettings = false));
   }
 
   onMount(() => {
@@ -106,6 +117,7 @@
         });
       }),
       ipc.onChunk(({ sessionId, run, text }) => session.chunk(sessionId, run, text)),
+      ipc.onThinking(({ sessionId, run }) => session.thinkingStarted(sessionId, run)),
       ipc.onDone(({ sessionId }) => session.changed(sessionId)),
       ipc.onError(({ sessionId }) => session.changed(sessionId)),
       ipc.onApplyNotice(({ sessionId, outcome }) => session.changed(sessionId, outcome)),
@@ -128,12 +140,10 @@
     <ClickToFocusHint />
   {/if}
   {#if session.showSetup}
-    <ProviderSetupForm
-      status={session.provider}
-      onsaved={setupDone}
-      onreset={() => void session.loadProvider()}
-      oncancel={() => (session.showSetup = false)}
-    />
+    <section class="setup" role="alert">
+      <p>{t(session.provider?.readOnly ? "setup.readOnly" : "setup.none")}</p>
+      <button type="button" onclick={openSettings}>{t("setup.open")} <kbd>Enter</kbd></button>
+    </section>
   {:else if view}
     <SelectionPreview {view} />
     {#if !view.locked}
@@ -149,8 +159,9 @@
         <ResponseView
           answer={session.answer}
           sessionState={session.state}
+          thinking={session.thinking}
           error={view.error}
-          onsetup={() => (session.showSetup = true)}
+          onsetup={openSettings}
         />
         <ResultActions
           {view}
@@ -171,36 +182,14 @@
   {#if session.notice}
     <p class="notice" role="alert">{session.notice}</p>
   {/if}
+  {#if view && !view.locked && session.state !== "streaming" && session.state !== "applying"}
+    <button type="button" class="settings-link" onclick={openSettings}>
+      {t("setup.settings")} <kbd>Ctrl+,</kbd>
+    </button>
+  {/if}
 </main>
 
 <style>
-  :global(:root) {
-    --accent: #2563eb;
-    --warn: #b45309;
-    --border: color-mix(in srgb, currentColor 30%, transparent);
-    --surface: color-mix(in srgb, currentColor 7%, transparent);
-  }
-
-  :global(html, body) {
-    margin: 0;
-    font-family: "Segoe UI Variable", "Segoe UI", system-ui, sans-serif;
-    font-size: 14px;
-    color: #1f1f1f;
-    background: #ffffff;
-  }
-
-  @media (prefers-color-scheme: dark) {
-    :global(:root) {
-      --accent: #3b82f6;
-      --warn: #f59e0b;
-    }
-
-    :global(html, body) {
-      color: #f3f3f3;
-      background: #202020;
-    }
-  }
-
   .popup {
     display: flex;
     flex-direction: column;
@@ -210,6 +199,42 @@
 
   .unfocused :global(textarea) {
     opacity: 0.6;
+  }
+
+  .setup {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    align-items: flex-start;
+  }
+
+  .setup p {
+    margin: 0;
+  }
+
+  .setup button {
+    padding: 4px 12px;
+    font: inherit;
+    color: #ffffff;
+    background: var(--accent);
+    border: 1px solid var(--accent);
+    border-radius: 4px;
+  }
+
+  .settings-link {
+    align-self: flex-end;
+    padding: 0;
+    font: inherit;
+    font-size: 11px;
+    color: inherit;
+    background: none;
+    border: none;
+    opacity: 0.6;
+  }
+
+  .settings-link:hover,
+  .settings-link:focus-visible {
+    opacity: 1;
   }
 
   .notice {

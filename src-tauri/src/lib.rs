@@ -14,9 +14,11 @@ mod popup_frame_timing;
 mod popup_placement;
 mod popup_recovery;
 mod popup_window;
+mod provider_admin;
 mod provider_setup;
 mod session_store;
 mod session_view;
+mod settings_window;
 
 use std::time::Instant;
 
@@ -25,7 +27,7 @@ use tauri::{AppHandle, Manager, Runtime};
 
 use app_state::AppServices;
 use hotkey_manager::HotkeyManager;
-use ipc::session_commands;
+use ipc::{provider_commands, session_commands};
 use popup_frame_timing::FrameTiming;
 use popup_window::PopupState;
 use session_store::SessionStore;
@@ -106,8 +108,13 @@ fn configure<R: Runtime>(builder: tauri::Builder<R>, process_start: Instant) -> 
             session_commands::apply,
             session_commands::close_popup,
             session_commands::provider_status,
-            session_commands::provider_save,
-            session_commands::settings_reset,
+            session_commands::open_settings,
+            provider_commands::providers_list,
+            provider_commands::provider_upsert,
+            provider_commands::provider_delete,
+            provider_commands::provider_set_default,
+            provider_commands::provider_test,
+            provider_commands::settings_reset,
         ])
 }
 

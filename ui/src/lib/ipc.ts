@@ -23,7 +23,11 @@ export type SessionState =
 export type ApplyAction = "replace" | "insertBelow" | "copy";
 
 export interface ErrorView {
-  /** `noProvider`, `keyUnavailable`, `invalidUrl`, `connect`, `timeout`, `http`, … */
+  /**
+   * `noProvider`, `keyUnavailable`, `invalidUrl`, `connect`, `timeout`, `invalidKey`, `quota`,
+   * `modelNotFound`, `contextTooLong`, `badRequest`, `endpointNotFound`, `server`, `http`,
+   * `stream`, `badResponse`, `cutOff`, `contentBlocked`, …
+   */
   code: string;
   status: number | null;
   /** The provider's own message: show as text, never log. */
@@ -59,11 +63,12 @@ export interface CommandView {
   defaultAction: ApplyAction | "view";
 }
 
+/** The provider for typed prompts, for the popup (no URL, no key). */
 export interface ProviderStatus {
   configured: boolean;
-  baseUrl: string | null;
+  name: string | null;
   model: string | null;
-  hasKey: boolean;
+  /** Settings file unusable until reset in the settings window. */
   readOnly: boolean;
 }
 
@@ -82,11 +87,8 @@ export const apply = (sessionId: number, action: ApplyAction) =>
 export const closePopup = (sessionId: number) => invoke<void>("close_popup", { sessionId });
 export const openLink = (url: string) => invoke<void>("open_link", { url });
 export const providerStatus = () => invoke<ProviderStatus>("provider_status");
-/** Temporary setup form; an empty key keeps the saved one. Rejects with an error code. */
-export const providerSave = (baseUrl: string, model: string, apiKey: string | null) =>
-  invoke<void>("provider_save", { baseUrl, model, apiKey });
-/** Replaces an unusable settings file with defaults (after the user confirmed). */
-export const settingsReset = () => invoke<void>("settings_reset");
+/** Closes the popup and opens the settings window (provider setup). */
+export const openSettings = () => invoke<void>("open_settings");
 
 function on<T>(event: string, handler: (payload: T) => void): Promise<UnlistenFn> {
   return listen<T>(event, (e) => handler(e.payload));
@@ -103,6 +105,9 @@ export const onPopupHidden = (handler: () => void) => on<null>("popup-hidden", (
 
 export const onChunk = (handler: (p: { sessionId: number; run: number; text: string }) => void) =>
   on("session:chunk", handler);
+/** The model is reasoning before its answer (until the first piece). */
+export const onThinking = (handler: (p: { sessionId: number; run: number }) => void) =>
+  on("session:thinking", handler);
 export const onDone = (handler: (p: { sessionId: number; run: number }) => void) =>
   on("session:done", handler);
 export const onError = (

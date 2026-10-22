@@ -34,7 +34,7 @@ impl From<ProviderError> for SessionError {
     fn from(error: ProviderError) -> Self {
         let code = error.code();
         match error {
-            ProviderError::Http { status, detail } => Self {
+            ProviderError::Http { status, detail, .. } => Self {
                 code,
                 status: Some(status),
                 detail,

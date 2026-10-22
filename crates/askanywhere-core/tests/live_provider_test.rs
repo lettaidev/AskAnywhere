@@ -2,15 +2,16 @@
 //! (PowerShell; the key is read from a file so it stays out of shell history)
 //!
 //! ```powershell
-//! $env:ASKANYWHERE_LIVE_BASE_URL = "https://api.deepseek.com"
+//! $env:ASKANYWHERE_LIVE_FORMAT = "openai"   # or "anthropic"
+//! $env:ASKANYWHERE_LIVE_BASE_URL = "https://api.deepseek.com"   # anthropic: .../anthropic
 //! $env:ASKANYWHERE_LIVE_MODEL = "deepseek-flash"
 //! $env:ASKANYWHERE_LIVE_API_KEY = Get-Content -Raw path\to\key.txt
 //! cargo test -p askanywhere-core --test live_provider_test -- --ignored --nocapture --test-threads=1
 //! ```
 //!
-//! `ASKANYWHERE_LIVE_API_KEY` is optional (local servers such as Ollama). Without a base URL
-//! and model every test prints "skipped" and returns. Answers are printed (model output only,
-//! never the key).
+//! `ASKANYWHERE_LIVE_FORMAT` defaults to `openai`; `ASKANYWHERE_LIVE_API_KEY` is optional
+//! (local servers such as Ollama). Without a base URL and model every test prints "skipped"
+//! and returns. Answers are printed (model output only, never the key).
 
 // Run by hand to judge answers and latency: printing is the point.
 #![allow(clippy::print_stdout)]
@@ -24,12 +25,13 @@ use askanywhere_core::providers::http_client_policy::{
     HttpClient, build_client, check_base_url, is_loopback,
 };
 use askanywhere_core::providers::{
-    ChatRequest, OpenAiCompatible, Provider, ProviderError, Timeouts,
+    ApiFormat, ChatRequest, Provider, ProviderError, ProviderSpec, StreamEvent, Timeouts,
 };
 use futures_util::StreamExt;
 use secrecy::{ExposeSecret, SecretString};
 
 struct Live {
+    format: ApiFormat,
     base_url: String,
     model: String,
     api_key: Option<SecretString>,
@@ -45,13 +47,19 @@ fn live() -> Option<Live> {
         println!("  skipped: ASKANYWHERE_LIVE_BASE_URL / ASKANYWHERE_LIVE_MODEL not set");
         return None;
     };
+    let format = match std::env::var("ASKANYWHERE_LIVE_FORMAT").as_deref() {
+        Ok("anthropic") => ApiFormat::AnthropicMessages,
+        _ => ApiFormat::OpenAiChat,
+    };
     let api_key = std::env::var("ASKANYWHERE_LIVE_API_KEY")
         .ok()
         .map(|key| key.trim().to_owned())
         .filter(|key| !key.is_empty())
         .map(SecretString::from);
     let client = build_client(is_loopback(&check_base_url(&base_url).unwrap())).unwrap();
+    println!("  format {format:?}");
     Some(Live {
+        format,
         base_url,
         model,
         api_key,
@@ -60,16 +68,20 @@ fn live() -> Option<Live> {
 }
 
 impl Live {
+    fn spec(&self, model: &str, key: Option<&SecretString>, timeouts: Timeouts) -> ProviderSpec {
+        ProviderSpec {
+            format: self.format,
+            base_url: self.base_url.clone(),
+            model: model.to_owned(),
+            api_key: key.map(|key| SecretString::from(key.expose_secret().to_owned())),
+            streaming: true,
+            timeouts,
+            max_tokens: 4096,
+        }
+    }
+
     fn provider_with(&self, model: &str, key: Option<&SecretString>, t: Timeouts) -> Provider {
-        let key = key.map(|key| SecretString::from(key.expose_secret().to_owned()));
-        let provider = OpenAiCompatible::new(
-            self.client.clone(),
-            &self.base_url,
-            model.to_owned(),
-            key,
-            t,
-        );
-        Provider::OpenAiCompatible(provider.unwrap())
+        Provider::new(self.client.clone(), self.spec(model, key, t)).unwrap()
     }
 
     fn provider(&self) -> Provider {
@@ -77,19 +89,25 @@ impl Live {
     }
 }
 
-/// The whole answer, with time to the first piece and in total.
+/// The whole answer, with time to "thinking", to the first text and in total.
 async fn answer(provider: &Provider, request: &ChatRequest) -> Result<String, ProviderError> {
     let started = Instant::now();
-    let mut first = None;
+    let (mut thinking, mut first) = (None, None);
     let mut text = String::new();
     let mut pieces = provider.stream(request);
     while let Some(piece) = pieces.next().await {
-        text.push_str(piece?.expose());
-        first.get_or_insert_with(|| started.elapsed());
+        match piece? {
+            StreamEvent::Thinking => {
+                thinking.get_or_insert_with(|| started.elapsed());
+            }
+            StreamEvent::Text(piece) => {
+                text.push_str(piece.expose());
+                first.get_or_insert_with(|| started.elapsed());
+            }
+        }
     }
     println!(
-        "  first piece {:?}, total {:?}, {} chars",
-        first,
+        "  thinking {thinking:?}, first text {first:?}, total {:?}, {} chars",
         started.elapsed(),
         text.chars().count()
     );
@@ -161,7 +179,7 @@ async fn cancel_mid_answer_then_next_request_works() {
         }
     }
     // Dropping the stream closes the connection (checked against a local server in
-    // `openai_compatible_provider_tests`); here: the shared client stays usable after it.
+    // `provider_stream_tests`); here: the shared client stays usable after it.
     drop(pieces);
     println!(
         "  cancelled after {received} pieces at {:?}",
@@ -216,16 +234,12 @@ async fn errors_then_recovery() {
     }
 
     // Nothing listens on port 9 (discard) here: refused connection, before any key is sent.
-    let offline = OpenAiCompatible::new(
-        build_client(true).unwrap(),
-        "http://127.0.0.1:9/v1",
-        live.model.clone(),
-        None,
-        defaults,
-    );
-    let error = answer(&Provider::OpenAiCompatible(offline.unwrap()), &request)
-        .await
-        .unwrap_err();
+    let offline = ProviderSpec {
+        base_url: "http://127.0.0.1:9/v1".into(),
+        ..live.spec(&live.model, None, defaults)
+    };
+    let offline = Provider::new(build_client(true).unwrap(), offline).unwrap();
+    let error = answer(&offline, &request).await.unwrap_err();
     println!("  offline -> {}", error.code());
     assert_eq!(error, ProviderError::Connect);
 
@@ -242,4 +256,27 @@ async fn errors_then_recovery() {
     let recovered = answer(&live.provider(), &request).await.unwrap();
     println!("  recovered -> {recovered}");
     assert!(!recovered.trim().is_empty());
+}
+
+#[tokio::test]
+#[ignore = "live provider: needs ASKANYWHERE_LIVE_* env"]
+async fn non_streaming_and_connection_test() {
+    let Some(live) = live() else { return };
+    let spec = ProviderSpec {
+        streaming: false,
+        ..live.spec(&live.model, live.api_key.as_ref(), Timeouts::default())
+    };
+    let provider = Provider::new(live.client.clone(), spec).unwrap();
+    println!("non-streaming:");
+    let reply = answer(&provider, &prompt("Reply with the single word: ready"))
+        .await
+        .unwrap();
+    println!("  -> {reply}");
+    assert!(!reply.trim().is_empty());
+
+    let check = live.provider().test_connection().await.unwrap();
+    match &check.models {
+        Some(models) => println!("  models: {models:?}"),
+        None => println!("  no model list; small request succeeded"),
+    }
 }

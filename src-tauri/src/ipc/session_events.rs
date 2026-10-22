@@ -51,6 +51,11 @@ pub fn chunk<R: Runtime>(app: &AppHandle<R>, session_id: u64, run: u64, text: &s
     );
 }
 
+/// The model is reasoning before its answer (shown until the first text).
+pub fn thinking<R: Runtime>(app: &AppHandle<R>, session_id: u64, run: u64) {
+    emit(app, "session:thinking", Done { session_id, run });
+}
+
 pub fn done<R: Runtime>(app: &AppHandle<R>, session_id: u64, run: u64) {
     emit(app, "session:done", Done { session_id, run });
 }

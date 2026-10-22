@@ -146,8 +146,14 @@ fn load(path: &Path) -> (Settings, Option<ReadOnlyReason>) {
         .and_then(serde_json::Value::as_u64)
         .is_some_and(|version| version > u64::from(SCHEMA_VERSION));
     match (serde_json::from_value::<Settings>(value), newer) {
-        (Ok(settings), false) => (settings, None),
-        (Ok(settings), true) => (settings, Some(ReadOnlyReason::NewerVersion)),
+        (Ok(mut settings), false) => {
+            settings.upgrade();
+            (settings, None)
+        }
+        (Ok(mut settings), true) => {
+            settings.upgrade();
+            (settings, Some(ReadOnlyReason::NewerVersion))
+        }
         (Err(_), true) => (Settings::default(), Some(ReadOnlyReason::NewerVersion)),
         (Err(_), false) => unreadable(),
     }
@@ -162,7 +168,8 @@ fn with_suffix(path: &Path, suffix: &str) -> PathBuf {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::settings::ProviderSettings;
+    use crate::providers::ApiFormat;
+    use crate::settings::ProviderConfig;
 
     fn rename(source: &Path, destination: &Path) -> io::Result<()> {
         fs::rename(source, destination)
@@ -173,12 +180,14 @@ mod tests {
         (SettingsStore::open(path.clone(), rename), path)
     }
 
-    fn provider() -> ProviderSettings {
-        ProviderSettings {
-            id: "default".into(),
-            base_url: "https://api.example.com/v1".into(),
-            model: "m".into(),
-        }
+    fn provider() -> ProviderConfig {
+        ProviderConfig::new(
+            "default".into(),
+            "Example".into(),
+            ApiFormat::OpenAiChat,
+            "https://api.example.com/v1".into(),
+            "m".into(),
+        )
     }
 
     #[test]
@@ -195,15 +204,15 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let (store, path) = store_in(&dir);
         store.update(|s| s.close_on_blur = true).unwrap();
-        store.update(|s| s.provider = Some(provider())).unwrap();
+        store.update(|s| s.upsert_provider(provider())).unwrap();
 
         let reopened = SettingsStore::open(path.clone(), rename);
         assert_eq!(reopened.get(), store.get());
-        assert_eq!(reopened.get().provider, Some(provider()));
+        assert_eq!(reopened.get().providers, [provider()]);
         let backup: Settings =
             serde_json::from_slice(&fs::read(with_suffix(&path, ".bak")).unwrap()).unwrap();
         assert!(backup.close_on_blur);
-        assert_eq!(backup.provider, None);
+        assert!(backup.providers.is_empty());
         assert!(!with_suffix(&path, ".tmp").exists());
     }
 

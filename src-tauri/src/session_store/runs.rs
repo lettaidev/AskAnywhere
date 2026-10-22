@@ -42,6 +42,12 @@ impl SessionStore {
             .filter(|_| share_app_name)
             .map(|t| app_name(&t.exe_name).to_owned());
         let app_name = app_name.as_deref();
+        // Regenerate and follow-ups keep the conversation's command.
+        let command = match &kind {
+            RunKind::Command(id) => Some(Some(id.clone())),
+            RunKind::Prompt(_) => Some(None),
+            RunKind::Regenerate | RunKind::FollowUp(_) => None,
+        };
         let (request, default_action, rewrite) = match kind {
             RunKind::Command(command_id) => {
                 let command = builtin_commands::find(&command_id).ok_or("unknownCommand")?;
@@ -83,7 +89,15 @@ impl SessionStore {
         s.request = Some(request.clone());
         s.default_action = default_action;
         s.rewrite = rewrite;
+        if let Some(command) = command {
+            s.command = command;
+        }
         Ok((s.run, request))
+    }
+
+    /// Command of session `id`'s conversation (`None`: typed prompt, or no session).
+    pub fn run_command(&self, id: u64) -> Option<String> {
+        self.with(id, |s| s.command.clone()).flatten()
     }
 
     /// Keeps the task of run `run` so Stop/close can cancel it (or cancels it at once if the

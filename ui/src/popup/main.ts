@@ -1,4 +1,5 @@
 import { mount } from "svelte";
+import "../lib/theme.css";
 import PopupApp from "./popup-app.svelte";
 
 const target = document.getElementById("app");

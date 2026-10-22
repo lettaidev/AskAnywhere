@@ -27,6 +27,7 @@ tracing.workspace = true
 
 [dev-dependencies]
 serde_json = "1"
+tempfile = "3"
 tauri = { version = "2.12", features = ["test"] }
 
 [lints]

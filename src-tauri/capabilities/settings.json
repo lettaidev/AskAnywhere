@@ -1,0 +1,15 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "settings",
+  "description": "Settings window: provider setup (keys go in, never out) and settings reset. No session commands: it never sees user or AI text.",
+  "local": true,
+  "windows": ["settings"],
+  "permissions": [
+    "allow-providers-list",
+    "allow-provider-upsert",
+    "allow-provider-delete",
+    "allow-provider-set-default",
+    "allow-provider-test",
+    "allow-settings-reset"
+  ]
+}

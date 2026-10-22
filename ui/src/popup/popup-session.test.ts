@@ -65,4 +65,20 @@ describe("PopupSession", () => {
     expect(session.state).toBe("done");
     expect(session.answer).toBe("final");
   });
+
+  it("shows thinking until the first piece, only for the current run", async () => {
+    const session = new PopupSession();
+    session.capturing(5);
+    session.thinkingStarted(4, 1); // other session
+    expect(session.thinking).toBe(false);
+    session.thinkingStarted(5, 1);
+    expect(session.thinking).toBe(true);
+    expect(session.state).toBe("streaming");
+    session.chunk(5, 1, "Hi");
+    expect(session.thinking).toBe(false);
+    sessionView.mockResolvedValue(view({ state: "done", answer: "Hi" }));
+    await session.refresh();
+    session.thinkingStarted(5, 1); // late event of an ended run
+    expect(session.thinking).toBe(false);
+  });
 });

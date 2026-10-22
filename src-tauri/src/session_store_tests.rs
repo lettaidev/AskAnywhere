@@ -247,3 +247,19 @@ fn stop_keeps_the_partial_answer_and_close_ends_the_session() {
         Some(Effect::Close)
     );
 }
+
+#[test]
+fn regenerate_keeps_the_command_and_a_prompt_clears_it() {
+    // The command picks the provider; regenerate and follow-ups must keep using it.
+    let store = ready("Notepad.exe", selected("toi di hoc"));
+    assert_eq!(store.run_command(1), None);
+    answer(&store, "Tôi đi học");
+    assert_eq!(store.run_command(1).as_deref(), Some("fix-grammar"));
+    let (run, _) = store.start_run(1, RunKind::Regenerate, true).unwrap();
+    assert!(store.finish(1, run));
+    assert_eq!(store.run_command(1).as_deref(), Some("fix-grammar"));
+    let prompt = RunKind::Prompt(SensitiveText::new("other"));
+    assert!(store.start_run(1, prompt, true).is_ok());
+    assert_eq!(store.run_command(1), None);
+    assert_eq!(store.run_command(2), None);
+}

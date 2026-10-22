@@ -77,4 +77,17 @@ describe("keyAction", () => {
     const composing = key("Enter", "Enter", { isComposing: true });
     expect(keyAction(composing, { ...ready, hasInput: true })).toBeNull();
   });
+
+  it("retries a failed answer on Enter instead of pasting it", () => {
+    const failed = { state: "failed" as const, hasInput: false, inCommandList: false, onButton: false };
+    expect(keyAction(key("Enter", "Enter"), failed)).toEqual({ kind: "regenerate" });
+    expect(keyAction(key("Enter", "Enter"), { ...failed, hasInput: true })).toEqual({ kind: "followUp" });
+  });
+
+  it("opens settings with Ctrl+, except while busy", () => {
+    const ctrlComma = { ...key(",", "Comma"), ctrlKey: true };
+    const ready = { state: "ready" as const, hasInput: false, inCommandList: false, onButton: false };
+    expect(keyAction(ctrlComma, ready)).toEqual({ kind: "settings" });
+    expect(keyAction(ctrlComma, { ...ready, state: "streaming" })).toBeNull();
+  });
 });

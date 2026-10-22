@@ -16,8 +16,17 @@ const POPUP_ONLY: &[&str] = &[
     "apply",
     "close_popup",
     "provider_status",
-    "provider_save",
+    "open_settings",
     "open_link",
+];
+
+/// Commands that change providers and keys: settings window only.
+const SETTINGS_ONLY: &[&str] = &[
+    "providers_list",
+    "provider_upsert",
+    "provider_delete",
+    "provider_set_default",
+    "provider_test",
     "settings_reset",
 ];
 
@@ -69,6 +78,23 @@ fn other_windows_cannot_invoke_popup_commands() {
     let app = app();
     for cmd in POPUP_ONLY {
         assert!(denied(invoke(&app, "settings", cmd)), "{cmd} not denied");
+        assert!(denied(invoke(&app, "other", cmd)), "{cmd} not denied");
+    }
+}
+
+#[test]
+fn only_the_settings_window_may_change_providers() {
+    let app = app();
+    for cmd in SETTINGS_ONLY {
+        assert!(
+            !denied(invoke(&app, "settings", cmd)),
+            "{cmd} denied by ACL"
+        );
+        assert!(
+            denied(invoke(&app, "popup", cmd)),
+            "{cmd} not denied for popup"
+        );
+        assert!(denied(invoke(&app, "other", cmd)), "{cmd} not denied");
     }
 }
 

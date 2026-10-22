@@ -3,17 +3,21 @@
   import { t } from "../lib/i18n";
   import { type ErrorView, openLink, type SessionState } from "../lib/ipc";
   import { renderMarkdown, throttleLatest } from "../lib/markdown-renderer";
-  import { errorText } from "./popup-session.svelte";
+  import { errorText, SETUP_ERRORS } from "../lib/error-text";
 
   let {
     answer,
     sessionState,
+    thinking,
     error,
     onsetup,
   }: {
     answer: string;
     sessionState: SessionState;
+    /** The model reasons before its first text. */
+    thinking: boolean;
     error: ErrorView | null;
+    /** Opens the settings window (provider setup). */
     onsetup: () => void;
   } = $props();
 
@@ -52,7 +56,9 @@
   <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
   <div class="answer" bind:this={box} {onclick}>{@html html}</div>
   {#if sessionState === "streaming"}
-    <p class="meta" role="status">{t("answer.streaming")}</p>
+    <p class="meta" role="status">
+      {t(thinking && answer === "" ? "answer.thinking" : "answer.streaming")}
+    </p>
   {:else if sessionState === "stopped"}
     <p class="meta" role="status">{t("answer.stopped")}</p>
   {/if}
@@ -62,7 +68,7 @@
       {#if error.detail}
         <p class="detail">{error.detail}</p>
       {/if}
-      {#if ["noProvider", "keyUnavailable", "invalidUrl"].includes(error.code) || error.status === 401 || error.status === 403}
+      {#if SETUP_ERRORS.includes(error.code)}
         <button type="button" onclick={onsetup}>{t("error.setUp")}</button>
       {/if}
     </div>

@@ -1,4 +1,5 @@
-//! Popup IPC: session commands and the events that go with them.
+//! IPC: popup session commands and their events; settings window provider commands.
 
+pub mod provider_commands;
 pub mod session_commands;
 pub mod session_events;

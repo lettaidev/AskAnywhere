@@ -1,6 +1,6 @@
 import { language, messageKey, t } from "../lib/i18n";
 import * as ipc from "../lib/ipc";
-import type { ApplyAction, CommandView, ErrorView, ProviderStatus, SessionView } from "../lib/ipc";
+import type { ApplyAction, CommandView, ProviderStatus, SessionView } from "../lib/ipc";
 
 // Popup state for the open session. Rust is authoritative (`session_view`); streamed pieces
 // are appended locally between refreshes. Every event carries the session id and run, so
@@ -16,6 +16,8 @@ export class PopupSession {
   commands = $state<CommandView[]>([]);
   provider = $state<ProviderStatus | null>(null);
   showSetup = $state(false);
+  /** The model is reasoning; no text yet. */
+  thinking = $state(false);
   /** Request run whose pieces are being shown. */
   private run = 0;
   /** Latest run known to be over; its late pieces are dropped. */
@@ -66,6 +68,7 @@ export class PopupSession {
     this.run = 0;
     this.endedRun = 0;
     this.showSetup = false;
+    this.thinking = false;
   }
 
   async refresh(): Promise<void> {
@@ -76,7 +79,10 @@ export class PopupSession {
     if (view.sessionId !== expected || request !== this.refreshes) return;
     // Keep locally streamed text: the snapshot may be older than the last pieces.
     if (view.run !== this.run || view.state !== "streaming") this.answer = view.answer;
-    if (view.state !== "streaming") this.endedRun = view.run;
+    if (view.state !== "streaming") {
+      this.endedRun = view.run;
+      this.thinking = false;
+    }
     this.run = view.run;
     this.view = view;
   }
@@ -91,12 +97,25 @@ export class PopupSession {
    */
   chunk(sessionId: number, run: number, text: string) {
     if (sessionId !== this.id || run < this.run || run <= this.endedRun) return;
-    if (run > this.run) {
-      this.run = run;
-      this.answer = "";
-      if (this.view) this.view.state = "streaming";
-    }
+    this.startRun(run);
+    this.thinking = false;
     this.answer += text;
+  }
+
+  /** The model of run `run` reasons before answering: "Thinking…" until its first piece. */
+  thinkingStarted(sessionId: number, run: number) {
+    if (sessionId !== this.id || run < this.run || run <= this.endedRun) return;
+    this.startRun(run);
+    if (this.answer === "") this.thinking = true;
+  }
+
+  /** First event of a newer run: its answer starts empty. */
+  private startRun(run: number) {
+    if (run <= this.run) return;
+    this.run = run;
+    this.answer = "";
+    this.thinking = false;
+    if (this.view) this.view.state = "streaming";
   }
 
   /** Done / error / apply notice for `sessionId`: sync with Rust. */
@@ -152,16 +171,4 @@ export class PopupSession {
       },
     );
   }
-}
-
-/** User-facing text for a request error (the provider's own message is shown apart). */
-export function errorText(error: ErrorView): string {
-  if (error.code === "http") {
-    const status = error.status ?? 0;
-    if (status === 401 || status === 403) return t("error.http401", { status });
-    if (status === 404) return t("error.http404");
-    if (status === 429) return t("error.http429");
-    return t("error.http", { status });
-  }
-  return t(messageKey(`error.${error.code}`, "error.internal"));
 }

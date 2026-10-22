@@ -1,5 +1,6 @@
 /// <reference types="vitest/config" />
 import { readFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
 import { defineConfig } from "vite";
 import { svelte } from "@sveltejs/vite-plugin-svelte";
 
@@ -30,6 +31,13 @@ export default defineConfig({
     emptyOutDir: true,
     // Never inline assets as data: URIs; the release CSP (`img-src 'self'`) blocks them.
     assetsInlineLimit: 0,
+    // Two pages: the popup (index.html) and the settings window (settings.html).
+    rollupOptions: {
+      input: {
+        popup: fileURLToPath(new URL("index.html", import.meta.url)),
+        settings: fileURLToPath(new URL("settings.html", import.meta.url)),
+      },
+    },
   },
   test: {
     include: ["src/**/*.test.ts"],

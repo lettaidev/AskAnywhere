@@ -4,9 +4,10 @@ Smart-pen AI for any Windows app: select text → press **Ctrl+Alt+Space** → a
 near the caret runs a command or free prompt against your own AI provider → **Replace**,
 **Insert below** or **Copy**. Bring your own API key; no backend, no telemetry.
 
-Status: **pre-alpha** — the core loop works (capture → one OpenAI-compatible provider →
-streamed answer → Replace / Insert below / Copy); the provider is set up in a temporary form
-inside the popup. Settings window, more providers and tray are next. See
+Status: **pre-alpha** — the core loop works (capture → your AI provider → streamed answer →
+Replace / Insert below / Copy). Providers (any OpenAI- or Anthropic-compatible server, cloud or
+local, key optional) are set up in the settings window. Commands/general settings and tray are
+next. See
 [development roadmap](docs/development-roadmap.md).
 
 ## Stack
@@ -41,6 +42,8 @@ cargo test --workspace
 pnpm -C ui check
 pnpm -C ui test
 cargo deny check        # needs `cargo install cargo-deny`
+# optional, costs tokens: real provider (env ASKANYWHERE_LIVE_*; see the test file header)
+cargo test -p askanywhere-core --test live_provider_test -- --ignored --nocapture --test-threads=1
 pnpm tauri build        # NSIS installer in target/release/bundle/nsis/
 ```
 

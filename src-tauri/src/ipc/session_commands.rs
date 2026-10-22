@@ -7,7 +7,6 @@
 use askanywhere_core::SensitiveText;
 use askanywhere_core::builtin_commands::{BUILTIN_COMMANDS, DefaultAction};
 use askanywhere_core::session_state_table::{Effect, SessionEvent};
-use secrecy::SecretString;
 use serde::Serialize;
 use tauri::{AppHandle, Manager, Runtime};
 
@@ -18,6 +17,7 @@ use crate::popup_window;
 use crate::provider_setup::{self, ProviderStatus};
 use crate::session_store::{ApplyAction, RunKind, SessionStore};
 use crate::session_view::SessionView;
+use crate::settings_window;
 
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -122,24 +122,17 @@ pub fn provider_status<R: Runtime>(app: AppHandle<R>) -> ProviderStatus {
     provider_setup::status(&app.state::<AppServices>())
 }
 
-/// Temporary popup setup form, after the user confirmed: replace an unusable settings file
-/// with defaults.
+/// The popup's "Set up provider" / "Settings": closes the popup and opens the settings
+/// window. Async: building a window on the main thread deadlocks on Windows.
 #[tauri::command]
-pub fn settings_reset<R: Runtime>(app: AppHandle<R>) -> Result<(), &'static str> {
-    provider_setup::reset_settings(&app.state::<AppServices>())
-}
-
-/// Temporary popup setup form. The key is write-only: no command returns it.
-#[tauri::command]
-pub fn provider_save<R: Runtime>(
-    app: AppHandle<R>,
-    base_url: String,
-    model: String,
-    api_key: Option<String>,
-) -> Result<(), &'static str> {
-    let api_key = api_key
-        .map(|key| key.trim().to_owned())
-        .filter(|key| !key.is_empty())
-        .map(SecretString::from);
-    provider_setup::save(&app.state::<AppServices>(), &base_url, &model, api_key)
+pub async fn open_settings<R: Runtime>(app: AppHandle<R>) {
+    let main = app.clone();
+    let hidden = app.run_on_main_thread(move || match main.state::<SessionStore>().current_id() {
+        Some(id) => popup_window::close_session(&main, id, SessionEvent::Close),
+        None => popup_window::hide(&main),
+    });
+    if let Err(e) = hidden {
+        tracing::warn!(error = %e, "popup not closed before opening settings");
+    }
+    settings_window::open(&app);
 }

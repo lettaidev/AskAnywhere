@@ -14,7 +14,12 @@ const APP_COMMANDS: &[&str] = &[
     "apply",
     "close_popup",
     "provider_status",
-    "provider_save",
+    "open_settings",
+    "providers_list",
+    "provider_upsert",
+    "provider_delete",
+    "provider_set_default",
+    "provider_test",
     "settings_reset",
 ];
 

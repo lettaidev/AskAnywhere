@@ -1,7 +1,12 @@
 //! `settings.json` schema. New optional fields get serde defaults (no migration framework);
 //! `schema_version` changes only for incompatible changes.
 
+use std::collections::BTreeMap;
+
 use serde::{Deserialize, Serialize};
+
+use super::provider_config::{CommandModelRef, ProviderConfig};
+use crate::providers::ApiFormat;
 
 pub const SCHEMA_VERSION: u32 = 1;
 
@@ -9,33 +14,201 @@ pub const SCHEMA_VERSION: u32 = 1;
 #[serde(default)]
 pub struct Settings {
     pub schema_version: u32,
-    /// The AI provider; `None` until the user sets one up. Its API key lives in the OS
-    /// credential store, never here.
-    pub provider: Option<ProviderSettings>,
+    /// Configured AI providers (keys live in the OS credential store, never here).
+    pub providers: Vec<ProviderConfig>,
+    /// Id of the provider used unless a command names its own.
+    pub default_provider: Option<String>,
+    /// Per-command provider/model, by command id.
+    pub command_models: BTreeMap<String, CommandModelRef>,
     /// Close the popup when it loses focus before a request was started.
     pub close_on_blur: bool,
     /// Tell the AI which app the text comes from (friendly app name only, never window
     /// titles or URLs).
     pub share_app_name: bool,
+    /// The single OpenAI-compatible provider of earlier builds: read once, moved into
+    /// `providers` by [`Settings::upgrade`], never written back.
+    #[serde(skip_serializing)]
+    provider: Option<LegacyProvider>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+struct LegacyProvider {
+    id: String,
+    base_url: String,
+    model: String,
 }
 
 impl Default for Settings {
     fn default() -> Self {
         Self {
             schema_version: SCHEMA_VERSION,
-            provider: None,
+            providers: Vec::new(),
+            default_provider: None,
+            command_models: BTreeMap::new(),
             close_on_blur: false,
             share_app_name: true,
+            provider: None,
         }
     }
 }
 
-/// An OpenAI-compatible endpoint.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-pub struct ProviderSettings {
-    /// Stable id; part of the credential name of the provider's API key.
-    pub id: String,
-    /// API root, e.g. `https://api.openai.com/v1` (requests go to `{base_url}/chat/completions`).
-    pub base_url: String,
-    pub model: String,
+impl Settings {
+    /// Converts fields of earlier builds (same provider id, so its saved key is still found).
+    pub fn upgrade(&mut self) {
+        let Some(old) = self.provider.take() else {
+            return;
+        };
+        if self.providers.iter().any(|p| p.id == old.id) {
+            return;
+        }
+        let name = reqwest::Url::parse(&old.base_url)
+            .ok()
+            .and_then(|url| url.host_str().map(str::to_owned))
+            .unwrap_or_else(|| "AI".to_owned());
+        self.default_provider.get_or_insert_with(|| old.id.clone());
+        self.providers.push(ProviderConfig::new(
+            old.id,
+            name,
+            ApiFormat::OpenAiChat,
+            old.base_url,
+            old.model,
+        ));
+    }
+
+    pub fn provider(&self, id: &str) -> Option<&ProviderConfig> {
+        self.providers.iter().find(|p| p.id == id)
+    }
+
+    /// The chosen default, or the first provider when none is chosen (or it was removed).
+    pub fn default_provider(&self) -> Option<&ProviderConfig> {
+        self.default_provider
+            .as_deref()
+            .and_then(|id| self.provider(id))
+            .or_else(|| self.providers.first())
+    }
+
+    /// Provider and model for a request of `command` (`None`: a typed prompt). A command's
+    /// own choice wins while its provider exists.
+    pub fn resolve(&self, command: Option<&str>) -> Option<(&ProviderConfig, &str)> {
+        let chosen = command
+            .and_then(|id| self.command_models.get(id))
+            .and_then(|choice| {
+                let provider = self.provider(&choice.provider_id)?;
+                Some((provider, choice.model.as_deref().unwrap_or(&provider.model)))
+            });
+        chosen.or_else(|| self.default_provider().map(|p| (p, p.model.as_str())))
+    }
+
+    /// Adds `config`, or replaces the provider with its id. The first provider becomes the
+    /// default.
+    pub fn upsert_provider(&mut self, config: ProviderConfig) {
+        if self.default_provider().is_none() {
+            self.default_provider = Some(config.id.clone());
+        }
+        match self.providers.iter_mut().find(|p| p.id == config.id) {
+            Some(existing) => *existing = config,
+            None => self.providers.push(config),
+        }
+    }
+
+    /// Removes provider `id` and every command choice that names it.
+    pub fn remove_provider(&mut self, id: &str) -> Option<ProviderConfig> {
+        let index = self.providers.iter().position(|p| p.id == id)?;
+        let removed = self.providers.remove(index);
+        self.command_models
+            .retain(|_, choice| choice.provider_id != id);
+        if self.default_provider.as_deref() == Some(id) {
+            self.default_provider = self.providers.first().map(|p| p.id.clone());
+        }
+        Some(removed)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn provider(id: &str, model: &str) -> ProviderConfig {
+        ProviderConfig::new(
+            id.into(),
+            id.into(),
+            ApiFormat::OpenAiChat,
+            "https://api.example.com/v1".into(),
+            model.into(),
+        )
+    }
+
+    #[test]
+    fn earlier_single_provider_becomes_the_default() {
+        let json = r#"{"schema_version":1,"provider":{"id":"default","base_url":"https://api.deepseek.com","model":"deepseek-flash"},"close_on_blur":true}"#;
+        let mut settings: Settings = serde_json::from_str(json).unwrap();
+        settings.upgrade();
+        let (provider, model) = settings.resolve(None).unwrap();
+        assert_eq!(provider.id, "default");
+        assert_eq!(provider.name, "api.deepseek.com");
+        assert_eq!(provider.api_format, ApiFormat::OpenAiChat);
+        assert_eq!(model, "deepseek-flash");
+        assert!(settings.close_on_blur);
+        let saved = serde_json::to_value(&settings).unwrap();
+        assert!(saved.get("provider").is_none());
+    }
+
+    #[test]
+    fn commands_use_their_own_provider_while_it_exists() {
+        let mut settings = Settings::default();
+        assert!(settings.resolve(None).is_none());
+        settings.upsert_provider(provider("a", "model-a"));
+        settings.upsert_provider(provider("b", "model-b"));
+        assert_eq!(settings.default_provider.as_deref(), Some("a"));
+        settings.command_models.insert(
+            "translate".into(),
+            CommandModelRef {
+                provider_id: "b".into(),
+                model: Some("big".into()),
+            },
+        );
+        settings.command_models.insert(
+            "summarize".into(),
+            CommandModelRef {
+                provider_id: "b".into(),
+                model: None,
+            },
+        );
+        let pick =
+            |s: &Settings, c: Option<&str>| s.resolve(c).map(|(p, m)| (p.id.clone(), m.to_owned()));
+        assert_eq!(
+            pick(&settings, Some("translate")),
+            Some(("b".into(), "big".into()))
+        );
+        assert_eq!(
+            pick(&settings, Some("summarize")),
+            Some(("b".into(), "model-b".into()))
+        );
+        assert_eq!(
+            pick(&settings, Some("fix-grammar")),
+            Some(("a".into(), "model-a".into()))
+        );
+        assert_eq!(pick(&settings, None), Some(("a".into(), "model-a".into())));
+
+        settings.remove_provider("b");
+        assert!(settings.command_models.is_empty());
+        assert_eq!(
+            pick(&settings, Some("translate")),
+            Some(("a".into(), "model-a".into()))
+        );
+        settings.remove_provider("a");
+        assert_eq!(settings.default_provider, None);
+        assert!(settings.resolve(None).is_none());
+    }
+
+    #[test]
+    fn upsert_replaces_by_id_and_missing_default_falls_back() {
+        let mut settings = Settings::default();
+        settings.upsert_provider(provider("a", "one"));
+        settings.upsert_provider(provider("a", "two"));
+        assert_eq!(settings.providers.len(), 1);
+        assert_eq!(settings.resolve(None).unwrap().1, "two");
+        settings.default_provider = Some("gone".into());
+        assert_eq!(settings.default_provider().unwrap().id, "a");
+    }
 }
