@@ -1,8 +1,8 @@
 # AskAnywhere
 
 Smart-pen AI for any Windows app: select text → press **Ctrl+Alt+Space** → a compact popup
-near the caret runs a command or free prompt against your own AI provider → **Replace**,
-**Insert below** or **Copy**. Bring your own API key; no backend, no telemetry of its own.
+near the caret runs a command (Ask, Explain, Summarize, Translate, Rewrite, or your own) or a
+free prompt against your own AI provider → **Replace**, **Insert below** or **Copy**. Bring your own API key; no backend, no telemetry of its own.
 
 Status: **pre-alpha** — the core loop works (capture → your AI provider → streamed answer →
 Replace / Insert below / Copy). Providers (any OpenAI- or Anthropic-compatible server, cloud or
@@ -22,7 +22,8 @@ links to a free Gemini key.
 
 **Use.** Select text in any app → **Ctrl+Alt+Space** → pick a command (arrow keys + Enter,
 or Alt+1…9) or type a question → **Replace**, **Insert below** or **Copy**. With nothing
-selected you can still ask anything. Esc closes the popup.
+selected you can still ask anything. Esc closes the popup; Quit (next to Settings at the
+bottom) exits AskAnywhere.
 
 **Tray icon** (near the clock; Windows 11 may hide it under ^ — drag it onto the taskbar to
 keep it visible): left click opens Settings; the menu has Pause/Resume, History, About,

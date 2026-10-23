@@ -1,4 +1,5 @@
 <script lang="ts">
+  import CommandIcon from "../lib/command-icon.svelte";
   import { t } from "../lib/i18n";
   import type { CommandView } from "../lib/ipc";
 
@@ -22,6 +23,12 @@
   } = $props();
 
   const rows = $derived(pinnedFirst(commands, pinned));
+
+  /** One row of chips: a vertical wheel scrolls it sideways. */
+  function onwheel(event: WheelEvent) {
+    const list = event.currentTarget as HTMLElement;
+    if (event.deltaY !== 0 && event.deltaX === 0) list.scrollLeft += event.deltaY;
+  }
 </script>
 
 <!-- Numbers follow the global command order (Alt+1..9; plain digits while focus is here),
@@ -31,17 +38,18 @@
   {#if !enabled}
     <p class="hint">{t("commands.needSelection")}</p>
   {/if}
-  <ol>
+  <ol {onwheel}>
     {#each rows as row (row.command.id)}
-      <li class:pinned={row.pinned}>
+      <li>
         <button
           type="button"
+          class:pinned={row.pinned}
           disabled={!enabled}
           title={row.pinned ? t("commands.pinned") : undefined}
           onclick={() => onrun(row.index)}
         >
-          <span class="key">{row.index < 9 ? row.index + 1 : ""}</span>
-          <span aria-hidden="true">{row.command.emoji}</span>
+          {#if row.index < 9}<span class="key">{row.index + 1}</span>{/if}
+          <CommandIcon emoji={row.command.emoji} icon={row.command.icon} />
           {name(row.command)}
         </button>
       </li>
@@ -53,63 +61,83 @@
   .commands {
     display: flex;
     flex-direction: column;
-    gap: 4px;
+    gap: 6px;
+    padding: 8px;
+    background: var(--bar);
+    border-bottom: 1px solid var(--border-soft);
   }
 
   .hint {
-    margin: 0;
-    font-size: 12px;
-    opacity: 0.7;
+    margin: 0 4px;
+    font-size: 11px;
+    color: var(--fg-3);
   }
 
   ol {
-    display: grid;
-    grid-template-columns: 1fr 1fr;
-    gap: 2px 6px;
-    /* About five rows (ten commands); more scroll, so the prompt and answer stay in view. */
-    max-height: 9.5em;
+    display: flex;
+    gap: 4px;
     margin: 0;
     padding: 0;
-    overflow-y: auto;
+    overflow-x: auto;
     list-style: none;
+    scrollbar-width: none;
+  }
+
+  li {
+    flex-shrink: 0;
   }
 
   button {
     display: flex;
     gap: 6px;
     align-items: center;
-    width: 100%;
-    padding: 3px 6px;
+    padding: 5px 10px;
     font: inherit;
-    font-size: 13px;
-    color: inherit;
-    text-align: left;
+    font-size: 12px;
+    font-weight: 500;
+    color: var(--fg-2);
+    white-space: nowrap;
     background: transparent;
     border: 1px solid transparent;
-    border-radius: 4px;
+    border-radius: 8px;
+    transition:
+      background 0.15s,
+      color 0.15s,
+      border-color 0.15s;
   }
 
-  button:hover:not(:disabled),
-  button:focus-visible {
+  button:hover:not(:disabled) {
+    color: var(--fg);
     background: var(--surface);
-    border-color: var(--accent);
+  }
+
+  button:focus-visible {
+    color: var(--fg);
+    background: var(--surface);
+    border-color: var(--accent-line);
     outline: none;
+  }
+
+  /* Pinned for this app: the demo's "active mode" look; same number as everywhere else. */
+  button.pinned {
+    color: var(--accent-text);
+    background: var(--accent-soft);
+    border-color: var(--accent-line);
   }
 
   button:disabled {
     opacity: 0.4;
   }
 
-  /* Pinned for this app: marked, same number as everywhere else. */
-  .pinned button {
-    border-left: 2px solid var(--accent);
-  }
-
   .key {
-    min-width: 1.2em;
-    font-size: 11px;
+    min-width: 14px;
+    padding: 0 3px;
+    font-size: 10px;
+    font-weight: 600;
+    color: var(--fg-3);
     text-align: center;
-    border-radius: 3px;
     background: var(--surface);
+    border: 1px solid var(--border-soft);
+    border-radius: 4px;
   }
 </style>

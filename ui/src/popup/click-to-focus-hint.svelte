@@ -8,9 +8,10 @@
 <style>
   .hint {
     margin: 0;
-    padding: 4px 8px;
+    padding: 6px 16px;
     font-size: 12px;
-    border-radius: 4px;
-    background: color-mix(in srgb, var(--accent) 15%, transparent);
+    color: var(--accent-text);
+    background: var(--accent-soft);
+    border-bottom: 1px solid var(--accent-line);
   }
 </style>

@@ -44,15 +44,29 @@
   tao's internal visibility flag is stale while shown; never call tao `show`/`hide`/
   `set_focus`/`set_visible` on the popup (`set_focus` also triggers Office KeyTips).
 - Every hide path calls `popup_window::hide` (ends the session, restores focus, clears UI).
-- The popup uses the native title bar (`decorations: true`) with `maximizable`/
-  `minimizable: false`; its close button goes through `CloseRequested` → hide. If a window
-  is ever made undecorated and shown via raw Win32: tao keeps `WS_CAPTION` and hides it in
-  `WM_NCCALCSIZE`, so the frame from creation still has a caption until a
-  `SetWindowPos(SWP_FRAMECHANGED)`; send one at startup.
+- The popup is undecorated (`decorations: false`, `shadow: true`): a card whose header is
+  the drag area (`data-tauri-drag-region="deep"`: a bare attribute drags only from that
+  exact element, never from an icon inside it, and also blocks a `deep` ancestor; buttons and
+  the textarea never drag; the popup's only window permission is
+  `core:window:allow-start-dragging`) and a × that closes like Esc. tao keeps `WS_CAPTION`
+  and hides it in `WM_NCCALCSIZE`, so `popup_window::init` calls
+  `frameless_window::prepare` (`SWP_FRAMECHANGED` + Windows 11 round corners) at startup
+  and after a rebuild.
+
+## UI look
+
+- Colors, radii and motion come from the tokens in `ui/src/lib/theme.css` (dark-first,
+  light counterpart); never hard-code colors in components.
+- Icons: `ui/src/lib/icon.svelte` (Lucide path data, ISC notice in
+  `tools/vendored-licenses/`). Add a shape there instead of adding an icon package.
+- Settings, history and first-run use the shared classes in `settings/settings-form.css`
+  (`.group`/`.field`/`.inline` cards, buttons, switch-style checkboxes); components add
+  layout only.
 
 ## UI
 
-- No inline scripts/styles (CSP). Prefer no UI component libraries.
+- No inline scripts/styles (CSP), no web fonts or CDN assets: the font is the system's
+  Segoe UI Variable. Prefer no UI component libraries.
 - Treat LLM output as untrusted HTML: render only through the sanitizer allowlist _(planned)_.
 
 ## Dependencies

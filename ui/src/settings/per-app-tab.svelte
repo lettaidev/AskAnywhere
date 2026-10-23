@@ -108,8 +108,8 @@
     display: flex;
     gap: 8px;
     align-items: center;
-    padding: 4px 6px;
-    border-radius: 4px;
+    padding: 6px 8px;
+    border-radius: 6px;
   }
 
   li:hover {

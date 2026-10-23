@@ -14,11 +14,12 @@
   } = $props();
 </script>
 
-<!-- Enter / Shift+Enter are handled by the popup keymap (send vs. new line). -->
+<!-- Enter / Shift+Enter are handled by the popup keymap (send vs. new line). The box grows
+     with its text up to four lines, then scrolls. -->
 <textarea
   bind:this={element}
   bind:value
-  rows="2"
+  rows="1"
   {placeholder}
   {disabled}
   aria-label={t("prompt.label")}
@@ -29,18 +30,22 @@
   textarea {
     box-sizing: border-box;
     width: 100%;
-    resize: none;
-    padding: 8px;
+    min-height: 1.45em;
+    max-height: calc(4 * 1.45em);
+    padding: 0;
+    field-sizing: content;
     font: inherit;
-    color: inherit;
+    font-size: 16px;
+    line-height: 1.45;
+    color: var(--fg);
+    resize: none;
     background: transparent;
-    border: 1px solid var(--border);
-    border-radius: 6px;
+    border: none;
     outline: none;
   }
 
-  textarea:focus {
-    border-color: var(--accent);
+  textarea::placeholder {
+    color: var(--fg-3);
   }
 
   textarea:disabled {

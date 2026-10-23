@@ -175,6 +175,7 @@ fn configure<R: Runtime>(builder: tauri::Builder<R>, process_start: Instant) -> 
             session_commands::close_popup,
             session_commands::provider_status,
             session_commands::open_settings,
+            session_commands::quit_app,
             provider_commands::providers_list,
             provider_commands::provider_upsert,
             provider_commands::provider_delete,

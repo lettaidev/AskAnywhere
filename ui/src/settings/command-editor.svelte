@@ -1,5 +1,6 @@
 <script lang="ts">
   import { untrack } from "svelte";
+  import CommandIcon from "../lib/command-icon.svelte";
   import { language, t } from "../lib/i18n";
   import {
     type CommandAction,
@@ -82,15 +83,18 @@
 <form class="tab-page" onsubmit={save}>
   <h2>{t(start ? "command.editTitle" : "command.addTitle")}</h2>
   <div class="name-row">
+    <!-- What the popup will show: the emoji, else the built-in's own icon. -->
+    <span class="preview"><CommandIcon emoji={emoji.trim()} icon={start?.icon ?? ""} size={18} /></span>
     <label class="field emoji">
       {t("command.emoji")}
-      <input bind:value={emoji} maxlength="8" autocomplete="off" />
+      <input bind:value={emoji} maxlength="8" autocomplete="off" aria-describedby={start?.builtin ? "emoji-hint" : undefined} />
     </label>
     <label class="field name">
       {t("command.name")}
       <input bind:value={name} required={!start?.builtin} maxlength="60" autocomplete="off" placeholder={builtinName} />
     </label>
   </div>
+  {#if start?.builtin}<p class="hint" id="emoji-hint">{t("command.emojiBuiltinHint")}</p>{/if}
   <label class="field">
     {t("command.instruction")}
     <textarea bind:value={instruction} rows="5" maxlength="4000" required={!start?.builtin}></textarea>
@@ -147,6 +151,16 @@
   .name-row {
     display: flex;
     gap: 8px;
+  }
+
+  .preview {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    align-self: flex-end;
+    width: 32px;
+    height: 32px;
+    color: var(--accent-text);
   }
 
   .emoji {

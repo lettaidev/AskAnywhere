@@ -172,6 +172,7 @@
   "command.editTitle": "Edit command",
   "command.name": "Name",
   "command.emoji": "Emoji",
+  "command.emojiBuiltinHint": "Leave empty to show the command's own icon",
   "command.instruction": "Instruction for the AI",
   "command.instructionHint": "What to do with the selected text. English works best with most models.",
   "command.action": "Enter does",
@@ -334,7 +335,7 @@
   "onboarding.tryTitle": "Try it in Notepad",
   "onboarding.try1": "Open Notepad and type a sentence with a mistake.",
   "onboarding.try2": "Select the sentence.",
-  "onboarding.try3": "Press {hotkey} and choose Fix spelling & grammar.",
+  "onboarding.try3": "Press {hotkey} and choose Rewrite.",
   "onboarding.try4": "When the answer is ready, press Enter to replace your text.",
   "onboarding.tryWaiting": "Waiting for your first result…",
   "onboarding.tryDone": "It worked!",
@@ -363,5 +364,13 @@
   "about.noticesShow": "Show licenses",
   "about.noticesCount": "{count} open-source components.",
   "about.noticesFailed": "The license list could not be loaded.",
-  "settings.error.updateRunning": "The update is already being installed."
+  "settings.error.updateRunning": "The update is already being installed.",
+  "capture.context": "Context",
+  "popup.empty": "Pick a command or ask anything",
+  "popup.model": "Model in use",
+  "popup.drag": "Drag to move",
+  "hints.send": "Send",
+  "hints.command": "Command",
+  "hints.close": "Close",
+  "notice.lineBreakOnly": "Only the line break went in: the app lost focus before the answer was pasted. Use Replace to paste it on the new line, or Copy."
 }

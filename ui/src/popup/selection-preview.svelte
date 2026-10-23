@@ -1,69 +1,89 @@
 <script lang="ts">
-  import { messageKey, t } from "../lib/i18n";
+  import Icon from "../lib/icon.svelte";
+  import { t } from "../lib/i18n";
   import type { SessionView } from "../lib/ipc";
+  import { captureStatus } from "./capture-status";
 
   let { view }: { view: SessionView | null } = $props();
 
-  const status = $derived.by(() => {
-    switch (view?.capture) {
-      case undefined:
-        return "";
-      case "capturing":
-        return t("capture.capturing");
-      case "selected":
-        return t("capture.selected");
-      case "empty":
-        return t("capture.empty");
-      case "unsupported":
-        return t(messageKey(`unsupported.${view.captureDetail}`, "unsupported.noTarget"));
-    }
-  });
+  const status = $derived(captureStatus(view));
+  /** Selections can be 100k characters; the tooltip shows the start. */
+  const TOOLTIP_MAX = 500;
+  /** First line of the selection; the whole text is what the commands work on. */
+  const preview = $derived(view?.selection?.trim().split(/\r?\n/, 1)[0] ?? "");
 </script>
 
-<section class="selection" aria-label={t("capture.selected")}>
-  <p class="status" role="status">
-    {status}
+<!-- The context line above the prompt: what was read from the app. It lies in the popup
+     header, which is the frameless window's drag area. -->
+<section class="context" aria-label={t("capture.context")}>
+  <span class="tag">{t("capture.context")}</span>
+  {#if preview}
+    <span class="preview" title={view?.selection?.slice(0, TOOLTIP_MAX) ?? ""}>
+      <Icon name="fileText" size={12} />
+      <span class="clip">{preview}</span>
+    </span>
+    <span class="dot" aria-hidden="true">•</span>
+  {/if}
+  <!-- A locked popup says it in large type below, in place of the prompt. -->
+  <span class="status" role="status">
+    {view?.locked ? "" : status}
     {#if view && !view.pasteAllowed && view.capture === "selected"}
-      · {t("capture.copyOnly")}
+      · <span class="copy-only">{t("capture.copyOnly")}</span>
     {/if}
-  </p>
-  {#if view?.selection}
-    <pre class="text">{view.selection}</pre>
-  {/if}
-  {#if view?.truncated}
-    <p class="warn" role="alert">{t("capture.truncated", { max: view.inputLimit })}</p>
-  {/if}
+  </span>
 </section>
 
 <style>
-  .selection {
+  .context {
     display: flex;
-    flex-direction: column;
-    gap: 4px;
-  }
-
-  .status,
-  .warn {
-    margin: 0;
+    gap: 8px;
+    align-items: center;
+    min-width: 0;
     font-size: 12px;
-    opacity: 0.8;
+    color: var(--fg-2);
+    user-select: none;
   }
 
-  .warn {
-    color: var(--warn);
-    opacity: 1;
-  }
-
-  .text {
-    max-height: 3.2em;
-    margin: 0;
-    padding: 4px 6px;
-    overflow: hidden;
-    font: inherit;
-    font-size: 12px;
-    white-space: pre-wrap;
-    overflow-wrap: anywhere;
-    border-radius: 4px;
+  .tag {
+    flex-shrink: 0;
+    padding: 1px 6px;
+    font-size: 10px;
+    font-weight: 600;
+    color: var(--fg-3);
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
     background: var(--surface);
+    border: 1px solid var(--border-soft);
+    border-radius: 4px;
+  }
+
+  .preview {
+    display: flex;
+    gap: 4px;
+    align-items: center;
+    min-width: 0;
+    max-width: 55%;
+  }
+
+  .clip {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .dot {
+    color: var(--fg-3);
+    opacity: 0.6;
+  }
+
+  .status {
+    overflow: hidden;
+    color: var(--accent);
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .copy-only {
+    color: var(--warn);
   }
 </style>

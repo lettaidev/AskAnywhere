@@ -50,6 +50,9 @@ for (const [license, packages] of Object.entries(js)) {
   }
 }
 
+// Copied into the source without a package: Lucide icon shapes (ui/src/lib/icon.svelte).
+add("ISC", readFileSync(join(root, "tools", "vendored-licenses", "lucide-LICENSE.txt"), "utf8"), "lucide (icon shapes)");
+
 const notices = [...groups.values()]
   .map((g) => ({ license: g.license, packages: [...g.packages].sort(), text: g.text }))
   .sort((a, b) => a.license.localeCompare(b.license) || a.packages[0].localeCompare(b.packages[0]));

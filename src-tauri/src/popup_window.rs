@@ -4,7 +4,7 @@
 use std::time::Instant;
 
 use askanywhere_platform::platform_types::WindowHandle;
-use askanywhere_platform::windows::{foreground_window, webview_visibility};
+use askanywhere_platform::windows::{foreground_window, frameless_window, webview_visibility};
 use parking_lot::Mutex;
 use serde::Serialize;
 use tauri::{AppHandle, Emitter, Manager, Runtime, WebviewWindow};
@@ -168,7 +168,10 @@ pub fn close_session<R: Runtime>(app: &AppHandle<R>, id: u64, event: SessionEven
 /// LOW, and the browser's own shortcuts off (F5/Ctrl+R reload, Ctrl+P print, Ctrl+F find,
 /// zoom), so only the popup keymap acts on keys.
 pub fn init<R: Runtime>(app: &AppHandle<R>) {
-    if let Some((window, _)) = popup(app) {
+    if let Some((window, handle)) = popup(app) {
+        if let Err(e) = frameless_window::prepare(handle) {
+            tracing::warn!(error = %e, "popup frame not refreshed");
+        }
         set_webview_hidden(&window, true);
         let result = window.with_webview(|webview| {
             askanywhere_platform::ffi_guard!((), {

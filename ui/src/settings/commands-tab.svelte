@@ -1,5 +1,6 @@
 <script lang="ts">
   import { onMount, tick } from "svelte";
+  import CommandIcon from "../lib/command-icon.svelte";
   import { altNumbers, moveId } from "../lib/command-order";
   import { language, t } from "../lib/i18n";
   import {
@@ -108,7 +109,7 @@
           onkeydown={(e) => onRowKey(e, index)}
         >
           <span class="number">{numbers[index] ?? ""}</span>
-          <span class="emoji" aria-hidden="true">{command.emoji}</span>
+          <span class="mark"><CommandIcon emoji={command.emoji} icon={command.icon} /></span>
           <span class="name">
             {name(command)}
             {#if !command.builtin}<span class="badge">{t("commands.custom")}</span>{/if}
@@ -201,15 +202,28 @@
     flex-wrap: wrap;
     gap: 6px;
     align-items: center;
-    padding: 4px 8px;
-    border: 1px solid var(--border);
-    border-radius: 6px;
+    padding: 6px 10px;
+    background: var(--card);
+    border: 1px solid var(--border-soft);
+    border-radius: 8px;
     cursor: grab;
   }
 
+  li:hover {
+    border-color: var(--border);
+  }
+
   li.off .name,
-  li.off .emoji {
+  li.off .mark {
     opacity: 0.5;
+  }
+
+  /* Same width with an icon, an emoji or nothing (custom command), so names line up. */
+  .mark {
+    display: flex;
+    justify-content: center;
+    min-width: 18px;
+    color: var(--accent-text);
   }
 
   .number {

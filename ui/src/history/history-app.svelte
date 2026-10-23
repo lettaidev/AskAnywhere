@@ -1,6 +1,7 @@
 <script lang="ts">
   import { listen } from "@tauri-apps/api/event";
   import { onMount } from "svelte";
+  import Icon from "../lib/icon.svelte";
   import { t } from "../lib/i18n";
   import { refusalText } from "../lib/settings-client";
   import { applyPrefs, uiPrefs } from "../lib/ui-prefs";
@@ -60,7 +61,10 @@
 
 {#key rendered}
   <main class="tab-page">
-    <h2>{t("history.title")}</h2>
+    <h1>
+      <span class="mark" aria-hidden="true"><Icon name="history" size={16} /></span>
+      {t("history.title")}
+    </h1>
     {#if list && !list.enabled}
       <p class="hint" role="status">{t("history.off")}</p>
     {/if}
@@ -98,12 +102,36 @@
 
 <style>
   main {
-    padding: 16px 20px;
+    max-width: 820px;
+    margin: 0 auto;
+    padding: 20px 24px 28px;
+  }
+
+  h1 {
+    display: flex;
+    gap: 10px;
+    align-items: center;
+    margin: 0 0 6px;
+    font-size: 20px;
+    font-weight: 600;
+  }
+
+  .mark {
+    display: flex;
+    padding: 6px;
+    color: var(--on-accent);
+    background: var(--avatar);
+    border-radius: 8px;
   }
 
   .toolbar {
+    position: sticky;
+    top: 0;
+    z-index: 1;
     display: flex;
     gap: 8px;
+    padding: 8px 0;
+    background: var(--bg);
   }
 
   .toolbar input {

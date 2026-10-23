@@ -1,6 +1,7 @@
 <script lang="ts">
   import { listen } from "@tauri-apps/api/event";
   import { onMount, tick } from "svelte";
+  import Icon, { type IconName } from "../lib/icon.svelte";
   import { t } from "../lib/i18n";
   import { providersList } from "../lib/settings-client";
   import { applyPrefs, type UiPrefs, uiPrefs } from "../lib/ui-prefs";
@@ -18,14 +19,14 @@
   // `settings:show-tab`.
 
   const TABS = [
-    { id: "general", label: "tabs.general" },
-    { id: "ai", label: "tabs.ai" },
-    { id: "commands", label: "tabs.commands" },
-    { id: "apps", label: "tabs.perApp" },
-    { id: "privacy", label: "tabs.privacy" },
-    { id: "advanced", label: "tabs.advanced" },
-    { id: "about", label: "tabs.about" },
-  ] as const;
+    { id: "general", label: "tabs.general", icon: "sliders" },
+    { id: "ai", label: "tabs.ai", icon: "cpu" },
+    { id: "commands", label: "tabs.commands", icon: "zap" },
+    { id: "apps", label: "tabs.perApp", icon: "appWindow" },
+    { id: "privacy", label: "tabs.privacy", icon: "shield" },
+    { id: "advanced", label: "tabs.advanced", icon: "wrench" },
+    { id: "about", label: "tabs.about", icon: "info" },
+  ] as const satisfies readonly { id: string; label: string; icon: IconName }[];
   type Tab = (typeof TABS)[number]["id"];
 
   function tabFrom(value: string): Tab | null {
@@ -45,9 +46,9 @@
   async function onTabKey(event: KeyboardEvent) {
     const index = TABS.findIndex((item) => item.id === tab);
     const next =
-      event.key === "ArrowRight"
+      event.key === "ArrowDown" || event.key === "ArrowRight"
         ? (index + 1) % TABS.length
-        : event.key === "ArrowLeft"
+        : event.key === "ArrowUp" || event.key === "ArrowLeft"
           ? (index + TABS.length - 1) % TABS.length
           : event.key === "Home"
             ? 0
@@ -82,22 +83,38 @@
 
 {#key rendered}
   <div class="shell">
-    <div class="tabs" role="tablist" aria-label={t("tabs.label")} tabindex="-1" onkeydown={onTabKey}>
-      {#each TABS as item (item.id)}
-        <button
-          type="button"
-          role="tab"
-          id="tab-{item.id}"
-          aria-selected={tab === item.id}
-          aria-controls="tab-panel"
-          tabindex={tab === item.id ? 0 : -1}
-          onclick={() => (tab = item.id)}
-        >
-          {t(item.label)}
-        </button>
-      {/each}
-    </div>
+    <nav class="sidebar">
+      <div class="brand">
+        <span class="mark" aria-hidden="true"><Icon name="sparkles" size={14} /></span>
+        AskAnywhere
+      </div>
+      <div
+        class="tabs"
+        role="tablist"
+        aria-label={t("tabs.label")}
+        aria-orientation="vertical"
+        tabindex="-1"
+        onkeydown={onTabKey}
+      >
+        {#each TABS as item (item.id)}
+          <button
+            type="button"
+            role="tab"
+            id="tab-{item.id}"
+            aria-selected={tab === item.id}
+            aria-controls="tab-panel"
+            tabindex={tab === item.id ? 0 : -1}
+            title={t(item.label)}
+            onclick={() => (tab = item.id)}
+          >
+            <Icon name={item.icon} size={16} />
+            <span class="label">{t(item.label)}</span>
+          </button>
+        {/each}
+      </div>
+    </nav>
     <main>
+      <h1>{t(TABS.find((item) => item.id === tab)?.label ?? "tabs.general")}</h1>
       <div id="tab-panel" class="tab-page" role="tabpanel" aria-labelledby="tab-{tab}">
         {#if tab === "general"}
           <GeneralTab onprefs={prefsChanged} />
@@ -120,37 +137,93 @@
 {/key}
 
 <style>
+  /* Sidebar of sections (Windows 11 settings style) and the page; below 560 px the
+     sidebar keeps only its icons. */
   .shell {
     display: flex;
+    min-height: 100vh;
+  }
+
+  .sidebar {
+    position: sticky;
+    top: 0;
+    display: flex;
     flex-direction: column;
-    max-width: 680px;
+    flex-shrink: 0;
+    gap: 12px;
+    box-sizing: border-box;
+    width: 180px;
+    height: 100vh;
+    padding: 16px 10px;
+    background: var(--card-2);
+    border-right: 1px solid var(--border-soft);
+  }
+
+  .brand {
+    display: flex;
+    gap: 8px;
+    align-items: center;
+    padding: 0 8px 4px;
+    font-size: 13px;
+    font-weight: 600;
+  }
+
+  .mark {
+    display: flex;
+    padding: 5px;
+    color: var(--on-accent);
+    background: var(--avatar);
+    border-radius: 7px;
   }
 
   .tabs {
-    position: sticky;
-    top: 0;
-    z-index: 1;
     display: flex;
+    flex-direction: column;
     gap: 2px;
-    padding: 8px 20px 0;
-    background: var(--bg);
-    border-bottom: 1px solid var(--border);
   }
 
   .tabs button {
-    padding: 6px 14px;
+    position: relative;
+    display: flex;
+    gap: 10px;
+    align-items: center;
+    padding: 7px 10px;
     font: inherit;
     font-size: 13px;
-    color: inherit;
+    color: var(--fg-2);
+    text-align: left;
     background: transparent;
     border: none;
-    border-bottom: 2px solid transparent;
-    opacity: 0.75;
+    border-radius: 8px;
+    transition:
+      background 0.15s,
+      color 0.15s;
+  }
+
+  .tabs button:hover {
+    color: var(--fg);
+    background: var(--surface);
   }
 
   .tabs button[aria-selected="true"] {
-    border-bottom-color: var(--accent);
-    opacity: 1;
+    color: var(--fg);
+    background: var(--surface-hover);
+  }
+
+  /* The selected section's accent bar, as in Windows 11 navigation. */
+  .tabs button[aria-selected="true"]::before {
+    position: absolute;
+    top: 9px;
+    bottom: 9px;
+    left: 0;
+    width: 3px;
+    content: "";
+    background: var(--accent);
+    border-radius: 2px;
+  }
+
+  .tabs button[aria-selected="true"] :global(.icon) {
+    color: var(--accent);
   }
 
   .tabs button:focus-visible {
@@ -159,6 +232,35 @@
   }
 
   main {
-    padding: 16px 20px;
+    flex: 1;
+    min-width: 0;
+    max-width: 720px;
+    padding: 20px 24px 28px;
+  }
+
+  h1 {
+    margin: 0 0 16px;
+    font-size: 20px;
+    font-weight: 600;
+  }
+
+  @media (width < 560px) {
+    .sidebar {
+      width: 56px;
+    }
+
+    .brand {
+      justify-content: center;
+      padding: 0 0 4px;
+      font-size: 0;
+    }
+
+    .tabs button {
+      justify-content: center;
+    }
+
+    .label {
+      display: none;
+    }
   }
 </style>

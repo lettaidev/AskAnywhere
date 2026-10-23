@@ -19,6 +19,7 @@ pub mod durable_file_replace;
 pub mod error_reporting;
 pub mod foreground_watch;
 pub mod foreground_window;
+pub mod frameless_window;
 pub mod keyboard_input;
 pub mod message_only_window;
 pub mod process_info;

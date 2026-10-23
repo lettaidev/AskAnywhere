@@ -1,5 +1,6 @@
 <script lang="ts">
   import { untrack } from "svelte";
+  import CommandIcon from "../lib/command-icon.svelte";
   import { language, t } from "../lib/i18n";
   import {
     type AppRuleView,
@@ -40,8 +41,11 @@
   let captureStrategy = $state<CaptureStrategy>(start.captureStrategy);
   let pasteFormat = $state<PasteFormat>(start.pasteFormat);
   let blocked = $state(start.blocked);
-  /** In pin order: a new pin goes last. */
-  let pinned = $state<string[]>([...start.pinnedCommands]);
+  /** In pin order: a new pin goes last. Pins of commands that no longer exist (deleted, or a
+   *  built-in an update removed) are dropped: they are not shown and would refuse the save. */
+  let pinned = $state<string[]>(
+    start.pinnedCommands.filter((id) => untrack(() => commands).some((c) => c.id === id)),
+  );
   let error = $state("");
   let busy = $state(false);
 
@@ -136,7 +140,7 @@
                 disabled={!on && pinned.length >= MAX_PINNED}
                 onchange={(e) => togglePin(command.id, e.currentTarget.checked)}
               />
-              <span aria-hidden="true">{command.emoji}</span>
+              <CommandIcon emoji={command.emoji} icon={command.icon} size={13} />
               {commandName(command)}
             </label>
           </li>

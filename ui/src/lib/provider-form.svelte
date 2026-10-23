@@ -257,9 +257,9 @@
     flex-direction: row;
     gap: 16px;
     margin: 0;
-    padding: 6px 8px;
+    padding: 8px 12px;
     border: 1px solid var(--border);
-    border-radius: 4px;
+    border-radius: 8px;
   }
 
   legend {
@@ -273,27 +273,7 @@
     font-size: 13px;
   }
 
-  input:not([type="radio"], [type="checkbox"]),
-  select {
-    padding: 5px 8px;
-    font: inherit;
-    font-size: 13px;
-    color: inherit;
-    background: transparent;
-    border: 1px solid var(--border);
-    border-radius: 4px;
-    outline: none;
-  }
-
-  select option {
-    color: initial;
-  }
-
-  input:focus,
-  select:focus {
-    border-color: var(--accent);
-  }
-
+  /* Inputs, buttons, hints and messages take the shared page look (settings-form.css). */
   details {
     display: flex;
     flex-direction: column;
@@ -305,49 +285,7 @@
     margin-top: 6px;
   }
 
-  .hint {
+  p {
     margin: 0;
-    font-size: 12px;
-    opacity: 0.75;
-    overflow-wrap: anywhere;
-  }
-
-  .ok,
-  .error {
-    margin: 0;
-    font-size: 13px;
-  }
-
-  .ok {
-    color: var(--ok);
-  }
-
-  .error {
-    color: var(--warn);
-  }
-
-  .buttons {
-    display: flex;
-    gap: 6px;
-  }
-
-  button {
-    padding: 4px 12px;
-    font: inherit;
-    font-size: 13px;
-    color: inherit;
-    background: transparent;
-    border: 1px solid var(--border);
-    border-radius: 4px;
-  }
-
-  button.primary {
-    color: #ffffff;
-    background: var(--accent);
-    border-color: var(--accent);
-  }
-
-  button:disabled {
-    opacity: 0.4;
   }
 </style>

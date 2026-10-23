@@ -19,6 +19,7 @@ const APP_COMMANDS: &[&str] = &[
     "close_popup",
     "provider_status",
     "open_settings",
+    "quit_app",
     "providers_list",
     "provider_upsert",
     "provider_delete",

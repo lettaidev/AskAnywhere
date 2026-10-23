@@ -1,5 +1,5 @@
-//! Popup commands for the open session. All except the lists take the session id and do
-//! nothing for a closed or older session. Granted to the `popup` window only.
+//! Popup commands. Those acting on the open session take its id and do nothing for a closed
+//! or older session. Granted to the `popup` window only.
 //!
 //! Sync commands run on the main thread, which owns the popup window (needed by the hide
 //! path); the slow parts (requests, pastes) run on tasks/workers.
@@ -12,6 +12,7 @@ use serde::Serialize;
 use tauri::{AppHandle, Manager, Runtime};
 
 use crate::answer_stream;
+use crate::app_quit;
 use crate::app_state::AppServices;
 use crate::paste_flow;
 use crate::popup_window;
@@ -24,7 +25,9 @@ use crate::settings_window;
 #[serde(rename_all = "camelCase")]
 pub struct CommandView {
     id: String,
+    /// The user's emoji; empty: the built-in's `icon` (custom: none).
     emoji: String,
+    icon: &'static str,
     /// The user's name (`None`: the built-in's own, below).
     name: Option<String>,
     name_vi: &'static str,
@@ -51,6 +54,7 @@ pub fn session_commands<R: Runtime>(app: AppHandle<R>) -> Vec<CommandView> {
         .map(|c| CommandView {
             name_vi: c.builtin.map_or("", |b| b.name_vi),
             name_en: c.builtin.map_or("", |b| b.name_en),
+            icon: c.builtin.map_or("", |b| b.icon),
             id: c.id,
             emoji: c.emoji,
             name: c.name,
@@ -145,4 +149,11 @@ pub async fn open_settings<R: Runtime>(app: AppHandle<R>) {
         tracing::warn!(error = %e, "popup not closed before opening settings");
     }
     settings_window::open(&app);
+}
+
+/// The popup's Quit button: same as the tray's Quit (a running paste still restores the
+/// clipboard first). Returns at once.
+#[tauri::command]
+pub fn quit_app<R: Runtime>(app: AppHandle<R>) {
+    app_quit::quit(&app);
 }

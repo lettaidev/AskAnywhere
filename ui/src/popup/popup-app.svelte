@@ -1,9 +1,11 @@
 <script lang="ts">
   import { onMount } from "svelte";
+  import Icon from "../lib/icon.svelte";
   import { t } from "../lib/i18n";
   import * as ipc from "../lib/ipc";
   import { keyAction } from "../lib/popup-keymap";
   import { applyPrefs, uiPrefs } from "../lib/ui-prefs";
+  import { captureStatus } from "./capture-status";
   import ClickToFocusHint from "./click-to-focus-hint.svelte";
 
   import CommandList from "./command-list.svelte";
@@ -12,6 +14,7 @@
   import PromptInput from "./prompt-input.svelte";
   import ResponseView from "./response-view.svelte";
   import ResultActions from "./result-actions.svelte";
+  import ResultHints from "./result-hints.svelte";
   import SelectionPreview from "./selection-preview.svelte";
 
   const session = new PopupSession();
@@ -21,7 +24,11 @@
   let input: HTMLTextAreaElement | undefined = $state();
 
   const view = $derived(session.view);
-  const showAnswer = $derived(session.answer !== "" || !!view?.error || session.state === "streaming");
+  // Finished states count even without text (stopped before the first word): the answer
+  // area says so and the footer keeps Regenerate.
+  const showAnswer = $derived(
+    session.answer !== "" || !!view?.error || session.state === "streaming" || session.finished,
+  );
   const placeholder = $derived(
     session.finished
       ? t("prompt.followUp")
@@ -82,6 +89,17 @@
     input?.focus();
   }
 
+  const promptEnabled = $derived(session.state !== "streaming" && session.state !== "applying");
+
+  // The prompt exists only once the selection is read (after `popup-shown`) and is disabled
+  // while an answer streams, which drops its focus. Focus it whenever it appears or is
+  // enabled again, unless the user moved focus to a button or the command list.
+  $effect(() => {
+    if (!input || !promptEnabled || !session.focused || !document.hasFocus()) return;
+    if (document.activeElement?.closest("button, a, [data-command-list]")) return;
+    input.focus();
+  });
+
   let openingSettings = false;
 
   /** Provider setup lives in the settings window; the popup closes. */
@@ -92,6 +110,18 @@
       .openSettings()
       .catch((e: unknown) => console.error("open_settings failed", e))
       .finally(() => (openingSettings = false));
+  }
+
+  let quitting = false;
+
+  /** Exits the app like the tray's Quit (the popup closes first). */
+  function quitApp() {
+    if (quitting) return;
+    quitting = true;
+    ipc.quitApp().catch((e: unknown) => {
+      quitting = false;
+      console.error("quit_app failed", e);
+    });
   }
 
   onMount(() => {
@@ -153,114 +183,378 @@
 <svelte:window {onkeydown} {onfocus} />
 
 {#key rendered}
+<!-- Frameless card (the window itself has no title bar): the header drags the window from
+     anywhere but its controls ("deep": icons inside count too; Tauri never drags from a
+     button or the textarea), the × closes like Esc. Layout follows the spotlight design:
+     input → commands → answer → action footer. -->
 <main class="popup" class:unfocused={!session.focused}>
+  <header class="input-area" data-tauri-drag-region="deep">
+    <div class="mark" title={t("popup.drag")}>
+      <Icon name="sparkles" size={22} />
+    </div>
+    <div class="field">
+      {#if view && !session.showSetup}
+        <SelectionPreview {view} />
+      {/if}
+      {#if session.showSetup}
+        <p class="headline">AskAnywhere</p>
+      {:else if view?.locked}
+        <!-- No prompt: the selection is still being read, or this app is off limits. -->
+        <p class="headline locked" role="status">
+          {#if view.capture !== "capturing"}<Icon name="lock" size={16} />{/if}
+          {captureStatus(view)}
+        </p>
+      {:else if view}
+        <PromptInput
+          bind:value={prompt}
+          bind:element={input}
+          {placeholder}
+          disabled={session.state === "streaming" || session.state === "applying"}
+        />
+      {/if}
+    </div>
+    <div class="side">
+      {#if session.provider?.model && !session.showSetup}
+        <span class="model" title={t("popup.model")}>{session.provider.model}</span>
+      {/if}
+      <button
+        type="button"
+        class="icon-button close"
+        title="{t('hints.close')} (Esc)"
+        aria-label={t("hints.close")}
+        onclick={() => session.close()}
+      >
+        <Icon name="x" size={16} />
+      </button>
+    </div>
+  </header>
+
   {#if !session.focused}
     <ClickToFocusHint />
   {/if}
+
   {#if session.showSetup}
-    <section class="setup" role="alert">
+    <section class="empty setup" role="alert">
+      <div class="badge" aria-hidden="true"><Icon name="sparkles" size={20} /></div>
       <p>{t(session.provider?.readOnly ? "setup.readOnly" : "setup.none")}</p>
-      <button type="button" onclick={openSettings}>{t("setup.open")} <kbd>Enter</kbd></button>
+      <button type="button" class="primary" onclick={openSettings}>
+        {t("setup.open")} <kbd>Enter</kbd>
+      </button>
     </section>
   {:else if view}
-    <SelectionPreview {view} />
-
-    {#if !view.locked}
-      {#if session.state === "ready"}
-        <CommandList
-          commands={session.commands}
-          pinned={view.pinned}
-          enabled={!!view.selection}
-          name={(c) => session.commandName(c)}
-          onrun={(index) => session.runCommand(index)}
-        />
-      {/if}
-      {#if showAnswer}
-        <ResponseView
-          answer={session.answer}
-          sessionState={session.state}
-          thinking={session.thinking}
-          error={view.error}
-          onsetup={openSettings}
-        />
-        <ResultActions
-          {view}
-          hasAnswer={session.answer.trim() !== ""}
-          onapply={(action) => session.apply(action)}
-          onregenerate={() => session.regenerate()}
-          onstop={() => session.stop()}
-        />
-      {/if}
-      <PromptInput
-        bind:value={prompt}
-        bind:element={input}
-        {placeholder}
-        disabled={session.state === "streaming" || session.state === "applying"}
+    {#if !view.locked && session.state === "ready"}
+      <CommandList
+        commands={session.commands}
+        pinned={view.pinned}
+        enabled={!!view.selection}
+        name={(c) => session.commandName(c)}
+        onrun={(index) => session.runCommand(index)}
       />
     {/if}
+    {#if !view.locked && showAnswer}
+      <ResponseView
+        answer={session.answer}
+        sessionState={session.state}
+        thinking={session.thinking}
+        error={view.error}
+        onsetup={openSettings}
+      />
+    {:else}
+      <div class="empty" aria-hidden="true">
+        {#if !view.locked}
+          <Icon name="sparkles" size={20} />
+          <p>{t("popup.empty")}</p>
+        {:else if view.capture !== "capturing"}
+          <Icon name="lock" size={20} />
+        {/if}
+      </div>
+    {/if}
+    {#if view.truncated}
+      <p class="bar-note warn" role="alert">{t("capture.truncated", { max: view.inputLimit })}</p>
+    {/if}
+    {#if !view.locked && showAnswer}
+      <ResultHints {view} hasAnswer={session.answer.trim() !== ""} />
+    {/if}
+  {:else}
+    <div class="empty"></div>
   {/if}
   {#if session.notice}
-    <p class="notice" role="alert">{session.notice}</p>
+    <p class="bar-note warn" role="alert">{session.notice}</p>
   {/if}
-  {#if view && !view.locked && session.state !== "streaming" && session.state !== "applying"}
-    <button type="button" class="settings-link" onclick={openSettings}>
-      {t("setup.settings")} <kbd>Ctrl+,</kbd>
-    </button>
-  {/if}
+
+  <footer class="footer">
+    {#if view && !view.locked && !session.showSetup && showAnswer}
+      <ResultActions
+        {view}
+        hasAnswer={session.answer.trim() !== ""}
+        onapply={(action) => session.apply(action)}
+        onregenerate={() => session.regenerate()}
+        onstop={() => session.stop()}
+      />
+    {:else}
+      <div class="keys" aria-hidden="true">
+        {#if view && !view.locked && !session.showSetup}
+          <span><kbd>↵</kbd> {t("hints.send")}</span>
+          <span><kbd>Alt+1…9</kbd> {t("hints.command")}</span>
+        {/if}
+        <span><kbd>Esc</kbd> {t("hints.close")}</span>
+      </div>
+    {/if}
+    {#if view && !view.locked && !session.showSetup && session.state !== "streaming" && session.state !== "applying"}
+      <!-- Icons only next to the answer actions, so the footer stays one line. -->
+      <div class="tools">
+        <button
+          type="button"
+          class="settings-link quit"
+          title={t("tray.quit")}
+          aria-label={t("tray.quit")}
+          onclick={quitApp}
+        >
+          <Icon name="power" size={showAnswer ? 14 : 12} />
+          {#if !showAnswer}{t("tray.quit")}{/if}
+        </button>
+        <button
+          type="button"
+          class="settings-link"
+          title="{t('setup.settings')} (Ctrl+,)"
+          aria-label={t("setup.settings")}
+          onclick={openSettings}
+        >
+          <Icon name="settings" size={showAnswer ? 14 : 12} />
+          {#if !showAnswer}{t("setup.settings")} <kbd>Ctrl+,</kbd>{/if}
+        </button>
+      </div>
+    {/if}
+  </footer>
 </main>
 {/key}
 
 <style>
-  .popup {
-    display: flex;
-    flex-direction: column;
-    gap: 8px;
-    padding: 10px 12px;
+  :global(html),
+  :global(body) {
+    height: 100%;
+    overflow: hidden;
+    background: var(--card);
   }
 
-  .unfocused :global(textarea) {
+  /* The card fills the window; Windows 11 rounds the window's corners (8 px). The border is
+     the demo's indigo → purple → pink glow, drawn inside the window. */
+  .popup {
+    box-sizing: border-box;
+    display: flex;
+    flex-direction: column;
+    height: 100vh;
+    overflow: hidden;
+    background:
+      linear-gradient(var(--card), var(--card)) padding-box,
+      var(--glow) border-box;
+    border: 1px solid transparent;
+    border-radius: 8px;
+  }
+
+  .input-area {
+    display: flex;
+    gap: 14px;
+    align-items: flex-start;
+    padding: 14px 14px 14px 16px;
+    border-bottom: 1px solid var(--border-soft);
+  }
+
+  .mark {
+    display: flex;
+    padding-top: 9px;
+    color: var(--accent);
+    cursor: grab;
+  }
+
+  .field {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    gap: 6px;
+    min-width: 0;
+  }
+
+  .unfocused .field :global(textarea) {
     opacity: 0.6;
   }
 
-  .setup {
+  .headline {
     display: flex;
-    flex-direction: column;
     gap: 8px;
-    align-items: flex-start;
+    align-items: center;
+    margin: 0;
+    font-size: 16px;
+    color: var(--fg);
   }
 
-  .setup p {
+  .headline.locked {
+    color: var(--fg-2);
+  }
+
+  .side {
+    display: flex;
+    flex-shrink: 0;
+    gap: 6px;
+    align-items: center;
+  }
+
+  .model {
+    max-width: 140px;
+    padding: 3px 8px;
+    overflow: hidden;
+    font-size: 11px;
+    font-weight: 500;
+    color: var(--fg-2);
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    background: var(--surface);
+    border: 1px solid var(--border-soft);
+    border-radius: 6px;
+  }
+
+  .icon-button {
+    display: flex;
+    padding: 4px;
+    color: var(--fg-3);
+    background: transparent;
+    border: none;
+    border-radius: 6px;
+  }
+
+  .icon-button:hover {
+    color: var(--fg);
+    background: var(--surface);
+  }
+
+  .close:hover {
+    color: var(--danger);
+  }
+
+  .icon-button:focus-visible,
+  .primary:focus-visible,
+  .settings-link:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 1px;
+  }
+
+  .empty {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    gap: 10px;
+    align-items: center;
+    justify-content: center;
+    min-height: 0;
+    padding: 16px 24px;
+    font-size: 13px;
+    color: var(--fg-3);
+    text-align: center;
+  }
+
+  .empty p {
     margin: 0;
   }
 
-  .setup button {
-    padding: 4px 12px;
+  .setup {
+    color: var(--fg-2);
+  }
+
+  .badge {
+    display: flex;
+    padding: 10px;
+    color: var(--on-accent);
+    background: var(--avatar);
+    border-radius: 50%;
+    box-shadow: var(--avatar-glow);
+  }
+
+  .primary {
+    display: flex;
+    gap: 8px;
+    align-items: center;
+    padding: 6px 14px;
     font: inherit;
-    color: #ffffff;
-    background: var(--accent);
-    border: 1px solid var(--accent);
+    font-size: 13px;
+    font-weight: 500;
+    color: var(--on-accent);
+    background: var(--accent-strong);
+    border: none;
+    border-radius: 8px;
+  }
+
+  .primary kbd {
+    font-size: 11px;
+    opacity: 0.8;
+  }
+
+  .bar-note {
+    margin: 0;
+    padding: 6px 16px;
+    font-size: 12px;
+    border-top: 1px solid var(--border-soft);
+  }
+
+  .warn {
+    color: var(--warn);
+    background: var(--warn-soft);
+  }
+
+  .footer {
+    display: flex;
+    gap: 8px;
+    align-items: center;
+    justify-content: space-between;
+    min-height: 36px;
+    padding: 4px 8px;
+    font-size: 11px;
+    color: var(--fg-3);
+    background: var(--card-2);
+    border-top: 1px solid var(--border-soft);
+  }
+
+  .keys {
+    display: flex;
+    gap: 14px;
+    padding: 0 6px;
+  }
+
+  .keys kbd,
+  .settings-link kbd {
+    padding: 0 4px;
+    font-size: 10px;
+    color: var(--fg-2);
+    background: var(--surface);
+    border: 1px solid var(--border-soft);
     border-radius: 4px;
   }
 
   .settings-link {
-    align-self: flex-end;
-    padding: 0;
+    display: flex;
+    flex-shrink: 0;
+    gap: 6px;
+    align-items: center;
+    padding: 4px 8px;
     font: inherit;
     font-size: 11px;
-    color: inherit;
+    color: var(--fg-3);
     background: none;
     border: none;
-    opacity: 0.6;
+    border-radius: 6px;
   }
 
-  .settings-link:hover,
-  .settings-link:focus-visible {
-    opacity: 1;
+  .settings-link:hover {
+    color: var(--fg);
+    background: var(--surface);
   }
 
-  .notice {
-    margin: 0;
-    font-size: 12px;
-    color: var(--warn);
+  .tools {
+    display: flex;
+    flex-shrink: 0;
+    gap: 2px;
+  }
+
+  .quit:hover {
+    color: var(--danger);
   }
 </style>

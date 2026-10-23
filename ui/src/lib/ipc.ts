@@ -66,7 +66,9 @@ export interface SessionView {
 /** A command that is on, in the user's order (Alt+1..9 = the first nine). */
 export interface CommandView {
   id: string;
+  /** The user's emoji; empty: the built-in's `icon` (custom commands: "" too). */
   emoji: string;
+  icon: string;
   /** The user's name; null: the built-in's own (`nameVi`/`nameEn`). */
   name: string | null;
   nameVi: string;
@@ -100,6 +102,7 @@ export const openLink = (url: string) => invoke<void>("open_link", { url });
 export const providerStatus = () => invoke<ProviderStatus>("provider_status");
 /** Closes the popup and opens the settings window (provider setup). */
 export const openSettings = () => invoke<void>("open_settings");
+export const quitApp = () => invoke<void>("quit_app");
 
 function on<T>(event: string, handler: (payload: T) => void): Promise<UnlistenFn> {
   return listen<T>(event, (e) => handler(e.payload));

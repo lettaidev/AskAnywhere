@@ -1,5 +1,6 @@
 <script lang="ts">
   import { onDestroy } from "svelte";
+  import Icon from "../lib/icon.svelte";
   import { t } from "../lib/i18n";
   import { type ErrorView, openLink, type SessionState } from "../lib/ipc";
   import { renderMarkdown, throttleLatest } from "../lib/markdown-renderer";
@@ -53,113 +54,289 @@
 </script>
 
 <section class="response" aria-label={t("answer.label")} aria-busy={sessionState === "streaming"}>
-  <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
-  <div class="answer" bind:this={box} {onclick}>{@html html}</div>
-  {#if sessionState === "streaming"}
-    <p class="meta" role="status">
-      {t(thinking && answer === "" ? "answer.thinking" : "answer.streaming")}
-    </p>
-  {:else if sessionState === "stopped"}
-    <p class="meta" role="status">{t("answer.stopped")}</p>
-  {/if}
-  {#if error}
-    <div class="error" role="alert">
-      <p>{errorText(error)}</p>
-      {#if error.detail}
-        <p class="detail">{error.detail}</p>
-      {/if}
-      {#if SETUP_ERRORS.includes(error.code)}
-        <button type="button" onclick={onsetup}>{t("error.setUp")}</button>
-      {/if}
+  <div class="scroll" bind:this={box}>
+    <div class="row">
+      <div class="avatar" aria-hidden="true"><Icon name="bot" size={14} /></div>
+      <div class="content">
+        <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
+        <div class="answer" {onclick}>{@html html}</div>
+        {#if sessionState === "streaming"}
+          <p class="meta" role="status">
+            <span class="dots" aria-hidden="true"><i></i><i></i><i></i></span>
+            {t(thinking && answer === "" ? "answer.thinking" : "answer.streaming")}
+          </p>
+        {:else if sessionState === "stopped"}
+          <p class="meta" role="status">{t("answer.stopped")}</p>
+        {/if}
+        {#if error}
+          <div class="card error" role="alert">
+            <Icon name="alert" size={14} />
+            <div class="card-body">
+              <p>{errorText(error)}</p>
+              {#if error.detail}
+                <p class="detail">{error.detail}</p>
+              {/if}
+              {#if SETUP_ERRORS.includes(error.code)}
+                <div class="card-buttons">
+                  <button type="button" class="primary" onclick={onsetup}>{t("error.setUp")}</button>
+                </div>
+              {/if}
+            </div>
+          </div>
+        {/if}
+        {#if pendingLink}
+          <div class="card confirm" role="alertdialog" aria-label={t("link.confirm")}>
+            <Icon name="externalLink" size={14} />
+            <div class="card-body">
+              <p>{t("link.confirm")}</p>
+              <p class="detail">{pendingLink}</p>
+              <div class="card-buttons">
+                <button type="button" class="primary" onclick={open}>{t("link.open")}</button>
+                <button type="button" onclick={() => (pendingLink = null)}>{t("link.cancel")}</button>
+              </div>
+            </div>
+          </div>
+        {/if}
+      </div>
     </div>
-  {/if}
-  {#if pendingLink}
-    <div class="confirm" role="alertdialog" aria-label={t("link.confirm")}>
-      <p>{t("link.confirm")}</p>
-      <p class="detail">{pendingLink}</p>
-      <button type="button" onclick={open}>{t("link.open")}</button>
-      <button type="button" onclick={() => (pendingLink = null)}>{t("link.cancel")}</button>
-    </div>
-  {/if}
+  </div>
 </section>
 
 <style>
   .response {
     display: flex;
+    flex: 1;
     flex-direction: column;
-    gap: 4px;
     min-height: 0;
+    animation: rise-in 0.2s ease-out;
+  }
+
+  .scroll {
+    flex: 1;
+    min-height: 0;
+    padding: 16px 20px;
+    overflow: auto;
+  }
+
+  .row {
+    display: flex;
+    gap: 14px;
+  }
+
+  .avatar {
+    display: flex;
+    flex-shrink: 0;
+    align-items: center;
+    justify-content: center;
+    width: 24px;
+    height: 24px;
+    margin-top: 1px;
+    color: var(--on-accent);
+    background: var(--avatar);
+    border-radius: 50%;
+    box-shadow: var(--avatar-glow);
+  }
+
+  .content {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    gap: 10px;
+    min-width: 0;
   }
 
   .answer {
-    max-height: 190px;
-    overflow: auto;
+    font-size: 14px;
+    line-height: 1.6;
+    color: var(--fg);
     overflow-wrap: anywhere;
-    line-height: 1.45;
   }
 
-  .answer :global(p),
-  .answer :global(ul),
-  .answer :global(ol),
-  .answer :global(pre),
-  .answer :global(blockquote) {
-    margin: 0 0 6px;
+  .answer:empty {
+    display: none;
   }
 
-  .answer :global(pre),
+  .answer :global(:is(p, ul, ol, pre, blockquote, table, h1, h2, h3, h4)) {
+    margin: 0 0 10px;
+  }
+
+  .answer :global(> :last-child) {
+    margin-bottom: 0;
+  }
+
+  .answer :global(:is(h1, h2, h3, h4)) {
+    font-size: 14px;
+    font-weight: 600;
+  }
+
+  .answer :global(:is(ul, ol)) {
+    padding-left: 20px;
+  }
+
   .answer :global(code) {
+    padding: 1px 5px;
     font-family: "Cascadia Mono", Consolas, monospace;
     font-size: 12px;
-    background: var(--surface);
+    color: var(--accent-text);
+    background: var(--accent-soft);
+    border-radius: 4px;
   }
 
   .answer :global(pre) {
-    padding: 6px;
+    padding: 12px;
     overflow: auto;
-    border-radius: 4px;
+    background: var(--code-bg);
+    border: 1px solid var(--border-soft);
+    border-radius: 8px;
+  }
+
+  .answer :global(pre code) {
+    padding: 0;
+    color: var(--fg);
+    background: none;
+  }
+
+  .answer :global(blockquote) {
+    padding-left: 12px;
+    color: var(--fg-2);
+    border-left: 2px solid var(--accent-line);
+  }
+
+  .answer :global(a) {
+    color: var(--accent);
+  }
+
+  .answer :global(table) {
+    border-collapse: collapse;
+  }
+
+  .answer :global(:is(th, td)) {
+    padding: 4px 8px;
+    border: 1px solid var(--border);
+  }
+
+  .answer :global(hr) {
+    border: none;
+    border-top: 1px solid var(--border);
   }
 
   .meta {
+    display: flex;
+    gap: 8px;
+    align-items: center;
     margin: 0;
     font-size: 12px;
-    opacity: 0.7;
+    color: var(--fg-3);
   }
 
-  .error,
-  .confirm {
+  .dots {
+    display: inline-flex;
+    gap: 3px;
+  }
+
+  .dots i {
+    width: 5px;
+    height: 5px;
+    background: var(--accent);
+    border-radius: 50%;
+    animation: blink 1.2s infinite ease-in-out;
+  }
+
+  .dots i:nth-child(2) {
+    animation-delay: 0.15s;
+  }
+
+  .dots i:nth-child(3) {
+    animation-delay: 0.3s;
+  }
+
+  @keyframes blink {
+    0%,
+    80%,
+    100% {
+      opacity: 0.25;
+    }
+    40% {
+      opacity: 1;
+    }
+  }
+
+  .card {
     display: flex;
-    flex-wrap: wrap;
-    gap: 4px 8px;
-    align-items: center;
-    padding: 6px 8px;
+    gap: 10px;
+    align-items: flex-start;
+    padding: 10px 12px;
     font-size: 13px;
-    border-radius: 4px;
     background: var(--surface);
+    border: 1px solid var(--border-soft);
+    border-radius: 8px;
+  }
+
+  .card > :global(.icon) {
+    margin-top: 2px;
   }
 
   .error {
-    border-left: 3px solid var(--warn);
+    color: var(--fg);
+    background: var(--warn-soft);
+    border-color: color-mix(in srgb, var(--warn) 30%, transparent);
   }
 
-  .error p,
-  .confirm p {
-    flex-basis: 100%;
+  .error > :global(.icon) {
+    color: var(--warn);
+  }
+
+  .confirm > :global(.icon) {
+    color: var(--accent);
+  }
+
+  .card-body {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    gap: 4px;
+    min-width: 0;
+  }
+
+  .card-body p {
     margin: 0;
   }
 
   .detail {
     font-size: 12px;
-    opacity: 0.8;
+    color: var(--fg-2);
     overflow-wrap: anywhere;
   }
 
+  .card-buttons {
+    display: flex;
+    gap: 6px;
+    margin-top: 4px;
+  }
+
   button {
-    padding: 2px 8px;
+    padding: 4px 10px;
     font: inherit;
     font-size: 12px;
-    color: inherit;
-    background: transparent;
+    font-weight: 500;
+    color: var(--fg);
+    background: var(--surface);
     border: 1px solid var(--border);
-    border-radius: 4px;
+    border-radius: 6px;
+  }
+
+  button:hover {
+    background: var(--surface-hover);
+  }
+
+  button.primary {
+    color: var(--on-accent);
+    background: var(--accent-strong);
+    border-color: var(--accent-strong);
+  }
+
+  button:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 1px;
   }
 </style>

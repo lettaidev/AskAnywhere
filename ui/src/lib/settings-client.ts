@@ -111,7 +111,9 @@ export interface CommandSettingsView {
   name: string | null;
   nameVi: string;
   nameEn: string;
+  /** The user's emoji; empty: the built-in's `icon` (custom commands: "" too). */
   emoji: string;
+  icon: string;
   instruction: string;
   defaultAction: CommandAction;
   answerLanguage: string;

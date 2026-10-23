@@ -1,42 +1,135 @@
-/* Colors for both windows. Light by default; dark when Windows is dark and the theme
-   setting is "system", or when the setting is "dark" (`data-theme` on <html>). */
+/* Design tokens for every window. Dark is the primary look (zinc surfaces, indigo accent,
+   indigo → purple → pink brand gradient); light is its daylight counterpart. Light by
+   default; dark when Windows is dark and the theme setting is "system", or when the setting
+   is "dark" (`data-theme` on <html>). */
 
 :root {
   color-scheme: light;
-  --fg: #1f1f1f;
-  --bg: #ffffff;
-  --accent: #2563eb;
+  --bg: #f4f4f5;
+  --card: #ffffff;
+  --card-2: #fafafa;
+  --bar: rgb(0 0 0 / 2.5%);
+  --fg: #18181b;
+  --fg-2: #52525b;
+  --fg-3: #71717a;
+  --surface: rgb(0 0 0 / 4%);
+  --surface-hover: rgb(0 0 0 / 7%);
+  --border: rgb(0 0 0 / 12%);
+  --border-soft: rgb(0 0 0 / 7%);
+  --accent: #4f46e5;
+  --accent-strong: #4f46e5;
+  --accent-text: #4338ca;
+  --accent-soft: rgb(79 70 229 / 8%);
+  --accent-line: rgb(79 70 229 / 28%);
+  --on-accent: #ffffff;
+  --code-bg: #f4f4f5;
   --warn: #b45309;
+  --warn-soft: rgb(217 119 6 / 10%);
+  --danger: #dc2626;
   --ok: #15803d;
-  --border: color-mix(in srgb, currentColor 30%, transparent);
-  --surface: color-mix(in srgb, currentColor 7%, transparent);
+  --glow: linear-gradient(90deg, rgb(99 102 241 / 45%), rgb(168 85 247 / 45%), rgb(236 72 153 / 45%));
+  --avatar: linear-gradient(135deg, #6366f1, #9333ea);
+  /* Indigo halo under the gradient avatar and brand marks. */
+  --avatar-glow: 0 6px 18px rgb(99 102 241 / 30%);
+  --shadow: 0 8px 24px rgb(0 0 0 / 10%);
 }
 
 :root[data-theme="dark"] {
   color-scheme: dark;
-  --fg: #f3f3f3;
-  --bg: #202020;
-  --accent: #3b82f6;
-  --warn: #f59e0b;
+  --bg: #0f0f11;
+  --card: #18181b;
+  --card-2: #141416;
+  --bar: rgb(0 0 0 / 20%);
+  --fg: #f4f4f5;
+  --fg-2: #a1a1aa;
+  --fg-3: #71717a;
+  --surface: rgb(255 255 255 / 5%);
+  --surface-hover: rgb(255 255 255 / 9%);
+  --border: rgb(255 255 255 / 10%);
+  --border-soft: rgb(255 255 255 / 6%);
+  --accent: #818cf8;
+  --accent-strong: #6366f1;
+  --accent-text: #a5b4fc;
+  --accent-soft: rgb(99 102 241 / 12%);
+  --accent-line: rgb(99 102 241 / 30%);
+  --code-bg: #0d0d0d;
+  --warn: #fbbf24;
+  --warn-soft: rgb(251 191 36 / 10%);
+  --danger: #f87171;
   --ok: #4ade80;
+  --shadow: 0 10px 30px rgb(0 0 0 / 45%);
 }
 
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) {
     color-scheme: dark;
-    --fg: #f3f3f3;
-    --bg: #202020;
-    --accent: #3b82f6;
-    --warn: #f59e0b;
+    --bg: #0f0f11;
+    --card: #18181b;
+    --card-2: #141416;
+    --bar: rgb(0 0 0 / 20%);
+    --fg: #f4f4f5;
+    --fg-2: #a1a1aa;
+    --fg-3: #71717a;
+    --surface: rgb(255 255 255 / 5%);
+    --surface-hover: rgb(255 255 255 / 9%);
+    --border: rgb(255 255 255 / 10%);
+    --border-soft: rgb(255 255 255 / 6%);
+    --accent: #818cf8;
+    --accent-strong: #6366f1;
+    --accent-text: #a5b4fc;
+    --accent-soft: rgb(99 102 241 / 12%);
+    --accent-line: rgb(99 102 241 / 30%);
+    --code-bg: #0d0d0d;
+    --warn: #fbbf24;
+    --warn-soft: rgb(251 191 36 / 10%);
+    --danger: #f87171;
     --ok: #4ade80;
+    --shadow: 0 10px 30px rgb(0 0 0 / 45%);
   }
 }
 
 html,
 body {
   margin: 0;
-  font-family: "Segoe UI Variable", "Segoe UI", system-ui, sans-serif;
+  font-family: "Segoe UI Variable Text", "Segoe UI Variable", "Segoe UI", system-ui, sans-serif;
   font-size: 14px;
   color: var(--fg);
   background: var(--bg);
+  -webkit-font-smoothing: antialiased;
+}
+
+::selection {
+  color: var(--fg);
+  background: var(--accent-line);
+}
+
+/* Thin, quiet scrollbars (WebView2 / Chromium). */
+* {
+  scrollbar-width: thin;
+  scrollbar-color: var(--border) transparent;
+}
+
+kbd {
+  font-family: inherit;
+}
+
+@keyframes rise-in {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
 }

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import CommandIcon from "../lib/command-icon.svelte";
   import { language, t } from "../lib/i18n";
   import { refusalText } from "../lib/settings-client";
   import { commandName, type HistoryFull, type HistoryItem, historyCopy, historyDelete, historyEntry } from "./history-client";
@@ -41,7 +42,10 @@
 
 <article class="entry group">
   <header>
-    <span class="command">{item.command?.emoji ?? ""} {label}</span>
+    <span class="command">
+      {#if item.command}<CommandIcon emoji={item.command.emoji} icon={item.command.icon} size={13} />{/if}
+      {label}
+    </span>
     <span class="hint">{item.app ? `${item.app} · ${when}` : when}</span>
   </header>
   {#if shown.prompt}<p class="question">{shown.prompt}</p>{/if}
@@ -62,12 +66,7 @@
 </article>
 
 <style>
-  .entry {
-    padding: 10px 12px;
-    border: 1px solid var(--border);
-    border-radius: 6px;
-  }
-
+  /* The card itself comes from the shared page style (a top-level group). */
   header {
     display: flex;
     flex-wrap: wrap;
@@ -76,8 +75,15 @@
   }
 
   .command {
+    display: flex;
+    gap: 6px;
+    align-items: center;
     font-weight: 600;
     font-size: 13px;
+  }
+
+  .question {
+    font-weight: 500;
   }
 
   .question,
@@ -87,9 +93,13 @@
     overflow-wrap: anywhere;
   }
 
+  .answer {
+    line-height: 1.55;
+  }
+
   blockquote {
     margin: 0;
-    padding-left: 8px;
-    border-left: 2px solid var(--border);
+    padding-left: 10px;
+    border-left: 2px solid var(--accent-line);
   }
 </style>

@@ -172,6 +172,7 @@
   "command.editTitle": "Sửa lệnh",
   "command.name": "Tên",
   "command.emoji": "Biểu tượng",
+  "command.emojiBuiltinHint": "Để trống để dùng biểu tượng sẵn có của lệnh",
   "command.instruction": "Chỉ dẫn cho AI",
   "command.instructionHint": "Cần làm gì với văn bản đã chọn. Viết bằng tiếng Anh thường cho kết quả tốt nhất.",
   "command.action": "Phím Enter sẽ",
@@ -334,7 +335,7 @@
   "onboarding.tryTitle": "Thử trong Notepad",
   "onboarding.try1": "Mở Notepad và gõ một câu có lỗi.",
   "onboarding.try2": "Chọn câu đó.",
-  "onboarding.try3": "Nhấn {hotkey} và chọn Sửa chính tả & ngữ pháp.",
+  "onboarding.try3": "Nhấn {hotkey} và chọn Viết lại.",
   "onboarding.try4": "Khi có câu trả lời, nhấn Enter để thay văn bản của bạn.",
   "onboarding.tryWaiting": "Đang chờ kết quả đầu tiên…",
   "onboarding.tryDone": "Thành công!",
@@ -363,5 +364,13 @@
   "about.noticesShow": "Xem giấy phép",
   "about.noticesCount": "{count} thành phần mã nguồn mở.",
   "about.noticesFailed": "Không tải được danh sách giấy phép.",
-  "settings.error.updateRunning": "Bản cập nhật đang được cài đặt."
+  "settings.error.updateRunning": "Bản cập nhật đang được cài đặt.",
+  "capture.context": "Ngữ cảnh",
+  "popup.empty": "Chọn một lệnh hoặc hỏi bất cứ điều gì",
+  "popup.model": "Mô hình đang dùng",
+  "popup.drag": "Kéo để di chuyển",
+  "hints.send": "Gửi",
+  "hints.command": "Lệnh",
+  "hints.close": "Đóng",
+  "notice.lineBreakOnly": "Mới xuống dòng thì ứng dụng mất tiêu điểm nên chưa dán được câu trả lời. Dùng Thay thế để dán vào dòng mới, hoặc Sao chép."
 }

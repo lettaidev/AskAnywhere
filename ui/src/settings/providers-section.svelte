@@ -56,7 +56,7 @@
   });
 </script>
 
-<section class="settings">
+<section class="settings group">
   <h2>{t("settings.providers")}</h2>
   <p class="hint">{t("settings.providersHint")}</p>
   {#if view?.readOnly}
@@ -155,9 +155,10 @@
     flex-wrap: wrap;
     gap: 6px;
     align-items: center;
-    padding: 8px;
+    padding: 10px 12px;
     border-left: 3px solid var(--warn);
-    background: var(--surface);
+    border-radius: 8px;
+    background: var(--warn-soft);
   }
 
   .warning p {
@@ -181,9 +182,10 @@
     display: flex;
     flex-direction: column;
     gap: 6px;
-    padding: 8px 10px;
-    border: 1px solid var(--border);
-    border-radius: 6px;
+    padding: 10px 12px;
+    background: var(--surface);
+    border: 1px solid var(--border-soft);
+    border-radius: 8px;
   }
 
   .summary {
@@ -198,42 +200,17 @@
   }
 
   .badge {
-    padding: 0 6px;
+    padding: 1px 8px;
     font-size: 11px;
-    color: #ffffff;
-    background: var(--accent);
-    border-radius: 8px;
+    font-weight: 500;
+    color: var(--accent-text);
+    background: var(--accent-soft);
+    border: 1px solid var(--accent-line);
+    border-radius: 10px;
   }
 
-  .buttons {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 6px;
-  }
-
+  /* Buttons take the shared page look (settings-form.css). */
   button {
     align-self: flex-start;
-    padding: 4px 12px;
-    font: inherit;
-    font-size: 13px;
-    color: inherit;
-    background: transparent;
-    border: 1px solid var(--border);
-    border-radius: 4px;
-  }
-
-  button.primary {
-    color: #ffffff;
-    background: var(--accent);
-    border-color: var(--accent);
-  }
-
-  button.danger {
-    color: var(--warn);
-    border-color: var(--warn);
-  }
-
-  button:disabled {
-    opacity: 0.4;
   }
 </style>

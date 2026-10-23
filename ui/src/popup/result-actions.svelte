@@ -1,6 +1,8 @@
 <script lang="ts">
-  import { messageKey, t } from "../lib/i18n";
+  import Icon, { type IconName } from "../lib/icon.svelte";
+  import { t } from "../lib/i18n";
   import type { ApplyAction, SessionView } from "../lib/ipc";
+  import { canApply, isFinished } from "./result-state";
 
   let {
     view,
@@ -16,80 +18,95 @@
     onstop: () => void;
   } = $props();
 
-  const finished = $derived(["done", "failed", "stopped"].includes(view.state));
-  const canApply = $derived(finished && hasAnswer);
+  const finished = $derived(isFinished(view));
+  const applicable = $derived(canApply(view, hasAnswer));
   const isDefault = (action: ApplyAction) => view.defaultAction === action;
-  /** Why Replace / Insert below are off for this answer (objects, spreadsheet cells). */
-  const blocked = $derived(view.replaceBlocked ?? view.insertBlocked);
 </script>
 
+{#snippet action(icon: IconName, label: string, key: string, onclick: () => void, disabled = false, primary = false)}
+  <button type="button" class:primary {disabled} {onclick}>
+    <Icon name={icon} size={13} />
+    {label}
+    <kbd>{key}</kbd>
+  </button>
+{/snippet}
+
+<!-- The footer's action bar: what to do with the answer, each with its shortcut. -->
 <div class="actions">
+  <!-- Compact key glyphs keep the bar on one line: ↵ Enter, ⇧ Shift. -->
   {#if view.state === "streaming"}
-    <button type="button" onclick={onstop}>{t("actions.stop")} <kbd>Esc</kbd></button>
+    {@render action("stop", t("actions.stop"), "Esc", onstop)}
   {:else}
     {#if view.pasteAllowed}
-      <button
-        type="button"
-        class:primary={isDefault("replace")}
-        disabled={!canApply || !!view.replaceBlocked}
-        onclick={() => onapply("replace")}
-      >
-        {t("actions.replace")}
-        {#if isDefault("replace")}<kbd>Enter</kbd>{/if}
-      </button>
-      <button
-        type="button"
-        disabled={!canApply || !!view.insertBlocked}
-        onclick={() => onapply("insertBelow")}
-      >
-        {t("actions.insertBelow")} <kbd>Ctrl+Enter</kbd>
-      </button>
+      {@render action(
+        "replace",
+        t("actions.replace"),
+        isDefault("replace") ? "↵" : "",
+        () => onapply("replace"),
+        !applicable || !!view.replaceBlocked,
+        isDefault("replace"),
+      )}
+      {@render action(
+        "insertBelow",
+        t("actions.insertBelow"),
+        "Ctrl ↵",
+        () => onapply("insertBelow"),
+        !applicable || !!view.insertBlocked,
+      )}
     {/if}
-    <button
-      type="button"
-      class:primary={isDefault("copy")}
-      disabled={!canApply}
-      onclick={() => onapply("copy")}
-    >
-      {t("actions.copy")}
-      <kbd>{isDefault("copy") ? "Enter" : "Ctrl+Shift+C"}</kbd>
-    </button>
-    <button type="button" disabled={!finished} onclick={onregenerate}>
-      {t(view.state === "failed" ? "actions.retry" : "actions.regenerate")} <kbd>Ctrl+R</kbd>
-    </button>
+    {@render action(
+      "copy",
+      t("actions.copy"),
+      isDefault("copy") ? "↵" : "Ctrl ⇧ C",
+      () => onapply("copy"),
+      !applicable,
+      isDefault("copy"),
+    )}
+    {@render action(
+      "regenerate",
+      t(view.state === "failed" ? "actions.retry" : "actions.regenerate"),
+      "Ctrl R",
+      onregenerate,
+      !finished,
+    )}
   {/if}
 </div>
-{#if view.interacted && view.pasteAllowed && finished}
-  <p class="hint">{t("actions.replaceCopies")}</p>
-{/if}
-{#if blocked && view.pasteAllowed && canApply}
-  <p class="hint">{t(messageKey(`refused.${blocked}`, "refused.pasteNotAllowed"))}</p>
-{/if}
 
 <style>
   .actions {
     display: flex;
     flex-wrap: wrap;
-    gap: 6px;
+    gap: 2px;
+    align-items: center;
+    min-width: 0;
   }
 
   button {
     display: flex;
     gap: 6px;
     align-items: center;
-    padding: 4px 10px;
+    padding: 4px 8px;
     font: inherit;
-    font-size: 13px;
-    color: inherit;
+    font-size: 12px;
+    color: var(--fg-2);
+    white-space: nowrap;
     background: transparent;
-    border: 1px solid var(--border);
-    border-radius: 4px;
+    border: 1px solid transparent;
+    border-radius: 6px;
+    transition:
+      background 0.15s,
+      color 0.15s;
+  }
+
+  button:hover:not(:disabled) {
+    color: var(--fg);
+    background: var(--surface);
   }
 
   button.primary {
-    color: #ffffff;
-    background: var(--accent);
-    border-color: var(--accent);
+    color: var(--accent-text);
+    background: var(--accent-soft);
+    border-color: var(--accent-line);
   }
 
   button:focus-visible {
@@ -102,14 +119,11 @@
   }
 
   kbd {
-    font: inherit;
-    font-size: 11px;
-    opacity: 0.75;
+    font-size: 10px;
+    color: var(--fg-3);
   }
 
-  .hint {
-    margin: 0;
-    font-size: 12px;
-    color: var(--warn);
+  kbd:empty {
+    display: none;
   }
 </style>

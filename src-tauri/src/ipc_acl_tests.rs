@@ -264,5 +264,44 @@ fn rust_only_plugins_grant_nothing_to_windows() {
 #[test]
 fn popup_cannot_invoke_non_granted_core_command() {
     let app = app();
-    assert!(denied(invoke(&app, "popup", "plugin:window|close")));
+    for cmd in [
+        "plugin:window|close",
+        "plugin:window|hide",
+        "plugin:window|show",
+        "plugin:window|set_focus",
+        "plugin:window|set_position",
+        "plugin:window|set_size",
+    ] {
+        assert!(denied(invoke(&app, "popup", cmd)), "{cmd} not denied");
+    }
+}
+
+/// Quitting the app: the popup's Quit button only (the tray quits from Rust). The popup's
+/// grant is checked on its capability file: invoking it would quit the test app.
+#[test]
+fn only_the_popup_may_quit_the_app() {
+    let app = app();
+    assert!(include_str!("../capabilities/popup.json").contains("\"allow-quit-app\""));
+    for window in ["settings", "history", "onboarding", "other"] {
+        assert!(
+            denied(invoke(&app, window, "quit_app")),
+            "quit_app not denied for {window}"
+        );
+    }
+}
+
+/// The frameless popup is moved by its drag handle; that is its only window permission.
+#[test]
+fn only_the_popup_may_start_dragging() {
+    let app = app();
+    assert!(!denied(invoke(
+        &app,
+        "popup",
+        "plugin:window|start_dragging"
+    )));
+    assert!(denied(invoke(
+        &app,
+        "other",
+        "plugin:window|start_dragging"
+    )));
 }

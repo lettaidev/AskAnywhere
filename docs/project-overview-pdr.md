@@ -35,8 +35,8 @@ Priorities, in order: **Fast > Lightweight > Works everywhere > Private > Provid
 
 ## Acceptance (v1 done)
 
-- Word: select paragraph → hotkey → "Fix spelling & grammar" → Replace → corrected in
-  place; prior clipboard byte-identical (whitelisted formats).
+- Word: select paragraph → hotkey → "Rewrite" → Replace → rewritten in place; prior
+  clipboard byte-identical (whitelisted formats).
 - Same flow green or accepted "degrade" in Word, Excel, Outlook, Notepad, Chrome input,
   Zalo, Telegram, VS Code — see [app compatibility matrix](app-compatibility-matrix.md).
 - Whole main flow keyboard-only; new user with an API key: install → first Replace < 2 min.

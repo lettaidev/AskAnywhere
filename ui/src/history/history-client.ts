@@ -7,7 +7,9 @@ import { language } from "../lib/i18n";
 
 /** How a command is named: the user's name, or the built-in's in each language. */
 export interface CommandLabel {
+  /** The user's emoji; empty: the built-in's `icon`. */
   emoji: string;
+  icon: string;
   name: string | null;
   nameVi: string | null;
   nameEn: string | null;

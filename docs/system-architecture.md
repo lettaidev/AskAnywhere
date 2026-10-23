@@ -29,8 +29,8 @@ ui/ (Svelte, in WebView2) ──IPC (per-window capabilities)──► src-tauri
 
 | Label | Created | Notes |
 |---|---|---|
-| `popup` | at startup from `tauri.conf.json`, hidden | `visible:false`, native title bar (no max/min), no taskbar, always-on-top, `focus:false`; pre-warmed for < 200 ms show |
-| `settings` | on demand (tray left-click / Settings, popup setup prompt, Ctrl+,; tray About → `#about`), destroyed on close | tabs General / AI / Commands / Apps / Privacy / Advanced / About (version, updates, third-party licenses); capability `settings.json` grants provider, preference, hotkey, command-list, app-rule, privacy, export/import, `app_info`, `update_check`/`update_install` and `history_clear` (removes, never shows) commands; no session or history-reading commands |
+| `popup` | at startup from `tauri.conf.json`, hidden | `visible:false`, 600×500, undecorated card (`shadow:true`, Win11 round corners, drag areas + ×), no taskbar, always-on-top, `focus:false`; pre-warmed for < 200 ms show. Layout: context line + prompt → command chips → answer → action footer |
+| `settings` | on demand (tray left-click / Settings, popup setup prompt, Ctrl+,; tray About → `#about`), destroyed on close | sidebar sections General / AI / Commands / Apps / Privacy / Advanced / About (version, updates, third-party licenses); capability `settings.json` grants provider, preference, hotkey, command-list, app-rule, privacy, export/import, `app_info`, `update_check`/`update_install` and `history_clear` (removes, never shows) commands; no session or history-reading commands |
 | `history` | on demand (tray → History), destroyed on close | list/search (previews), full entry, copy again, delete, delete all; capability `history.json` grants only the history commands |
 | `onboarding` | at start while the guide was never finished/closed, no provider exists and settings are writable; destroyed on close (closing = done) | welcome → provider form (shared) + Gemini free-key link → hotkey → try it in Notepad (ticks on `onboarding:try-it-done`, sent after a real paste/copy, no text) → done; capability `onboarding.json` grants provider list/save/test, `settings_general`, `open_link`, closing itself |
 
@@ -38,7 +38,8 @@ Tray (`tray_menu.rs`): Settings · Pause/Resume · History · About · Quit, lef
 Labels come from the UI's own `en.json`/`vi.json` (`tray.*`), language = setting or Windows
 display language, rebuilt by `settings_admin::applied`. Pause unregisters every hotkey
 (main + command) on a worker (registration needs the main thread) and greys the icon; it is
-not persisted. Quit pauses, closes the popup session, waits up to 5 s while a capture or
+not persisted. Quit (tray, or the popup footer's Quit button via `quit_app`, granted to the
+popup only) pauses, closes the popup session, waits up to 5 s while a capture or
 paste (clipboard restore included) holds the work token, then exits. Without a tray icon the
 app falls back to the default hotkey if the saved one cannot be registered.
 
@@ -161,10 +162,12 @@ Tauri path APIs so the NSIS uninstaller can remove them.
    answers: Markdown markers stripped, HTML-looking text kept) → identity + snapshot while
    the popup is up (failure → back to the result with a notice) → hide hands
    the foreground back → keys up → payload offered by our clipboard owner window with delayed
-   rendering (kept out of history/cloud) → foreground + focus verified → one `SendInput`
-   batch → restore after the target read it (+150 ms) or 3 s, only while we still own the
-   clipboard. If no key reached the target after all (focus moved, clipboard busy), the popup
-   comes back with the answer and a notice. Terminals and administrator apps are Copy-only.
+   rendering (kept out of history/cloud) → foreground + focus verified → `SendInput`: Ctrl+V
+   as one batch; Insert below sends Right + the app's newline key first as its own batch,
+   waits 100 ms and re-checks focus (Ctrl+V right behind Enter types a plain "v" in Windows
+   11 Notepad) → restore after the target read it (+150 ms) or 3 s, only while we still own
+   the clipboard. If the answer did not reach the target after all (focus moved, clipboard
+   busy, only the line break went in), the popup comes back with the answer and a notice. Terminals and administrator apps are Copy-only.
    If the user went back to the app while the popup was open, Replace copies instead (the
    selection may have changed). Nothing selected → Insert below pastes at the caret.
    Apps whose rule pastes rich text (Word, Outlook) get sanitized HTML next to the plain
@@ -201,10 +204,14 @@ popup never shows previous content.
   origin, so a changed URL never receives the old key; changing the origin or deleting the
   provider deletes the old key. Only the settings window can save or remove keys (keep /
   replace / clear); no command returns one (the window sees `hasKey`).
-- Commands (`settings.commands`, `command_catalog`): the 9 built-ins stored as overrides by id
+- Commands (`settings.commands`, `command_catalog`): the 5 built-ins (Ask, Explain,
+  Summarize, Translate, Rewrite; `builtin_commands`) stored as overrides by id
   (unset field = shipped text, so later fixes arrive; off, never deleted) plus custom
   commands (`custom-<random>`); list order = Alt+N order; built-ins missing from the list are
-  appended. Fields: name, emoji, instruction, default action, answer language, own hotkey
+  appended, stored ids no built-in has any more are dropped (with their edits). A built-in
+  shows its Lucide icon (`icon`, drawn by `ui/src/lib/icon.svelte`) unless the user set an
+  emoji; custom commands show their emoji. Fields: name, emoji, instruction, default action,
+  answer language, own hotkey
   (unique, not the main one, must register), provider/model (`command_models`). Restore:
   built-ins only (custom kept) or all. Command hotkeys are registered after every settings
   change and at startup (new ones registered, dropped ones released; paused ⇒ stored only).
