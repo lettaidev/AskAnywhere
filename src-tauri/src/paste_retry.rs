@@ -1,5 +1,5 @@
-//! A paste that could not run after the popup hid (nothing reached the target: focus moved,
-//! clipboard busy, …) must not lose the answer. The popup comes back with it and says what
+//! A paste that could not run after the popup hid (the answer did not reach the target: focus
+//! moved, clipboard busy, only Insert below's line break went in, …) must not lose the answer. The popup comes back with it and says what
 //! happened, unless the user opened a new popup meanwhile.
 
 use std::time::Instant;

@@ -3,8 +3,8 @@
 //! Main thread (command): claim the answer (session → applying) and the busy token, hand the
 //! work to a worker. Worker, paste: target identity + clipboard snapshot while the popup is
 //! still visible (on failure the popup returns to the result and says why), then hide the
-//! popup on the main thread (handing the foreground back to the target) and paste; if no key
-//! reached the target after all, the popup comes back with the answer (`paste_retry`). Copy:
+//! popup on the main thread (handing the foreground back to the target) and paste; if the
+//! answer did not reach the target after all, the popup comes back with it (`paste_retry`). Copy:
 //! write the clipboard, then hide (or stay with a notice if Replace was downgraded).
 
 use std::panic::{AssertUnwindSafe, catch_unwind};
@@ -132,7 +132,7 @@ fn paste<R: Runtime>(
         paste_ms,
         "paste finished"
     );
-    if pasted.nothing_sent() {
+    if pasted.offer_again() {
         paste_retry::show_again(app, target, result, outcome);
     } else if matches!(pasted, PasteOutcome::Pasted) {
         onboarding_window::try_it_done(app);
@@ -170,6 +170,7 @@ fn outcome_name(outcome: PasteOutcome) -> &'static str {
         PasteOutcome::Pasted => "pasted",
         PasteOutcome::TargetChanged => "targetChanged",
         PasteOutcome::FocusMovedAfterSend => "focusMovedAfterSend",
+        PasteOutcome::LineBreakOnly => "lineBreakOnly",
         PasteOutcome::TargetUnavailable => "targetUnavailable",
         PasteOutcome::ClipboardBusy => "clipboardBusy",
         PasteOutcome::RefusedUnsafe => "refusedUnsafe",

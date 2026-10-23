@@ -26,6 +26,9 @@ pub enum PasteOutcome {
     /// The keys were sent, but the target was no longer in front right after: the paste
     /// may or may not have landed.
     FocusMovedAfterSend,
+    /// Insert below: the line break reached the target, the paste did not (the target left
+    /// the front after Enter, or the keys were refused).
+    LineBreakOnly,
     /// The target window or process is gone (or replaced); the clipboard was not touched.
     TargetUnavailable,
     /// The clipboard could not be saved or written; it was not touched.
@@ -35,8 +38,23 @@ pub enum PasteOutcome {
 }
 
 impl PasteOutcome {
-    /// No key reached the target, so offering the result again is safe.
-    pub fn nothing_sent(self) -> bool {
+    /// The answer did not reach the target, so the popup offers it again. At most a line
+    /// break was sent; the notice for that case points to Replace, which pastes on the new
+    /// line, so a retry never adds a second one.
+    pub fn offer_again(self) -> bool {
         !matches!(self, Self::Pasted | Self::FocusMovedAfterSend)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::PasteOutcome;
+
+    #[test]
+    fn answer_is_offered_again_unless_the_paste_was_sent() {
+        assert!(!PasteOutcome::Pasted.offer_again());
+        assert!(!PasteOutcome::FocusMovedAfterSend.offer_again());
+        assert!(PasteOutcome::LineBreakOnly.offer_again());
+        assert!(PasteOutcome::TargetChanged.offer_again());
     }
 }

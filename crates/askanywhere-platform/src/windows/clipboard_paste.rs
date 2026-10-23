@@ -4,9 +4,9 @@
 //! Two stages, so a failure before anything changed leaves the popup (and its result) up:
 //! 1. [`prepare`] while the popup is still visible: target identity + clipboard snapshot.
 //! 2. [`paste`] after the popup hid and handed the foreground back: keys up → offer the
-//!    payload (delayed rendering) → verify foreground/focus → one `SendInput` batch →
-//!    wait until the target read it (+150 ms grace, 3 s ceiling) → restore if we still own
-//!    the clipboard.
+//!    payload (delayed rendering) → verify foreground/focus → insert below: line-break batch,
+//!    settle, verify again → Ctrl+V batch → wait until the target read it (+150 ms grace,
+//!    3 s ceiling) → restore if we still own the clipboard.
 
 use std::time::Duration;
 
@@ -33,6 +33,9 @@ const READ_CEILING: Duration = Duration::from_secs(3);
 /// silently. Give them this long to start, then wait until the clipboard is free.
 const WATCHERS_SETTLE: Duration = Duration::from_millis(100);
 const WATCHERS_MAX_WAIT: Duration = Duration::from_millis(300);
+/// Insert below: time for the target to finish the line break before Ctrl+V. Windows 11
+/// Notepad needs about 30 ms.
+const NEWLINE_SETTLE: Duration = Duration::from_millis(100);
 
 /// Checks that need nothing changed yet. On error the clipboard was not touched.
 pub fn prepare(target: &TargetWindow) -> Result<ClipboardSnapshot, PasteOutcome> {
@@ -83,9 +86,29 @@ pub fn paste(
         restore(owner, snapshot);
         return PasteOutcome::TargetChanged;
     }
-    if !keyboard_input::send(&paste_keys(mode)) {
+    // Insert below: the line break is its own batch. Apps that handle Enter slowly (Windows
+    // 11 Notepad) see Ctrl as already released when a Ctrl+V right behind it reaches them,
+    // and type a plain "v" instead of pasting.
+    let newline = newline_keys(mode);
+    if let Some(keys) = &newline {
+        if !keyboard_input::send(keys) {
+            restore(owner, snapshot);
+            return PasteOutcome::RefusedUnsafe;
+        }
+        std::thread::sleep(NEWLINE_SETTLE);
+        // Enter may have closed a dialog or moved focus to another control.
+        if !is_in_front(target) {
+            restore(owner, snapshot);
+            return PasteOutcome::LineBreakOnly;
+        }
+    }
+    if !keyboard_input::send(&paste_keys()) {
         restore(owner, snapshot);
-        return PasteOutcome::RefusedUnsafe;
+        return if newline.is_some() {
+            PasteOutcome::LineBreakOnly
+        } else {
+            PasteOutcome::RefusedUnsafe
+        };
     }
     let outcome = if is_in_front(target) {
         PasteOutcome::Pasted
@@ -145,38 +168,39 @@ fn payload_formats(payload: &PastePayload) -> Vec<(u32, Vec<u8>)> {
     formats
 }
 
-fn paste_keys(mode: PasteMode) -> Vec<INPUT> {
-    let mut keys = Vec::new();
-    if let PasteMode::InsertBelow { newline } = mode {
-        keys.extend(keyboard_input::chord(&[], VK_RIGHT));
-        let modifiers = match newline {
-            NewlineKey::Enter => &[][..],
-            NewlineKey::ShiftEnter => &[VK_SHIFT][..],
-            NewlineKey::AltEnter => &[VK_MENU][..],
-        };
-        keys.extend(keyboard_input::chord(modifiers, VK_RETURN));
-    }
-    keys.extend(keyboard_input::chord(
-        &[VK_CONTROL],
-        keyboard_input::letter(b'V'),
-    ));
-    keys
+/// Insert below only: move to the end of the selection, then start a new line.
+fn newline_keys(mode: PasteMode) -> Option<Vec<INPUT>> {
+    let PasteMode::InsertBelow { newline } = mode else {
+        return None;
+    };
+    let modifiers = match newline {
+        NewlineKey::Enter => &[][..],
+        NewlineKey::ShiftEnter => &[VK_SHIFT][..],
+        NewlineKey::AltEnter => &[VK_MENU][..],
+    };
+    let mut keys = keyboard_input::chord(&[], VK_RIGHT);
+    keys.extend(keyboard_input::chord(modifiers, VK_RETURN));
+    Some(keys)
+}
+
+fn paste_keys() -> Vec<INPUT> {
+    keyboard_input::chord(&[VK_CONTROL], keyboard_input::letter(b'V'))
 }
 
 #[cfg(test)]
 mod tests {
     use windows::Win32::UI::Input::KeyboardAndMouse::{
-        KEYEVENTF_KEYUP, VK_CONTROL, VK_MENU, VK_RETURN, VK_RIGHT,
+        INPUT, KEYEVENTF_KEYUP, VK_CONTROL, VK_MENU, VK_RETURN, VK_RIGHT, VK_SHIFT,
     };
 
-    use super::paste_keys;
+    use super::{newline_keys, paste_keys};
     use crate::paste::{NewlineKey, PasteMode};
 
     /// (virtual key, is key-up) per injected event.
-    fn events(mode: PasteMode) -> Vec<(u16, bool)> {
-        paste_keys(mode)
+    fn events(inputs: &[INPUT]) -> Vec<(u16, bool)> {
+        inputs
             .iter()
-            // SAFETY: `paste_keys` only builds keyboard inputs, so `ki` is the live variant.
+            // SAFETY: these helpers only build keyboard inputs, so `ki` is the live variant.
             .map(|input| unsafe {
                 let ki = input.Anonymous.ki;
                 (ki.wVk.0, ki.dwFlags.0 & KEYEVENTF_KEYUP.0 != 0)
@@ -187,22 +211,27 @@ mod tests {
     const V: u16 = b'V' as u16;
 
     #[test]
-    fn replace_is_a_single_ctrl_v() {
+    fn paste_is_a_single_ctrl_v() {
         let ctrl = VK_CONTROL.0;
         assert_eq!(
-            events(PasteMode::Replace),
+            events(&paste_keys()),
             [(ctrl, false), (V, false), (V, true), (ctrl, true)]
         );
     }
 
     #[test]
-    fn insert_below_moves_right_then_newline_then_pastes() {
-        let (ctrl, alt, enter, right) = (VK_CONTROL.0, VK_MENU.0, VK_RETURN.0, VK_RIGHT.0);
+    fn replace_sends_no_newline() {
+        assert!(newline_keys(PasteMode::Replace).is_none());
+    }
+
+    #[test]
+    fn insert_below_moves_right_then_starts_a_new_line() {
+        let (alt, enter, right) = (VK_MENU.0, VK_RETURN.0, VK_RIGHT.0);
         let mode = PasteMode::InsertBelow {
             newline: NewlineKey::AltEnter,
         };
         assert_eq!(
-            events(mode),
+            events(&newline_keys(mode).unwrap()),
             [
                 (right, false),
                 (right, true),
@@ -210,11 +239,26 @@ mod tests {
                 (enter, false),
                 (enter, true),
                 (alt, true),
-                (ctrl, false),
-                (V, false),
-                (V, true),
-                (ctrl, true),
             ]
         );
+    }
+
+    /// Ctrl+V right behind Enter in one batch types "v" in Windows 11 Notepad; the paste
+    /// must go out in a later batch.
+    #[test]
+    fn insert_below_newline_batch_never_carries_the_paste() {
+        for newline in [
+            NewlineKey::Enter,
+            NewlineKey::ShiftEnter,
+            NewlineKey::AltEnter,
+        ] {
+            let keys = events(&newline_keys(PasteMode::InsertBelow { newline }).unwrap());
+            assert!(
+                keys.iter().all(|&(vk, _)| vk != V && vk != VK_CONTROL.0),
+                "{newline:?}"
+            );
+            let shift = keys.iter().any(|&(vk, _)| vk == VK_SHIFT.0);
+            assert_eq!(shift, newline == NewlineKey::ShiftEnter);
+        }
     }
 }
