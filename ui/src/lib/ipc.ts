@@ -51,6 +51,12 @@ export interface SessionView {
   pasteAllowed: boolean;
   /** The user went back to the app: Replace will copy instead. */
   interacted: boolean;
+  /** Why Replace is off for this answer (`objectInSelection`, `multiLineInCell`). */
+  replaceBlocked: string | null;
+  /** Why Insert below is off (`insertInCell`). */
+  insertBlocked: string | null;
+  /** Command ids shown first for this app. */
+  pinned: string[];
   run: number;
   answer: string;
   error: ErrorView | null;
@@ -94,6 +100,12 @@ export const openLink = (url: string) => invoke<void>("open_link", { url });
 export const providerStatus = () => invoke<ProviderStatus>("provider_status");
 /** Closes the popup and opens the settings window (provider setup). */
 export const openSettings = () => invoke<void>("open_settings");
+/**
+ * Answer to the clipboard-history question (`captureDetail` `clipboardConsent`): allow
+ * Ctrl+C capture, or read through UI Automation only. The popup closes either way.
+ */
+export const clipboardConsent = (sessionId: number, uiaOnly: boolean) =>
+  invoke<void>("clipboard_consent", { sessionId, uiaOnly });
 
 function on<T>(event: string, handler: (payload: T) => void): Promise<UnlistenFn> {
   return listen<T>(event, (e) => handler(e.payload));

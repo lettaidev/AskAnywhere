@@ -1,16 +1,27 @@
-//! Built-in rules per executable name (matched case-insensitively). Users can override them
-//! later; apps not listed get [`AppRule::UNKNOWN`].
+//! Built-in rules per executable name (matched case-insensitively). Users override them per
+//! field (`AppRuleOverride`); apps not listed get [`AppRule::UNKNOWN`].
 //!
 //! Shells (`cmd.exe`, `powershell.exe`, `pwsh.exe`) are not listed: their console windows
 //! are recognized by window class, and other windows such shells own are GUI tools.
 
-use super::app_rule_schema::{AppRule, CaptureStrategy, NewlineKey, RiskClass};
+use std::collections::HashMap;
+use std::sync::LazyLock;
+
+use super::app_rule_schema::{AppRule, CaptureStrategy, NewlineKey, PasteFormat, RiskClass};
+
+pub struct AppPreset {
+    pub exe: &'static str,
+    pub rule: AppRule,
+    /// Commands shown first in the popup for this app.
+    pub pinned: &'static [&'static str],
+}
 
 const TERMINAL: AppRule = AppRule {
     risk_class: RiskClass::Terminal,
     newline_key: NewlineKey::ShiftEnter,
     // UI Automation first; the clipboard path uses Ctrl+Shift+C for terminals.
     capture_strategy: CaptureStrategy::Auto,
+    paste_format: PasteFormat::Plain,
     blocked: false,
 };
 
@@ -18,6 +29,7 @@ const CHAT: AppRule = AppRule {
     risk_class: RiskClass::Chat,
     newline_key: NewlineKey::ShiftEnter,
     capture_strategy: CaptureStrategy::ClipboardOnly,
+    paste_format: PasteFormat::Plain,
     blocked: false,
 };
 
@@ -25,6 +37,12 @@ const CHAT: AppRule = AppRule {
 const EDITOR: AppRule = AppRule {
     newline_key: NewlineKey::Enter,
     ..AppRule::UNKNOWN
+};
+
+/// Office editors take sanitized HTML well (bold, lists, headings).
+const RICH_EDITOR: AppRule = AppRule {
+    paste_format: PasteFormat::Rich,
+    ..EDITOR
 };
 
 /// Electron/WebView editors: Enter is a new line, but UI Automation must not be touched.
@@ -44,32 +62,80 @@ const BLOCKED: AppRule = AppRule {
     ..AppRule::UNKNOWN
 };
 
-pub const PRESETS: &[(&str, AppRule)] = &[
-    ("WindowsTerminal.exe", TERMINAL),
-    ("conhost.exe", TERMINAL),
-    ("OpenConsole.exe", TERMINAL),
-    ("wezterm-gui.exe", TERMINAL),
-    ("alacritty.exe", TERMINAL),
-    ("Zalo.exe", CHAT),
-    ("Telegram.exe", CHAT),
-    (
+const fn preset(exe: &'static str, rule: AppRule) -> AppPreset {
+    AppPreset {
+        exe,
+        rule,
+        pinned: &[],
+    }
+}
+
+const EMAIL: &[&str] = &["draft-reply"];
+const CODE: &[&str] = &["explain", "fix-grammar"];
+
+pub const PRESETS: &[AppPreset] = &[
+    preset("WindowsTerminal.exe", TERMINAL),
+    preset("conhost.exe", TERMINAL),
+    preset("OpenConsole.exe", TERMINAL),
+    preset("wezterm-gui.exe", TERMINAL),
+    preset("alacritty.exe", TERMINAL),
+    preset("Zalo.exe", CHAT),
+    preset("Telegram.exe", CHAT),
+    preset(
         "EXCEL.EXE",
         AppRule {
             newline_key: NewlineKey::AltEnter,
             ..AppRule::UNKNOWN
         },
     ),
-    ("WINWORD.EXE", EDITOR),
-    ("OUTLOOK.EXE", EDITOR),
-    ("Notepad.exe", EDITOR),
-    ("olk.exe", WEB_EDITOR),
-    ("Code.exe", WEB_EDITOR),
-    ("chrome.exe", BROWSER),
-    ("msedge.exe", BROWSER),
-    ("KeePass.exe", BLOCKED),
-    ("KeePassXC.exe", BLOCKED),
-    ("1Password.exe", BLOCKED),
-    ("Bitwarden.exe", BLOCKED),
-    ("Dashlane.exe", BLOCKED),
-    ("LastPass.exe", BLOCKED),
+    preset("WINWORD.EXE", RICH_EDITOR),
+    AppPreset {
+        exe: "OUTLOOK.EXE",
+        rule: RICH_EDITOR,
+        pinned: EMAIL,
+    },
+    AppPreset {
+        exe: "olk.exe",
+        rule: AppRule {
+            paste_format: PasteFormat::Rich,
+            ..WEB_EDITOR
+        },
+        pinned: EMAIL,
+    },
+    preset("Notepad.exe", EDITOR),
+    AppPreset {
+        exe: "Code.exe",
+        rule: WEB_EDITOR,
+        pinned: CODE,
+    },
+    preset("chrome.exe", BROWSER),
+    preset("msedge.exe", BROWSER),
+    preset("KeePass.exe", BLOCKED),
+    preset("KeePassXC.exe", BLOCKED),
+    preset("1Password.exe", BLOCKED),
+    preset("Bitwarden.exe", BLOCKED),
+    preset("Dashlane.exe", BLOCKED),
+    preset("LastPass.exe", BLOCKED),
 ];
+
+static BY_NAME: LazyLock<HashMap<String, &'static AppPreset>> = LazyLock::new(|| {
+    PRESETS
+        .iter()
+        .map(|preset| (preset.exe.to_ascii_lowercase(), preset))
+        .collect()
+});
+
+/// Spreadsheets: when it is unknown whether a cell is being edited, pasting is treated as
+/// going into a selected cell (line breaks and tabs would fill the neighbouring cells).
+const SPREADSHEETS: &[&str] = &["EXCEL.EXE"];
+
+pub fn is_spreadsheet(exe: &str) -> bool {
+    SPREADSHEETS
+        .iter()
+        .any(|s| s.eq_ignore_ascii_case(exe.trim()))
+}
+
+/// Preset for `exe` (any case).
+pub fn find(exe: &str) -> Option<&'static AppPreset> {
+    BY_NAME.get(&exe.to_ascii_lowercase()).copied()
+}

@@ -19,6 +19,10 @@ pub struct TargetWindow {
     /// Executable file name of the content process, e.g. `WINWORD.EXE`. Used for built-in
     /// app rules; not logged.
     pub exe_name: String,
+    /// Friendly app name for the AI context and the settings window ("Microsoft Word"):
+    /// the exe's version-info description, else the exe name without `.exe`. Never a window
+    /// title (titles can hold document names or URLs).
+    pub app_name: String,
     /// A console window (Windows Terminal or classic console): Enter or a multi-line paste
     /// runs commands there, so results are Copy-only.
     pub is_terminal: bool,

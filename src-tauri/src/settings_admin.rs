@@ -1,7 +1,9 @@
-//! Changing settings from the settings window: preferences, the main hotkey, commands and
-//! import. Every change is saved first, then the popup is told to reload its commands and
-//! preferences (`settings:changed`). Errors are codes the window translates.
+//! Changing settings from the settings window: preferences, the main hotkey, commands (and
+//! their hotkeys) and import. Every change is saved first, then command hotkeys follow the
+//! saved list and the popup is told to reload its commands and preferences
+//! (`settings:changed`). Errors are codes the window translates.
 
+use askanywhere_core::command_catalog::{self, CommandInput};
 use askanywhere_core::settings::settings_import_export::{self, ImportSummary};
 use askanywhere_core::settings::{Settings, SettingsStore, TryUpdateError};
 use serde::Serialize;
@@ -35,8 +37,69 @@ pub fn change<R: Runtime, T>(
             "notSaved"
         }
     })?;
-    notify_popup(app);
+    applied(app);
     Ok(out)
+}
+
+/// Settings were saved: command hotkeys follow them, the popup reloads.
+pub fn applied<R: Runtime>(app: &AppHandle<R>) {
+    sync_command_hotkeys(app);
+    notify_popup(app);
+}
+
+/// Registers the saved command hotkeys (and releases ones no longer wanted).
+pub fn sync_command_hotkeys<R: Runtime>(app: &AppHandle<R>) {
+    let Ok(store) = store(app) else {
+        return;
+    };
+    let wanted = || {
+        command_catalog::command_hotkeys(&store.get())
+            .into_iter()
+            .filter_map(|(text, id)| Some((hotkey_text::parse(&text).ok()?, id)))
+            .collect()
+    };
+    let shortcuts = app.global_shortcut();
+    app.state::<HotkeyManager>().set_commands(
+        wanted,
+        |new| match shortcuts.register(new) {
+            Ok(()) => true,
+            Err(e) => {
+                tracing::warn!(error = %e, "command hotkey not registered");
+                false
+            }
+        },
+        |old| {
+            if let Err(e) = shortcuts.unregister(old) {
+                tracing::warn!(error = %e, "command hotkey not released");
+            }
+        },
+    );
+}
+
+/// Saves a command. Its hotkey must be a valid combination, not the main hotkey, not used
+/// by another command (checked by the catalog) and not owned by another app.
+pub fn save_command<R: Runtime>(
+    app: &AppHandle<R>,
+    mut input: CommandInput,
+) -> Result<String, &'static str> {
+    if !input.hotkey.trim().is_empty() {
+        let shortcut = hotkey_text::parse(&input.hotkey)?;
+        let hotkeys = app.state::<HotkeyManager>();
+        if shortcut == hotkeys.main() {
+            return Err("hotkeyTaken");
+        }
+        input.hotkey = hotkey_text::format(&shortcut);
+        if !hotkeys.is_paused() && !hotkeys.holds_command_hotkey(shortcut) {
+            // Probe: registering fails if another app owns it. Released again at once; the
+            // sync after saving registers it for good.
+            let shortcuts = app.global_shortcut();
+            if shortcuts.register(shortcut).is_err() {
+                return Err("hotkeyInUse");
+            }
+            let _ = shortcuts.unregister(shortcut);
+        }
+    }
+    change(app, |s| s.save_command(input))
 }
 
 /// The popup reloads commands and preferences (it stays warm while hidden).
@@ -52,6 +115,12 @@ pub fn set_hotkey<R: Runtime>(app: &AppHandle<R>, text: &str) -> Result<String, 
     let shortcut = hotkey_text::parse(text)?;
     if store(app)?.read_only().is_some() {
         return Err("readOnly");
+    }
+    let used_by_command = command_catalog::command_hotkeys(&store(app)?.get())
+        .iter()
+        .any(|(hotkey, _)| hotkey_text::parse(hotkey) == Ok(shortcut));
+    if used_by_command {
+        return Err("hotkeyTaken");
     }
     let old = app.state::<HotkeyManager>().main();
     if !apply_hotkey(app, shortcut) {
@@ -73,7 +142,16 @@ pub fn set_hotkey<R: Runtime>(app: &AppHandle<R>, text: &str) -> Result<String, 
 pub fn import<R: Runtime>(app: &AppHandle<R>, bytes: &[u8]) -> Result<ImportView, &'static str> {
     let imported = settings_import_export::parse(bytes)?;
     let old_hotkey = store(app)?.get().hotkey.clone();
-    let summary: ImportSummary = change(app, |s| Ok(settings_import_export::merge(s, imported)))?;
+    let main = app.state::<HotkeyManager>().main();
+    let summary: ImportSummary = change(app, |s| {
+        let summary = settings_import_export::merge(s, imported);
+        // The file's command hotkeys were never checked here: same rules as an edit.
+        s.normalize_command_hotkeys(|text| {
+            let shortcut = hotkey_text::parse(text).ok().filter(|s| *s != main)?;
+            Some(hotkey_text::format(&shortcut))
+        });
+        Ok(summary)
+    })?;
     let new_hotkey = store(app)?.get().hotkey.clone();
     let mut hotkey_kept = false;
     if new_hotkey != old_hotkey {

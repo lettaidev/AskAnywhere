@@ -39,12 +39,12 @@ impl SessionStore {
         if s.locked() {
             return Err("notAvailable");
         }
+        // The friendly name only: never the window title or URL.
         let app_name = s
             .target
             .as_ref()
-            .filter(|_| options.share_app_name)
-            .map(|t| app_name(&t.exe_name).to_owned());
-        let app_name = app_name.as_deref();
+            .filter(|t| options.share_app_name && !t.app_name.is_empty())
+            .map(|t| t.app_name.as_str());
         let rules = options.rules.as_str();
         // Regenerate and follow-ups keep the conversation's command.
         let command = match &kind {
@@ -158,12 +158,4 @@ impl SessionStore {
         })
         .unwrap_or(false)
     }
-}
-
-/// Name passed to the AI for `exe` ("WINWORD.EXE" → "WINWORD"); friendly names come later.
-fn app_name(exe: &str) -> &str {
-    exe.len()
-        .checked_sub(4)
-        .filter(|&dot| exe.is_char_boundary(dot) && exe[dot..].eq_ignore_ascii_case(".exe"))
-        .map_or(exe, |dot| &exe[..dot])
 }

@@ -6,6 +6,7 @@ use std::collections::BTreeMap;
 use serde::{Deserialize, Serialize};
 
 use super::provider_config::{CommandModelRef, ProviderConfig};
+use crate::app_rules::AppRuleOverrides;
 use crate::builtin_commands::DEFAULT_RULES;
 use crate::command_catalog::CommandEntry;
 use crate::providers::ApiFormat;
@@ -39,6 +40,14 @@ pub struct Settings {
     /// Tell the AI which app the text comes from (friendly app name only, never window
     /// titles or URLs).
     pub share_app_name: bool,
+    /// The user's per-app rule changes, by lowercase exe name.
+    pub app_rules: AppRuleOverrides,
+    /// Read selections through UI Automation only, never by sending Ctrl+C (more private:
+    /// nothing reaches clipboard history; fewer apps work).
+    pub capture_uia_only: bool,
+    /// The user agreed to Ctrl+C capture while Windows clipboard history or cloud sync is on.
+    /// Not imported: it is this user's consent on this PC.
+    pub clipboard_history_ack: bool,
     /// The single OpenAI-compatible provider of earlier builds: read once, moved into
     /// `providers` by [`Settings::upgrade`], never written back.
     #[serde(skip_serializing)]
@@ -67,6 +76,9 @@ impl Default for Settings {
             max_input_chars: DEFAULT_MAX_INPUT_CHARS,
             close_on_blur: false,
             share_app_name: true,
+            app_rules: AppRuleOverrides::new(),
+            capture_uia_only: false,
+            clipboard_history_ack: false,
             provider: None,
         }
     }
@@ -116,8 +128,10 @@ impl Settings {
         usize::try_from(chars).unwrap_or(usize::MAX)
     }
 
-    /// Converts fields of earlier builds (same provider id, so its saved key is still found).
+    /// Converts fields of earlier builds (same provider id, so its saved key is still found)
+    /// and drops per-app rules that fail the checks.
     pub fn upgrade(&mut self) {
+        self.clean_app_rules();
         let Some(old) = self.provider.take() else {
             return;
         };

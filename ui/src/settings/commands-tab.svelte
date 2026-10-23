@@ -112,6 +112,14 @@
           <span class="name">
             {name(command)}
             {#if !command.builtin}<span class="badge">{t("commands.custom")}</span>{/if}
+            {#if command.hotkey}
+              <kbd
+                class:inactive={command.enabled && !command.hotkeyActive}
+                title={command.enabled && !command.hotkeyActive
+                  ? t("commands.hotkeyInactive", { hotkey: command.hotkey })
+                  : undefined}>{command.hotkey}</kbd
+              >
+            {/if}
           </span>
           <label class="inline">
             <input
@@ -223,6 +231,18 @@
     font-size: 11px;
     border: 1px solid var(--border);
     border-radius: 8px;
+  }
+
+  .name kbd {
+    margin-left: 4px;
+    font-size: 11px;
+  }
+
+  /* Hotkey owned by another app. */
+  .name kbd.inactive {
+    color: var(--warn);
+    border-color: var(--warn);
+    text-decoration: line-through;
   }
 
   .arrow {

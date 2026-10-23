@@ -83,6 +83,12 @@ pub struct SessionView {
     paste_allowed: bool,
     /// The user went back to the app: Replace will copy instead.
     interacted: bool,
+    /// Why Replace is off for this answer (`objectInSelection`, `multiLineInCell`).
+    replace_blocked: Option<&'static str>,
+    /// Why Insert below is off (`insertInCell`).
+    insert_blocked: Option<&'static str>,
+    /// Commands shown first for this app (ids, in the user's order of pinning).
+    pinned: Vec<String>,
     run: u64,
     answer: String,
     error: Option<ErrorView>,
@@ -104,6 +110,9 @@ impl SessionView {
                 locked: true,
                 paste_allowed: false,
                 interacted: false,
+                replace_blocked: None,
+                insert_blocked: None,
+                pinned: Vec::new(),
                 run: 0,
                 answer: String::new(),
                 error: None,
@@ -114,9 +123,15 @@ impl SessionView {
         let paste_allowed = s.paste_allowed();
         // A failed answer is partial: Enter copies it; pasting it takes an explicit click.
         let failed = s.state == SessionState::Failed;
+        let (replace_blocked, insert_blocked) = if paste_allowed {
+            (s.replace_refusal(), s.insert_refusal())
+        } else {
+            (None, None)
+        };
+        let pastes = paste_allowed && !failed;
         let default_action = match s.default_action {
-            DefaultAction::Replace if paste_allowed && !failed => "replace",
-            DefaultAction::InsertBelow if paste_allowed && !failed => "insertBelow",
+            DefaultAction::Replace if pastes && replace_blocked.is_none() => "replace",
+            DefaultAction::InsertBelow if pastes && insert_blocked.is_none() => "insertBelow",
             _ => "copy",
         };
         Self {
@@ -130,6 +145,9 @@ impl SessionView {
             locked: s.locked(),
             paste_allowed,
             interacted: s.interacted,
+            replace_blocked,
+            insert_blocked,
+            pinned: s.pinned.clone(),
             run: s.run,
             answer: s.answer.expose().to_owned(),
             error: s.error.as_ref().map(ErrorView::from),
@@ -169,6 +187,7 @@ pub fn describe(result: &CaptureResult) -> (&'static str, Option<&'static str>) 
                 UnsupportedReason::Elevated => "elevated",
                 UnsupportedReason::PasswordField => "passwordField",
                 UnsupportedReason::ClipboardUnsafe => "clipboardUnsafe",
+                UnsupportedReason::ClipboardConsent => "clipboardConsent",
             }),
         ),
     }

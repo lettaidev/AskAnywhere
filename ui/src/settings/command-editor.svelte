@@ -8,6 +8,7 @@
     type ProviderView,
     refusalText,
   } from "../lib/settings-client";
+  import CommandHotkeyField from "./command-hotkey-field.svelte";
 
   // Command editor: built-in or custom. For a built-in, an empty field (or the shipped text)
   // means "as shipped", so later fixes to the built-in still arrive.
@@ -42,6 +43,7 @@
   let instruction = $state(start?.instruction ?? "");
   let action = $state<CommandAction>(start?.defaultAction ?? "replace");
   let answerLanguage = $state(start?.answerLanguage ?? "");
+  let hotkey = $state(start?.hotkey ?? "");
   /** "" = the default provider. */
   let providerId = $state(start?.providerId ?? "");
   let model = $state(start?.model ?? "");
@@ -64,6 +66,7 @@
         instruction,
         defaultAction: action,
         answerLanguage,
+        hotkey,
         providerId: providerId || null,
         model: providerId ? model : "",
       });
@@ -110,6 +113,7 @@
       placeholder={t(start?.id === "translate" ? "command.languageAutoTranslate" : "command.languageAuto")}
     />
   </label>
+  <CommandHotkeyField bind:value={hotkey} />
   <label class="field">
     {t("command.provider")}
     <select bind:value={providerId}>

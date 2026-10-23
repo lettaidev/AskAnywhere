@@ -1,7 +1,7 @@
 {
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "settings",
-  "description": "Settings window: providers (keys go in, never out), preferences, hotkey, command list, export/import, settings reset. No session commands: it never sees user or AI text.",
+  "description": "Settings window: providers (keys go in, never out), preferences, hotkey, command list, per-app rules, privacy, export/import, settings reset. No session commands: it never sees user or AI text.",
   "local": true,
   "windows": ["settings"],
   "permissions": [
@@ -22,6 +22,11 @@
     "allow-commands-reorder",
     "allow-commands-restore",
     "allow-settings-export",
-    "allow-settings-import"
+    "allow-settings-import",
+    "allow-app-rules-list",
+    "allow-app-rule-save",
+    "allow-app-rule-reset",
+    "allow-running-apps-list",
+    "allow-privacy-view"
   ]
 }

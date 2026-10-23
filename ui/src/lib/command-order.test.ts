@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { altNumbers, moveId } from "./command-order";
+import { altNumbers, moveId, pinnedFirst } from "./command-order";
 
 describe("moveId", () => {
   it("moves up and down and clamps at the ends", () => {
@@ -18,5 +18,19 @@ describe("altNumbers", () => {
     expect(numbers.slice(0, 3)).toEqual([1, null, 2]);
     expect(numbers[9]).toBe(9);
     expect(numbers[10]).toBeNull();
+  });
+});
+
+describe("pinnedFirst", () => {
+  it("puts pinned commands first and keeps every command's number", () => {
+    const commands = ["fix", "translate", "explain", "reply"].map((id) => ({ id }));
+    const rows = pinnedFirst(commands, ["reply", "gone", "explain", "reply"]);
+    expect(rows.map((r) => [r.command.id, r.index, r.pinned])).toEqual([
+      ["reply", 3, true],
+      ["explain", 2, true],
+      ["fix", 0, false],
+      ["translate", 1, false],
+    ]);
+    expect(pinnedFirst(commands, []).map((r) => r.index)).toEqual([0, 1, 2, 3]);
   });
 });

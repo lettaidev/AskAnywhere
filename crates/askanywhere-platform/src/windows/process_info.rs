@@ -42,6 +42,11 @@ impl OpenedProcess {
 
     /// Executable file name without its directory, e.g. `WINWORD.EXE`.
     pub fn exe_name(&self) -> Option<String> {
+        self.exe_path().as_deref().map(exe_file_name)
+    }
+
+    /// Full path of the executable.
+    pub fn exe_path(&self) -> Option<String> {
         let mut buf = [0u16; 1024];
         let mut len = buf.len() as u32;
         // SAFETY: `buf` holds `len` u16s; the call writes at most that many.
@@ -54,8 +59,7 @@ impl OpenedProcess {
             )
         }
         .ok()?;
-        let path = String::from_utf16_lossy(&buf[..len as usize]);
-        path.rsplit('\\').next().map(str::to_owned)
+        Some(String::from_utf16_lossy(&buf[..len as usize]))
     }
 
     /// Runs at a higher integrity level than this process (then Windows blocks our input
@@ -64,6 +68,11 @@ impl OpenedProcess {
         integrity_level(*self.0)
             .is_none_or(|level| own_integrity_level().is_none_or(|own| level > own))
     }
+}
+
+/// File name part of an executable path.
+pub fn exe_file_name(path: &str) -> String {
+    path.rsplit('\\').next().unwrap_or(path).to_owned()
 }
 
 /// Parent, grandparent, … of `pid` (up to `depth` levels), from one process snapshot.

@@ -8,12 +8,12 @@ mod apply;
 mod runs;
 
 use askanywhere_core::SensitiveText;
-use askanywhere_core::app_rules::AppRule;
+use askanywhere_core::app_rules::{self, AppRule};
 use askanywhere_core::builtin_commands::DefaultAction;
 use askanywhere_core::providers::ChatRequest;
 use askanywhere_core::session_state_table::{self as table, Effect, SessionEvent, SessionState};
 use askanywhere_core::text_limits;
-use askanywhere_platform::capture::{CaptureResult, CaptureStrategy, UnsupportedReason};
+use askanywhere_platform::capture::{CaptureResult, CaptureStrategy, Captured, UnsupportedReason};
 use askanywhere_platform::platform_types::WindowHandle;
 use askanywhere_platform::target_window::TargetWindow;
 use askanywhere_platform::windows::capture_orchestrator::CaptureOrchestrator;
@@ -36,8 +36,17 @@ pub(crate) struct Session {
     pub state: SessionState,
     pub target: Option<TargetWindow>,
     pub rule: AppRule,
+    /// Commands the popup shows first for this app (ids).
+    pub pinned: Vec<String>,
     /// `None` while capturing.
     pub capture: Option<CaptureResult>,
+    /// Focus was on a grid cell not being edited (Excel "Ready" mode), or in a spreadsheet
+    /// where that could not be told.
+    pub grid_cell: bool,
+    /// The full selection (before the input limit cut it) holds an embedded object.
+    pub has_object: bool,
+    /// The full selection ends with a line break (a paragraph mark in Word).
+    pub ends_with_break: bool,
     /// Captured text, cut to the input limit.
     pub selection: Option<SensitiveText>,
     pub truncated: bool,
@@ -60,13 +69,17 @@ pub(crate) struct Session {
 }
 
 impl Session {
-    fn new(id: u64, target: Option<TargetWindow>, rule: AppRule) -> Self {
+    fn new(id: u64, target: Option<TargetWindow>, rule: AppRule, pinned: Vec<String>) -> Self {
         Self {
             id,
             state: SessionState::Capturing,
             target,
             rule,
+            pinned,
             capture: None,
+            grid_cell: false,
+            has_object: false,
+            ends_with_break: false,
             selection: None,
             truncated: false,
             input_limit: 0,
@@ -115,14 +128,24 @@ impl SessionStore {
         self.orchestrator.warm_up();
     }
 
-    /// Captures the selection in `target`; blocks, so only call it from a worker thread.
-    pub fn capture(&self, target: &TargetWindow, strategy: CaptureStrategy) -> CaptureResult {
-        self.orchestrator.capture(target, strategy)
+    /// Captures the selection in `target` (no Ctrl+C unless `clipboard_allowed`); blocks, so
+    /// only call it from a worker thread.
+    pub fn capture(
+        &self,
+        target: &TargetWindow,
+        strategy: CaptureStrategy,
+        clipboard_allowed: bool,
+    ) -> Captured {
+        self.orchestrator
+            .capture(target, strategy, clipboard_allowed)
     }
 
-    /// Session `id` starts capturing from `target`.
-    pub fn begin(&self, id: u64, target: Option<TargetWindow>, rule: AppRule) {
-        let old = self.inner.lock().replace(Session::new(id, target, rule));
+    /// Session `id` starts capturing from `target`, with its app's rule and pinned commands.
+    pub fn begin(&self, id: u64, target: Option<TargetWindow>, rule: AppRule, pinned: Vec<String>) {
+        let old = self
+            .inner
+            .lock()
+            .replace(Session::new(id, target, rule, pinned));
         if let Some(mut old) = old {
             old.cancel_request();
         }
@@ -130,9 +153,20 @@ impl SessionStore {
 
     /// Stores session `id`'s capture result, the selection cut to `max_chars`. False if that
     /// session is gone.
-    pub fn store_capture(&self, id: u64, result: CaptureResult, max_chars: usize) -> bool {
+    pub fn store_capture(&self, id: u64, captured: impl Into<Captured>, max_chars: usize) -> bool {
+        let Captured { result, grid_cell } = captured.into();
         self.with(id, |s| {
+            // Unknown (UI Automation did not answer): in a spreadsheet, assume a selected
+            // cell, so a multi-line paste can never fill the neighbouring cells.
+            let spreadsheet = s
+                .target
+                .as_ref()
+                .is_some_and(|t| app_rules::builtin_app_presets::is_spreadsheet(&t.exe_name));
+            s.grid_cell = grid_cell.unwrap_or(spreadsheet);
             if let CaptureResult::Selected { text, .. } = &result {
+                // Checked on the whole selection: the part cut off is still replaced.
+                s.has_object = text.expose().contains(apply::OBJECT_MARK);
+                s.ends_with_break = text.expose().ends_with(['\r', '\n']);
                 let (text, truncated) = text_limits::limit_input(text.clone(), max_chars);
                 s.selection = Some(text);
                 s.truncated = truncated;
@@ -149,6 +183,17 @@ impl SessionStore {
         if let Some(mut session) = self.inner.lock().take() {
             session.cancel_request();
         }
+    }
+
+    /// Session `id` is open and waiting for the clipboard-history answer.
+    pub fn asks_clipboard_consent(&self, id: u64) -> bool {
+        self.with(id, |s| {
+            s.capture
+                == Some(CaptureResult::Unsupported(
+                    UnsupportedReason::ClipboardConsent,
+                ))
+        })
+        .unwrap_or(false)
     }
 
     pub fn current_id(&self) -> Option<u64> {

@@ -17,12 +17,12 @@ use parking_lot::Mutex;
 use windows::Win32::System::Com::{COINIT_MULTITHREADED, CoInitializeEx, CoUninitialize};
 
 use crate::target_window::TargetWindow;
-use crate::windows::uia_capture::{self, UiaSelection};
+use crate::windows::uia_capture::{self, UiaRead};
 
 const DEADLINE: Duration = Duration::from_millis(400);
 const COOL_DOWN: Duration = Duration::from_secs(60);
 
-type Job = (TargetWindow, mpsc::Sender<UiaSelection>);
+type Job = (TargetWindow, mpsc::Sender<UiaRead>);
 
 #[derive(Default)]
 pub struct UiaWorkerPool {
@@ -45,7 +45,7 @@ impl UiaWorkerPool {
 
     /// Selection in `target` via UIA. `None` when UIA is unavailable for it right now
     /// (no ready worker, cool-down, missed deadline).
-    pub fn read_selection(&self, target: &TargetWindow) -> Option<UiaSelection> {
+    pub fn read_selection(&self, target: &TargetWindow) -> Option<UiaRead> {
         let worker = {
             let mut state = self.state.lock();
             state

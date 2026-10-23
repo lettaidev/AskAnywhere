@@ -90,6 +90,6 @@ pub async fn provider_test<R: Runtime>(
 pub fn settings_reset<R: Runtime>(app: AppHandle<R>) -> Result<(), &'static str> {
     provider_admin::reset_settings(&app.state::<AppServices>(), &CREDENTIAL_MANAGER)?;
     // Commands, language and theme are back to defaults in the popup too.
-    crate::settings_admin::notify_popup(&app);
+    crate::settings_admin::applied(&app);
     Ok(())
 }

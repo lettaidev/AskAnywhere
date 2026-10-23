@@ -19,6 +19,7 @@
     "allow-provider-status",
     "allow-open-settings",
     "allow-ui-prefs",
+    "allow-clipboard-consent",
     "core:event:allow-listen",
     "core:event:allow-unlisten"
   ]

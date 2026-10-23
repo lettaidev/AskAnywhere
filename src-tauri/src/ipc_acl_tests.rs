@@ -18,6 +18,7 @@ const POPUP_ONLY: &[&str] = &[
     "provider_status",
     "open_settings",
     "open_link",
+    "clipboard_consent",
 ];
 
 /// Commands that change providers, keys, preferences, the hotkey or the command list, and
@@ -40,6 +41,11 @@ const SETTINGS_ONLY: &[&str] = &[
     "commands_restore",
     "settings_export",
     "settings_import",
+    "app_rules_list",
+    "app_rule_save",
+    "app_rule_reset",
+    "running_apps_list",
+    "privacy_view",
 ];
 
 /// Language and theme: every app window.

@@ -49,6 +49,7 @@ fn target(pid: u32) -> TargetWindow {
         process_start: 0,
         content_pid: pid,
         exe_name: String::new(),
+        app_name: String::new(),
         is_terminal: false,
         focus: None,
         elevated: false,

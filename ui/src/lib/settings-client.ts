@@ -86,7 +86,10 @@ export type SettingChange =
   | { kind: "closeOnBlur"; value: boolean }
   | { kind: "aiRules"; value: string | null }
   | { kind: "maxInputChars"; value: number }
-  | { kind: "launchAtStartup"; value: boolean };
+  | { kind: "launchAtStartup"; value: boolean }
+  | { kind: "shareAppName"; value: boolean }
+  | { kind: "captureUiaOnly"; value: boolean }
+  | { kind: "clipboardHistoryAck"; value: boolean };
 
 export const settingsGeneral = () => invoke<GeneralView>("settings_general");
 export const settingSet = (change: SettingChange) => invoke<void>("setting_set", { change });
@@ -109,6 +112,10 @@ export interface CommandSettingsView {
   instruction: string;
   defaultAction: CommandAction;
   answerLanguage: string;
+  /** Own hotkey ("Ctrl+Alt+T"; empty: none). */
+  hotkey: string;
+  /** That hotkey works (false: another app owns it, or the command is off). */
+  hotkeyActive: boolean;
   providerId: string | null;
   model: string;
 }
@@ -127,6 +134,8 @@ export interface CommandInput {
   instruction: string;
   defaultAction: CommandAction;
   answerLanguage: string;
+  /** Own hotkey as recorded or typed; empty: none. Rust checks and formats it. */
+  hotkey: string;
   providerId: string | null;
   model: string;
 }
@@ -140,6 +149,59 @@ export const commandSetEnabled = (id: string, enabled: boolean) =>
 export const commandsReorder = (ids: string[]) => invoke<void>("commands_reorder", { ids });
 /** `all`: custom commands go too. */
 export const commandsRestore = (all: boolean) => invoke<void>("commands_restore", { all });
+
+// --- Per-app rules, privacy ---
+
+export type RiskClass = "other" | "chat" | "terminal";
+export type NewlineKey = "enter" | "shiftEnter" | "altEnter";
+export type CaptureStrategy = "auto" | "uiaOnly" | "clipboardOnly" | "clipboardCtrlShiftC";
+export type PasteFormat = "plain" | "rich";
+
+/** An app's rule as the editor saves it. */
+export interface AppRuleInput {
+  exe: string;
+  riskClass: RiskClass;
+  newlineKey: NewlineKey;
+  captureStrategy: CaptureStrategy;
+  pasteFormat: PasteFormat;
+  blocked: boolean;
+  pinnedCommands: string[];
+}
+
+export interface AppRuleView extends AppRuleInput {
+  /** Friendly name, when the app is running now. */
+  appName: string | null;
+  builtin: boolean;
+  /** The user changed it. */
+  customized: boolean;
+}
+
+export interface AppRulesView {
+  apps: AppRuleView[];
+  readOnly: boolean;
+}
+
+export interface RunningApp {
+  exe: string;
+  appName: string;
+}
+
+export interface PrivacyView {
+  shareAppName: boolean;
+  captureUiaOnly: boolean;
+  clipboardHistory: boolean;
+  clipboardCloudSync: boolean;
+  clipboardHistoryAck: boolean;
+  readOnly: boolean;
+}
+
+export const appRulesList = () => invoke<AppRulesView>("app_rules_list");
+export const appRuleSave = (rule: AppRuleInput) => invoke<void>("app_rule_save", { rule });
+/** Back to the built-in rule (an app without one leaves the list). */
+export const appRuleReset = (exe: string) => invoke<void>("app_rule_reset", { exe });
+/** Apps with a window open now (names only). */
+export const runningAppsList = () => invoke<RunningApp[]>("running_apps_list");
+export const privacyView = () => invoke<PrivacyView>("privacy_view");
 
 // --- Export / import ---
 

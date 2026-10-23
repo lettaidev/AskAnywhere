@@ -8,6 +8,7 @@ pub mod builtin_commands;
 pub mod command_catalog;
 pub mod logging;
 pub mod markdown_to_plain_text;
+pub mod markdown_to_sanitized_html;
 pub mod prompt_builder;
 pub mod providers;
 pub mod sensitive_text;

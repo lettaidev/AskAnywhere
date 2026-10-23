@@ -1,11 +1,13 @@
 //! Windows implementation of the platform layer.
 
+pub mod app_display_name;
 pub mod browser_launcher;
 pub mod capture_key_guard;
 pub mod capture_orchestrator;
 pub mod caret_locator;
 pub mod clipboard_access;
 pub mod clipboard_capture;
+pub mod clipboard_history_settings;
 pub mod clipboard_html_format;
 pub mod clipboard_owner_window;
 pub mod clipboard_paste;
@@ -18,6 +20,7 @@ pub mod foreground_window;
 pub mod keyboard_input;
 pub mod message_only_window;
 pub mod process_info;
+pub mod running_apps;
 pub mod target_window_info;
 pub mod uia_capture;
 pub mod uia_worker_pool;

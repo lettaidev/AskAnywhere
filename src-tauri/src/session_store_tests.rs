@@ -7,7 +7,7 @@ use askanywhere_core::builtin_commands::DEFAULT_RULES;
 use askanywhere_core::command_catalog;
 use askanywhere_core::session_state_table::{Effect, SessionEvent};
 use askanywhere_core::settings::Settings;
-use askanywhere_platform::capture::{CaptureMethod, CaptureResult, UnsupportedReason};
+use askanywhere_platform::capture::{CaptureMethod, CaptureResult, Captured, UnsupportedReason};
 use askanywhere_platform::paste::PasteMode;
 use askanywhere_platform::platform_types::WindowHandle;
 use askanywhere_platform::target_window::TargetWindow;
@@ -36,6 +36,7 @@ fn target(exe: &str) -> TargetWindow {
         process_start: 1,
         content_pid: 7,
         exe_name: exe.into(),
+        app_name: format!("{exe} app"),
         is_terminal: false,
         focus: None,
         elevated: false,
@@ -50,12 +51,25 @@ fn selected(text: &str) -> CaptureResult {
     }
 }
 
+fn rule(exe: &str) -> app_rules::AppRule {
+    app_rules::resolve(exe, false, &app_rules::AppRuleOverrides::new())
+}
+
 /// Session 1 in `Ready` with `capture` from `exe`.
-fn ready(exe: &str, capture: CaptureResult) -> SessionStore {
+fn ready(exe: &str, capture: impl Into<Captured>) -> SessionStore {
     let store = SessionStore::default();
-    store.begin(1, Some(target(exe)), app_rules::resolve(exe, false));
+    store.begin(1, Some(target(exe)), rule(exe), Vec::new());
     assert!(store.store_capture(1, capture, LIMIT));
     store
+}
+
+/// A finished answer of a command that is not a rewrite (Summarize).
+fn generated(store: &SessionStore, text: &str) {
+    let (run, _) = store
+        .start_run(1, command("summarize"), &options())
+        .unwrap();
+    assert!(store.append(1, run, &SensitiveText::new(text)));
+    assert!(store.finish(1, run));
 }
 
 fn answer(store: &SessionStore, text: &str) -> u64 {
@@ -230,11 +244,8 @@ fn terminals_only_copy() {
     let store = SessionStore::default();
     let mut terminal = target("WindowsTerminal.exe");
     terminal.is_terminal = true;
-    store.begin(
-        1,
-        Some(terminal),
-        app_rules::resolve("WindowsTerminal.exe", true),
-    );
+    let terminal_rule = app_rules::resolve("WindowsTerminal.exe", true, &Default::default());
+    store.begin(1, Some(terminal), terminal_rule, Vec::new());
     assert!(store.store_capture(1, selected("ls"), LIMIT));
     answer(&store, "ls -la");
     assert!(store.begin_apply(1, ApplyAction::Replace).is_err());
@@ -244,7 +255,11 @@ fn terminals_only_copy() {
 
 #[test]
 fn insert_below_uses_the_app_newline_key() {
-    let store = ready("EXCEL.EXE", selected("x"));
+    let editing = Captured {
+        result: selected("x"),
+        grid_cell: Some(false),
+    };
+    let store = ready("EXCEL.EXE", editing);
     answer(&store, "y");
     let plan = store.begin_apply(1, ApplyAction::InsertBelow).unwrap();
     let ApplyKind::Paste(PasteMode::InsertBelow { newline }) = plan.kind else {
@@ -270,6 +285,216 @@ fn stop_keeps_the_partial_answer_and_close_ends_the_session() {
         store.event(1, SessionEvent::Close, false),
         Some(Effect::Close)
     );
+}
+
+#[test]
+fn replace_never_deletes_an_embedded_object() {
+    let store = ready("WINWORD.EXE", selected("Chart \u{FFFC} here"));
+    answer(&store, "fixed");
+    let view = serde_json::to_value(store.view()).unwrap();
+    assert_eq!(view["replaceBlocked"], "objectInSelection");
+    // Enter must not try a Replace that is refused.
+    assert_eq!(view["defaultAction"], "copy");
+    assert_eq!(
+        store.begin_apply(1, ApplyAction::Replace).err(),
+        Some("objectInSelection")
+    );
+    assert!(store.begin_apply(1, ApplyAction::InsertBelow).is_ok());
+    store.apply_refused(1);
+    assert!(store.begin_apply(1, ApplyAction::Copy).is_ok());
+}
+
+#[test]
+fn excel_ready_mode_takes_one_line_and_never_inserts_below() {
+    let cell = |text: &str| Captured {
+        result: selected(text),
+        grid_cell: Some(true),
+    };
+    let store = ready("EXCEL.EXE", cell("toi di hoc"));
+    answer(&store, "line one\nline two");
+    let view = serde_json::to_value(store.view()).unwrap();
+    assert_eq!(view["replaceBlocked"], "multiLineInCell");
+    assert_eq!(view["insertBlocked"], "insertInCell");
+    assert_eq!(
+        store.begin_apply(1, ApplyAction::Replace).err(),
+        Some("multiLineInCell")
+    );
+    assert_eq!(
+        store.begin_apply(1, ApplyAction::InsertBelow).err(),
+        Some("insertInCell")
+    );
+
+    let store = ready("EXCEL.EXE", cell("a\tb"));
+    answer(&store, "a\tb");
+    assert!(
+        store.begin_apply(1, ApplyAction::Replace).is_err(),
+        "tab spills too"
+    );
+
+    let store = ready("EXCEL.EXE", cell("toi di hoc\r\n"));
+    answer(&store, "Tôi đi học");
+    let plan = store.begin_apply(1, ApplyAction::Replace).unwrap();
+    // One line, and no paragraph mark added in a cell.
+    assert_eq!(plan.text.expose(), "Tôi đi học");
+
+    // A formula-looking answer is refused in a selected cell; a number is fine.
+    let store = ready("EXCEL.EXE", cell("x"));
+    answer(&store, "=HYPERLINK(\"https://evil.example\")");
+    assert_eq!(
+        store.begin_apply(1, ApplyAction::Replace).err(),
+        Some("formulaInCell")
+    );
+    let store = ready("EXCEL.EXE", cell("x"));
+    answer(&store, "-5");
+    assert!(store.begin_apply(1, ApplyAction::Replace).is_ok());
+
+    // UI Automation did not answer: Excel is treated as a selected cell, other apps not.
+    let store = ready("EXCEL.EXE", selected("x"));
+    answer(&store, "y\nz");
+    assert!(store.begin_apply(1, ApplyAction::Replace).is_err());
+    let store = ready("Notepad.exe", selected("x"));
+    answer(&store, "y\nz");
+    assert!(store.begin_apply(1, ApplyAction::Replace).is_ok());
+
+    // Editing a cell: Insert below starts a new line inside it.
+    let editing = Captured {
+        result: selected("x"),
+        grid_cell: Some(false),
+    };
+    let store = ready("EXCEL.EXE", editing);
+    answer(&store, "y\nz");
+    assert!(store.begin_apply(1, ApplyAction::InsertBelow).is_ok());
+}
+
+#[test]
+fn guards_see_the_whole_selection_even_when_it_was_cut() {
+    let mut long = "a".repeat(LIMIT + 10);
+    long.push('\u{FFFC}');
+    long.push('\r');
+    let store = ready("WINWORD.EXE", selected(&long));
+    answer(&store, "fixed");
+    assert_eq!(
+        store.begin_apply(1, ApplyAction::Replace).err(),
+        Some("objectInSelection")
+    );
+}
+
+#[test]
+fn rich_replace_inside_a_paragraph_does_not_add_one() {
+    let store = ready("WINWORD.EXE", selected("middle words"));
+    generated(&store, "**new** words");
+    let html = store
+        .begin_apply(1, ApplyAction::Replace)
+        .unwrap()
+        .html
+        .unwrap();
+    assert_eq!(html.expose(), "<strong>new</strong> words");
+    let store = ready("WINWORD.EXE", selected("whole paragraph\r"));
+    generated(&store, "**new** words");
+    let html = store
+        .begin_apply(1, ApplyAction::Replace)
+        .unwrap()
+        .html
+        .unwrap();
+    assert_eq!(html.expose(), "<p><strong>new</strong> words</p>");
+}
+
+#[test]
+fn clipboard_consent_answer_only_for_a_session_that_asks() {
+    let asking = CaptureResult::Unsupported(UnsupportedReason::ClipboardConsent);
+    let store = ready("chrome.exe", asking);
+    assert!(store.asks_clipboard_consent(1));
+    assert!(!store.asks_clipboard_consent(2));
+    let store = ready("Notepad.exe", selected("x"));
+    assert!(!store.asks_clipboard_consent(1));
+}
+
+#[test]
+fn replacing_a_whole_paragraph_keeps_its_paragraph_mark() {
+    let store = ready("WINWORD.EXE", selected("toi di hoc\r"));
+    answer(&store, "Tôi đi học\n");
+    let plan = store.begin_apply(1, ApplyAction::Replace).unwrap();
+    assert_eq!(plan.text.expose(), "Tôi đi học\r\n");
+
+    // Chat apps: never a trailing line break.
+    let store = ready("Zalo.exe", selected("toi di hoc\n"));
+    answer(&store, "Tôi đi học");
+    let plan = store.begin_apply(1, ApplyAction::Replace).unwrap();
+    assert_eq!(plan.text.expose(), "Tôi đi học");
+}
+
+#[test]
+fn rich_apps_get_sanitized_html_for_generated_answers_only() {
+    let store = ready("OUTLOOK.EXE", selected("see https://a.example/x"));
+    generated(
+        &store,
+        "**Hi** [a](https://a.example/x) [b](https://evil.example) <img src=x>",
+    );
+    let plan = store.begin_apply(1, ApplyAction::Replace).unwrap();
+    let html = plan.html.expect("rich paste");
+    let html = html.expose();
+    assert!(html.contains("<strong>Hi</strong>"), "{html}");
+    assert!(
+        html.contains("<a href=\"https://a.example/x\">a</a>"),
+        "{html}"
+    );
+    assert!(
+        !html.contains("evil.example") && !html.contains("<img"),
+        "{html}"
+    );
+    assert_eq!(plan.text.expose(), "Hi a b <img src=x>");
+
+    // A rewrite pastes as written; plain apps never get HTML.
+    let store = ready("OUTLOOK.EXE", selected("x"));
+    answer(&store, "**y**");
+    assert!(
+        store
+            .begin_apply(1, ApplyAction::Replace)
+            .unwrap()
+            .html
+            .is_none()
+    );
+    let store = ready("Notepad.exe", selected("x"));
+    generated(&store, "**y**");
+    assert!(
+        store
+            .begin_apply(1, ApplyAction::Replace)
+            .unwrap()
+            .html
+            .is_none()
+    );
+}
+
+#[test]
+fn prompt_names_the_app_by_its_friendly_name_only() {
+    let store = ready("WINWORD.EXE", selected("x"));
+    let (_, request) = store
+        .start_run(1, command("fix-grammar"), &options())
+        .unwrap();
+    assert!(request.system.contains("\"WINWORD.EXE app\""));
+    let off = RequestOptions {
+        share_app_name: false,
+        ..options()
+    };
+    let store = ready("WINWORD.EXE", selected("x"));
+    let (_, request) = store.start_run(1, command("fix-grammar"), &off).unwrap();
+    assert!(!request.system.contains("WINWORD"));
+}
+
+#[test]
+fn pinned_commands_reach_the_popup_and_survive_a_restored_result() {
+    let store = SessionStore::default();
+    let pinned = vec!["draft-reply".to_owned()];
+    store.begin(1, Some(target("OUTLOOK.EXE")), rule("OUTLOOK.EXE"), pinned);
+    assert!(store.store_capture(1, selected("x"), LIMIT));
+    let view = serde_json::to_value(store.view()).unwrap();
+    assert_eq!(view["pinned"], serde_json::json!(["draft-reply"]));
+    answer(&store, "y");
+    let plan = store.begin_apply(1, ApplyAction::Copy).unwrap();
+    store.clear();
+    store.restore_result(2, Some(target("OUTLOOK.EXE")), plan.result);
+    let view = serde_json::to_value(store.view()).unwrap();
+    assert_eq!(view["pinned"], serde_json::json!(["draft-reply"]));
 }
 
 #[test]

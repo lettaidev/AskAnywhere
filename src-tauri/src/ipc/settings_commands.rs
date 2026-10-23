@@ -1,5 +1,5 @@
-//! Settings window commands: General/Advanced preferences, the main hotkey, the command
-//! list, export and import. Granted to the `settings` window only (`ui_prefs` also to the
+//! Settings window commands: General/Advanced/Privacy preferences, the main hotkey, the
+//! command list (with command hotkeys), export and import. Granted to the `settings` window only (`ui_prefs` also to the
 //! popup). All async: settings-file I/O and hotkey registration stay off the main thread.
 
 use askanywhere_core::builtin_commands::{DEFAULT_RULES, DefaultAction};
@@ -55,6 +55,12 @@ pub enum SettingChange {
     AiRules(Option<String>),
     MaxInputChars(u32),
     LaunchAtStartup(bool),
+    /// Tell the AI the app's friendly name.
+    ShareAppName(bool),
+    /// Read selections through UI Automation only (no Ctrl+C).
+    CaptureUiaOnly(bool),
+    /// Consent to Ctrl+C capture while clipboard history is on (false: ask again).
+    ClipboardHistoryAck(bool),
 }
 
 #[derive(Serialize)]
@@ -71,6 +77,10 @@ pub struct CommandSettingsView {
     instruction: String,
     default_action: DefaultAction,
     answer_language: String,
+    /// Own hotkey ("Ctrl+Alt+T"; empty: none).
+    hotkey: String,
+    /// That hotkey is registered (false: owned by another app, paused, or the command is off).
+    hotkey_active: bool,
     provider_id: Option<String>,
     model: String,
 }
@@ -145,6 +155,9 @@ pub fn setting_set<R: Runtime>(
                 s.max_input_chars = chars;
             }
             SettingChange::MaxInputChars(_) => return Err("outOfRange"),
+            SettingChange::ShareAppName(on) => s.share_app_name = on,
+            SettingChange::CaptureUiaOnly(on) => s.capture_uia_only = on,
+            SettingChange::ClipboardHistoryAck(on) => s.clipboard_history_ack = on,
             SettingChange::LaunchAtStartup(_) => {}
         }
         Ok(())
@@ -162,6 +175,7 @@ pub fn commands_list<R: Runtime>(app: AppHandle<R>) -> Result<CommandsView, &'st
     let services = app.state::<AppServices>();
     let store = services.settings().ok_or("settingsUnavailable")?;
     let settings = store.get();
+    let hotkeys = app.state::<HotkeyManager>();
     let commands = command_catalog::commands(&settings)
         .into_iter()
         .map(|c| {
@@ -176,6 +190,8 @@ pub fn commands_list<R: Runtime>(app: AppHandle<R>) -> Result<CommandsView, &'st
                 instruction: c.instruction,
                 default_action: c.default_action,
                 answer_language: c.answer_language.unwrap_or_default(),
+                hotkey_active: hotkeys.command_hotkey_active(&c.id),
+                hotkey: c.hotkey.unwrap_or_default(),
                 provider_id: choice.map(|m| m.provider_id.clone()),
                 model: choice.and_then(|m| m.model.clone()).unwrap_or_default(),
                 id: c.id,
@@ -194,7 +210,7 @@ pub fn command_save<R: Runtime>(
     app: AppHandle<R>,
     command: CommandInput,
 ) -> Result<String, &'static str> {
-    settings_admin::change(&app, |s| s.save_command(command))
+    settings_admin::save_command(&app, command)
 }
 
 #[tauri::command(async)]

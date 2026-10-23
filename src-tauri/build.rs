@@ -33,6 +33,12 @@ const APP_COMMANDS: &[&str] = &[
     "commands_restore",
     "settings_export",
     "settings_import",
+    "app_rules_list",
+    "app_rule_save",
+    "app_rule_reset",
+    "running_apps_list",
+    "privacy_view",
+    "clipboard_consent",
 ];
 
 fn main() {

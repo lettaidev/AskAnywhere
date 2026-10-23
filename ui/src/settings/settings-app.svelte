@@ -7,14 +7,18 @@
   import AiTab from "./ai-tab.svelte";
   import CommandsTab from "./commands-tab.svelte";
   import GeneralTab from "./general-tab.svelte";
+  import PerAppTab from "./per-app-tab.svelte";
+  import PrivacyTab from "./privacy-tab.svelte";
 
-  // Settings window: General / AI / Commands / Advanced tabs. Tabs follow the ARIA tabs
-  // pattern (arrow keys, Home/End). A language change re-renders everything.
+  // Settings window: General / AI / Commands / Apps / Privacy / Advanced tabs. Tabs follow
+  // the ARIA tabs pattern (arrow keys, Home/End). A language change re-renders everything.
 
   const TABS = [
     { id: "general", label: "tabs.general" },
     { id: "ai", label: "tabs.ai" },
     { id: "commands", label: "tabs.commands" },
+    { id: "apps", label: "tabs.perApp" },
+    { id: "privacy", label: "tabs.privacy" },
     { id: "advanced", label: "tabs.advanced" },
   ] as const;
   type Tab = (typeof TABS)[number]["id"];
@@ -85,6 +89,10 @@
           <AiTab />
         {:else if tab === "commands"}
           <CommandsTab />
+        {:else if tab === "apps"}
+          <PerAppTab />
+        {:else if tab === "privacy"}
+          <PrivacyTab />
         {:else}
           <AdvancedTab />
         {/if}

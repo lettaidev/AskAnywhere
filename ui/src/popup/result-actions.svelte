@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { t } from "../lib/i18n";
+  import { messageKey, t } from "../lib/i18n";
   import type { ApplyAction, SessionView } from "../lib/ipc";
 
   let {
@@ -19,6 +19,8 @@
   const finished = $derived(["done", "failed", "stopped"].includes(view.state));
   const canApply = $derived(finished && hasAnswer);
   const isDefault = (action: ApplyAction) => view.defaultAction === action;
+  /** Why Replace / Insert below are off for this answer (objects, spreadsheet cells). */
+  const blocked = $derived(view.replaceBlocked ?? view.insertBlocked);
 </script>
 
 <div class="actions">
@@ -29,13 +31,17 @@
       <button
         type="button"
         class:primary={isDefault("replace")}
-        disabled={!canApply}
+        disabled={!canApply || !!view.replaceBlocked}
         onclick={() => onapply("replace")}
       >
         {t("actions.replace")}
         {#if isDefault("replace")}<kbd>Enter</kbd>{/if}
       </button>
-      <button type="button" disabled={!canApply} onclick={() => onapply("insertBelow")}>
+      <button
+        type="button"
+        disabled={!canApply || !!view.insertBlocked}
+        onclick={() => onapply("insertBelow")}
+      >
         {t("actions.insertBelow")} <kbd>Ctrl+Enter</kbd>
       </button>
     {/if}
@@ -55,6 +61,9 @@
 </div>
 {#if view.interacted && view.pasteAllowed && finished}
   <p class="hint">{t("actions.replaceCopies")}</p>
+{/if}
+{#if blocked && view.pasteAllowed && canApply}
+  <p class="hint">{t(messageKey(`refused.${blocked}`, "refused.pasteNotAllowed"))}</p>
 {/if}
 
 <style>

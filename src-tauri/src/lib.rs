@@ -29,7 +29,7 @@ use tauri::{AppHandle, Manager, Runtime};
 
 use app_state::AppServices;
 use hotkey_manager::HotkeyManager;
-use ipc::{provider_commands, session_commands, settings_commands};
+use ipc::{app_rule_commands, provider_commands, session_commands, settings_commands};
 use popup_frame_timing::FrameTiming;
 use popup_window::PopupState;
 use session_store::SessionStore;
@@ -111,6 +111,7 @@ fn configure<R: Runtime>(builder: tauri::Builder<R>, process_start: Instant) -> 
             session_commands::close_popup,
             session_commands::provider_status,
             session_commands::open_settings,
+            session_commands::clipboard_consent,
             provider_commands::providers_list,
             provider_commands::provider_upsert,
             provider_commands::provider_delete,
@@ -129,6 +130,11 @@ fn configure<R: Runtime>(builder: tauri::Builder<R>, process_start: Instant) -> 
             settings_commands::commands_restore,
             settings_commands::settings_export,
             settings_commands::settings_import,
+            app_rule_commands::app_rules_list,
+            app_rule_commands::app_rule_save,
+            app_rule_commands::app_rule_reset,
+            app_rule_commands::running_apps_list,
+            app_rule_commands::privacy_view,
         ])
 }
 
@@ -185,6 +191,7 @@ pub fn run() {
                 hotkeys.set_initial(hotkey_manager::main_hotkey());
                 hotkeys.register_all(app.handle());
             }
+            settings_admin::sync_command_hotkeys(app.handle());
             main_thread_watchdog::spawn(app.handle().clone());
             app.state::<SessionStore>().warm_up();
             // Start the clipboard owner window now so the first capture does not wait for it.

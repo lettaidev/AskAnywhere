@@ -23,6 +23,9 @@ pub enum UnsupportedReason {
     /// The clipboard could not be saved safely (owner hung, too large, too slow), so
     /// sending Ctrl+C could lose the user's clipboard.
     ClipboardUnsafe,
+    /// Reading needs Ctrl+C, but Windows clipboard history or cloud sync would keep the copy
+    /// and the user has not agreed to that yet. Nothing was sent.
+    ClipboardConsent,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -33,4 +36,23 @@ pub enum CaptureResult {
     },
     Empty,
     Unsupported(UnsupportedReason),
+}
+
+/// A capture and what pasting needs to know about the focused control.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Captured {
+    pub result: CaptureResult,
+    /// Focus is on a grid cell that is not being edited (Excel "Ready" mode): a pasted line
+    /// break or tab would spill into the neighbouring cells. `None`: UI Automation did not
+    /// answer (not tried, cool-down, error), so it is unknown.
+    pub grid_cell: Option<bool>,
+}
+
+impl From<CaptureResult> for Captured {
+    fn from(result: CaptureResult) -> Self {
+        Self {
+            result,
+            grid_cell: None,
+        }
+    }
 }

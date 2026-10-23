@@ -2,7 +2,8 @@
 //! (they live in the OS credential store). An import is merged into the current settings:
 //! providers are added under new ids and get no key, so a file can never make a saved key
 //! travel to another server; built-in commands merge by id, custom commands are added under
-//! new ids; preferences are taken from the file. Every value is checked like an edit.
+//! new ids; per-app rules replace the current ones for the same app; preferences are taken
+//! from the file. Every value is checked like an edit.
 
 use std::collections::HashMap;
 
@@ -84,6 +85,16 @@ pub fn merge(current: &mut Settings, imported: Settings) -> ImportSummary {
     current.max_input_chars = imported.max_input_chars;
     current.close_on_blur = imported.close_on_blur;
     current.share_app_name = imported.share_app_name;
+    // A file may make capture more private, never less.
+    current.capture_uia_only |= imported.capture_uia_only;
+    // Checked when the file was parsed (`upgrade`); a file may not unblock a password
+    // manager or turn a terminal into an app that gets keys.
+    let safe = imported
+        .app_rules
+        .into_iter()
+        .filter(|(exe, own)| !own.relaxes(crate::app_rules::preset_rule(exe)));
+    current.app_rules.extend(safe);
+    current.clean_app_rules();
     summary
 }
 
@@ -104,6 +115,43 @@ mod tests {
         )
     }
 
+    #[test]
+    fn app_rules_and_privacy_choices_import_but_not_the_clipboard_consent() {
+        use crate::app_rules::{AppRuleOverride, NewlineKey};
+        let mut other = Settings::default();
+        let enter = AppRuleOverride {
+            newline_key: Some(NewlineKey::Enter),
+            ..AppRuleOverride::default()
+        };
+        other.app_rules.insert("zalo.exe".into(), enter.clone());
+        other.capture_uia_only = true;
+        other.clipboard_history_ack = true;
+        let mut json: serde_json::Value = serde_json::from_slice(&export(&other)).unwrap();
+        // An edited file: a path instead of an exe name is dropped on parse, and a rule
+        // that unblocks a password manager is not taken.
+        json["app_rules"]["C:\\evil\\x.exe"] = serde_json::json!({ "blocked": false });
+        json["app_rules"]["keepassxc.exe"] = serde_json::json!({ "blocked": false });
+        json["app_rules"]["alacritty.exe"] = serde_json::json!({ "risk_class": "other" });
+        let imported = parse(&serde_json::to_vec(&json).unwrap()).unwrap();
+
+        let mut current = Settings::default();
+        current
+            .app_rules
+            .insert("telegram.exe".into(), enter.clone());
+        merge(&mut current, imported);
+        assert_eq!(
+            current.app_rules.keys().collect::<Vec<_>>(),
+            ["telegram.exe", "zalo.exe"]
+        );
+        assert!(current.capture_uia_only);
+        assert!(!current.clipboard_history_ack, "consent is never imported");
+        // A file never switches "UI Automation only" off.
+        let mut lax = Settings::default();
+        lax.capture_uia_only = false;
+        merge(&mut current, parse(&export(&lax)).unwrap());
+        assert!(current.capture_uia_only);
+    }
+
     fn custom(name: &str) -> CommandInput {
         CommandInput {
             id: None,
@@ -113,6 +161,7 @@ mod tests {
             instruction: "Do it.".into(),
             default_action: crate::builtin_commands::DefaultAction::Copy,
             answer_language: String::new(),
+            hotkey: String::new(),
             provider_id: None,
             model: String::new(),
         }

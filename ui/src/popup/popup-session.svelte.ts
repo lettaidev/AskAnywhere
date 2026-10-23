@@ -55,6 +55,9 @@ export class PopupSession {
       locked: true,
       pasteAllowed: false,
       interacted: false,
+      replaceBlocked: null,
+      insertBlocked: null,
+      pinned: [],
       run: 0,
       answer: "",
       error: null,
@@ -152,6 +155,11 @@ export class PopupSession {
 
   apply(action: ApplyAction) {
     this.call(ipc.apply(this.id, action));
+  }
+
+  /** The clipboard-history question: allow copying, or never copy (UI Automation only). */
+  answerConsent(uiaOnly: boolean) {
+    this.call(ipc.clipboardConsent(this.id, uiaOnly));
   }
 
   close() {

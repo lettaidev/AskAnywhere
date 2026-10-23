@@ -17,6 +17,7 @@ pub const MAX_NAME_CHARS: usize = 60;
 pub const MAX_EMOJI_CHARS: usize = 8;
 pub const MAX_INSTRUCTION_CHARS: usize = 4_000;
 pub const MAX_LANGUAGE_CHARS: usize = 40;
+const MAX_HOTKEY_CHARS: usize = 40;
 const CUSTOM_PREFIX: &str = "custom-";
 
 /// One stored command. For a built-in, `None` fields mean "as shipped".
@@ -36,6 +37,9 @@ pub struct CommandEntry {
     /// Language of the result. `None`: the text's own (Translate: Vietnamese ↔ English).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub answer_language: Option<String>,
+    /// Own global hotkey ("Ctrl+Alt+T"), as the app shell checked and formatted it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub hotkey: Option<String>,
 }
 
 /// A command as it runs and as the windows show it.
@@ -51,6 +55,7 @@ pub struct CatalogCommand {
     pub instruction: String,
     pub default_action: DefaultAction,
     pub answer_language: Option<String>,
+    pub hotkey: Option<String>,
 }
 
 /// A command as the editor saves it (`id` absent for a new one). Empty text means unset (a
@@ -65,6 +70,9 @@ pub struct CommandInput {
     pub instruction: String,
     pub default_action: DefaultAction,
     pub answer_language: String,
+    /// Own hotkey in the shell's canonical form ("Ctrl+Alt+T"); empty: none.
+    #[serde(default)]
+    pub hotkey: String,
     /// Own provider instead of the default one (`model` empty: that provider's model).
     pub provider_id: Option<String>,
     pub model: String,
@@ -84,6 +92,7 @@ impl CommandEntry {
             instruction: None,
             default_action: None,
             answer_language: None,
+            hotkey: None,
         }
     }
 }
@@ -154,7 +163,48 @@ fn resolve(entry: &CommandEntry) -> CatalogCommand {
             .or(builtin.map(|b| b.default_action))
             .unwrap_or(DefaultAction::View),
         answer_language: entry.answer_language.clone(),
+        hotkey: entry.hotkey.clone(),
     }
+}
+
+/// Commands that are on and have their own hotkey: (hotkey, command id).
+pub fn command_hotkeys(settings: &Settings) -> Vec<(String, String)> {
+    complete(&settings.commands)
+        .into_iter()
+        .filter(|entry| entry.enabled)
+        .filter_map(|entry| Some((entry.hotkey?, entry.id)))
+        .collect()
+}
+
+impl Settings {
+    /// Puts every command hotkey in the shell's canonical form (`canonical` returns `None`
+    /// for one that is invalid or reserved); hotkeys that end up repeated are dropped. Used
+    /// after an import, whose hotkeys were never checked by the shell.
+    pub fn normalize_command_hotkeys(&mut self, canonical: impl Fn(&str) -> Option<String>) {
+        let mut list = complete(&self.commands);
+        let mut seen = HashSet::new();
+        for entry in &mut list {
+            entry.hotkey = entry
+                .hotkey
+                .as_deref()
+                .and_then(&canonical)
+                .filter(|hotkey| seen.insert(hotkey.to_ascii_lowercase()));
+        }
+        self.commands = list;
+    }
+}
+
+/// Another command in `list` already uses `hotkey`.
+fn hotkey_taken(list: &[CommandEntry], hotkey: Option<&str>, own_id: &str) -> bool {
+    hotkey.is_some_and(|hotkey| {
+        list.iter().any(|entry| {
+            entry.id != own_id
+                && entry
+                    .hotkey
+                    .as_deref()
+                    .is_some_and(|other| other.eq_ignore_ascii_case(hotkey))
+        })
+    })
 }
 
 impl Settings {
@@ -183,6 +233,10 @@ impl Settings {
         };
         let builtin = input.id.as_deref().and_then(builtin_commands::find);
         let mut entry = entry_of(&input, builtin)?;
+        let own_id = input.id.as_deref().unwrap_or_default();
+        if hotkey_taken(&list, entry.hotkey.as_deref(), own_id) {
+            return Err("hotkeyTaken");
+        }
         let id = match index {
             Some(index) => {
                 entry.id = list[index].id.clone();
@@ -294,6 +348,7 @@ impl Settings {
                     .or(builtin.map(|b| b.default_action))
                     .unwrap_or(DefaultAction::View),
                 answer_language: entry.answer_language.clone().unwrap_or_default(),
+                hotkey: entry.hotkey.clone().unwrap_or_default(),
                 provider_id: None,
                 model: String::new(),
             };
@@ -303,6 +358,11 @@ impl Settings {
                 skipped += 1;
                 continue;
             };
+            // A hotkey another command already uses is dropped, not the whole command.
+            let own_id = builtin.map_or("", |b| b.id);
+            if hotkey_taken(&list, checked.hotkey.as_deref(), own_id) {
+                checked.hotkey = None;
+            }
             let id = match builtin {
                 Some(b) => {
                     checked.id = b.id.to_owned();
@@ -347,6 +407,13 @@ pub fn entry_of(
     let emoji = input.emoji.trim().to_owned();
     let instruction = input.instruction.trim().to_owned();
     let language = one_line(&input.answer_language);
+    let hotkey = Some(one_line(&input.hotkey)).filter(|h| !h.is_empty());
+    if hotkey
+        .as_ref()
+        .is_some_and(|h| h.chars().count() > MAX_HOTKEY_CHARS)
+    {
+        return Err("hotkeyInvalid");
+    }
     if name.chars().count() > MAX_NAME_CHARS {
         return Err("nameTooLong");
     }
@@ -375,6 +442,7 @@ pub fn entry_of(
             default_action: (input.default_action != b.default_action)
                 .then_some(input.default_action),
             answer_language,
+            hotkey,
         }),
         None if name.is_empty() => Err("nameMissing"),
         None if instruction.is_empty() => Err("instructionMissing"),
@@ -386,6 +454,7 @@ pub fn entry_of(
             instruction: Some(instruction),
             default_action: Some(input.default_action),
             answer_language,
+            hotkey,
         }),
     }
 }
@@ -410,9 +479,80 @@ mod tests {
             instruction: instruction.into(),
             default_action: DefaultAction::Copy,
             answer_language: String::new(),
+            hotkey: String::new(),
             provider_id: None,
             model: String::new(),
         }
+    }
+
+    #[test]
+    fn command_hotkeys_are_unique_and_only_for_commands_that_are_on() {
+        let mut settings = Settings::default();
+        let mut translate = input(Some("translate"), "", "");
+        translate.default_action = DefaultAction::Replace;
+        translate.hotkey = "Ctrl+Alt+T".into();
+        settings.save_command(translate).unwrap();
+        let mut other = input(None, "Haiku", "Write a haiku.");
+        other.hotkey = "ctrl+alt+t".into();
+        assert_eq!(settings.save_command(other.clone()), Err("hotkeyTaken"));
+        other.hotkey = "Ctrl+Alt+H".into();
+        let haiku = settings.save_command(other).unwrap();
+        assert_eq!(
+            command_hotkeys(&settings),
+            [
+                ("Ctrl+Alt+T".to_owned(), "translate".to_owned()),
+                ("Ctrl+Alt+H".to_owned(), haiku.clone())
+            ]
+        );
+        settings.set_command_enabled(&haiku, false).unwrap();
+        assert_eq!(command_hotkeys(&settings).len(), 1);
+        // Restoring the built-ins clears their hotkeys; custom ones keep theirs.
+        settings.restore_commands(false);
+        assert!(command_hotkeys(&settings).is_empty());
+        let stored = settings.commands.iter().find(|e| e.id == haiku).unwrap();
+        assert_eq!(stored.hotkey.as_deref(), Some("Ctrl+Alt+H"));
+    }
+
+    #[test]
+    fn hotkeys_are_normalized_and_repeats_dropped() {
+        let mut settings = Settings::default();
+        for (name, hotkey) in [("A", "alt+ctrl+t"), ("B", "Ctrl+Alt+T"), ("C", "bad")] {
+            let mut command = input(None, name, "Do it.");
+            command.hotkey = hotkey.into();
+            settings.save_command(command).unwrap_or_default();
+        }
+        settings.normalize_command_hotkeys(|h| match h.to_ascii_lowercase().as_str() {
+            "alt+ctrl+t" | "ctrl+alt+t" => Some("Ctrl+Alt+T".into()),
+            _ => None,
+        });
+        let hotkeys: Vec<_> = commands(&settings)
+            .into_iter()
+            .filter_map(|c| c.hotkey)
+            .collect();
+        assert_eq!(hotkeys, ["Ctrl+Alt+T"]);
+    }
+
+    #[test]
+    fn imported_hotkey_already_in_use_is_dropped_not_the_command() {
+        let mut settings = Settings::default();
+        let mut mine = input(None, "Mine", "Do it.");
+        mine.hotkey = "Ctrl+Alt+M".into();
+        settings.save_command(mine).unwrap();
+        let entry = CommandEntry {
+            id: "custom-0011223344556677".into(),
+            hotkey: Some("Ctrl+Alt+M".into()),
+            name: Some("Theirs".into()),
+            instruction: Some("Do that.".into()),
+            ..CommandEntry::shipped("x")
+        };
+        let (merged, skipped) =
+            settings.import_commands(&[entry], &BTreeMap::new(), &HashMap::new());
+        assert_eq!((merged, skipped), (1, 0));
+        let theirs = commands(&settings)
+            .into_iter()
+            .find(|c| c.name.as_deref() == Some("Theirs"))
+            .unwrap();
+        assert_eq!(theirs.hotkey, None);
     }
 
     fn ids(settings: &Settings) -> Vec<String> {

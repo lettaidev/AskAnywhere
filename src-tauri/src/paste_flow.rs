@@ -11,7 +11,6 @@ use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::sync::mpsc;
 use std::time::{Duration, Instant};
 
-use askanywhere_core::SensitiveText;
 use askanywhere_platform::paste::{PasteMode, PasteOutcome, PastePayload};
 use askanywhere_platform::target_window::TargetWindow;
 use askanywhere_platform::windows::clipboard_paste;
@@ -64,7 +63,11 @@ pub fn apply<R: Runtime>(
 fn run<R: Runtime>(app: &AppHandle<R>, id: u64, plan: ApplyPlan) {
     match (plan.kind, plan.target) {
         (ApplyKind::Paste(mode), Some(target)) => {
-            paste(app, id, target, plan.text, mode, plan.result)
+            let payload = PastePayload {
+                plain: plan.text,
+                html: plan.html,
+            };
+            paste(app, id, target, payload, mode, plan.result)
         }
         (ApplyKind::Paste(_), None) => refused(app, id, "targetUnavailable"),
         (ApplyKind::Copy, _) => {
@@ -85,7 +88,7 @@ fn paste<R: Runtime>(
     app: &AppHandle<R>,
     id: u64,
     target: TargetWindow,
-    text: SensitiveText,
+    payload: PastePayload,
     mode: PasteMode,
     result: SessionResult,
 ) {
@@ -115,18 +118,16 @@ fn paste<R: Runtime>(
             return;
         }
     }
-    let payload = PastePayload {
-        plain: text,
-        html: None,
-    };
     let pasted = clipboard_paste::paste(&target, &payload, mode, &snapshot);
     let outcome = outcome_name(pasted);
     let insert_below = matches!(mode, PasteMode::InsertBelow { .. });
+    let rich = payload.html.is_some();
     let paste_ms = elapsed_ms(started);
     tracing::info!(
         session = id,
         outcome,
         insert_below,
+        rich,
         paste_ms,
         "paste finished"
     );

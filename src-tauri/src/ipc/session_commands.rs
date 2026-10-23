@@ -18,7 +18,7 @@ use crate::popup_window;
 use crate::provider_setup::{self, ProviderStatus};
 use crate::session_store::{ApplyAction, RunKind, SessionStore};
 use crate::session_view::SessionView;
-use crate::settings_window;
+use crate::{settings_admin, settings_window};
 
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -130,6 +130,42 @@ pub fn close_popup<R: Runtime>(app: AppHandle<R>, session_id: u64) {
 #[tauri::command]
 pub fn provider_status<R: Runtime>(app: AppHandle<R>) -> ProviderStatus {
     provider_setup::status(&app.state::<AppServices>())
+}
+
+/// The answer to the clipboard-history question: `uia_only` false allows Ctrl+C capture
+/// from now on, true reads through UI Automation only. The popup closes either way; the
+/// user presses the hotkey again. Async: the settings file is written.
+#[tauri::command]
+pub async fn clipboard_consent<R: Runtime>(
+    app: AppHandle<R>,
+    session_id: u64,
+    uia_only: bool,
+) -> Result<(), &'static str> {
+    if !app
+        .state::<SessionStore>()
+        .asks_clipboard_consent(session_id)
+    {
+        return Err("sessionClosed");
+    }
+    settings_admin::change(&app, |s| {
+        if uia_only {
+            s.capture_uia_only = true;
+        } else {
+            s.clipboard_history_ack = true;
+        }
+        Ok(())
+    })?;
+    tracing::info!(uia_only, "clipboard history question answered");
+    let main = app.clone();
+    let closed = app.run_on_main_thread(move || {
+        askanywhere_platform::ffi_guard!((), {
+            popup_window::close_session(&main, session_id, SessionEvent::Close)
+        })
+    });
+    if let Err(e) = closed {
+        tracing::warn!(error = %e, "popup not closed after the clipboard question");
+    }
+    Ok(())
 }
 
 /// The popup's "Set up provider" / "Settings": closes the popup and opens the settings

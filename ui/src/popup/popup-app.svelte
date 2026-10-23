@@ -5,6 +5,7 @@
   import { keyAction } from "../lib/popup-keymap";
   import { applyPrefs, uiPrefs } from "../lib/ui-prefs";
   import ClickToFocusHint from "./click-to-focus-hint.svelte";
+  import ClipboardConsent from "./clipboard-consent.svelte";
   import CommandList from "./command-list.svelte";
   import { reportFirstFrame } from "./popup-frame-report";
   import { PopupSession } from "./popup-session.svelte";
@@ -62,7 +63,7 @@
       case "applyDefault":
         return session.apply(view?.defaultAction ?? "copy");
       case "insertBelow":
-        return view?.pasteAllowed ? session.apply("insertBelow") : undefined;
+        return view?.pasteAllowed && !view.insertBlocked ? session.apply("insertBelow") : undefined;
       case "copy":
         return session.apply("copy");
       case "regenerate":
@@ -163,10 +164,14 @@
     </section>
   {:else if view}
     <SelectionPreview {view} />
+    {#if view.captureDetail === "clipboardConsent"}
+      <ClipboardConsent onanswer={(uiaOnly) => session.answerConsent(uiaOnly)} />
+    {/if}
     {#if !view.locked}
       {#if session.state === "ready"}
         <CommandList
           commands={session.commands}
+          pinned={view.pinned}
           enabled={!!view.selection}
           name={(c) => session.commandName(c)}
           onrun={(index) => session.runCommand(index)}

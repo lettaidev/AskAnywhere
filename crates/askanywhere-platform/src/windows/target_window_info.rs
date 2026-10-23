@@ -9,7 +9,7 @@ use windows::core::w;
 
 use crate::platform_types::WindowHandle;
 use crate::target_window::TargetWindow;
-use crate::windows::process_info;
+use crate::windows::{app_display_name, process_info};
 
 /// Console windows (Windows Terminal, classic console), whatever process hosts them. Ctrl+C
 /// there interrupts the running program; Enter or a multi-line paste runs commands.
@@ -44,6 +44,10 @@ pub fn foreground_target() -> Option<TargetWindow> {
         .unwrap_or(pid);
     // Identity (start time) is the window owner's; rules and privileges are the content's.
     let process = process_info::open(content_pid);
+    let exe_path = process
+        .as_ref()
+        .and_then(|p| p.exe_path())
+        .unwrap_or_default();
     let focus = focused_child(thread);
     Some(TargetWindow {
         hwnd: handle(fg),
@@ -52,10 +56,8 @@ pub fn foreground_target() -> Option<TargetWindow> {
             .and_then(|p| p.start_time())
             .unwrap_or(0),
         content_pid,
-        exe_name: process
-            .as_ref()
-            .and_then(|p| p.exe_name())
-            .unwrap_or_default(),
+        exe_name: process_info::exe_file_name(&exe_path),
+        app_name: app_display_name::friendly_name(&exe_path),
         is_terminal: is_terminal_class(&class),
         focus: focus.map(handle),
         elevated: process.as_ref().is_none_or(|p| p.runs_above_us()),
@@ -110,21 +112,21 @@ pub fn belongs_to_target(pid: u32, target: &TargetWindow) -> bool {
 
 /// Store (UWP) apps: the frame window belongs to `ApplicationFrameHost.exe`; the app's own
 /// process owns the `CoreWindow` child.
-fn store_app_pid(frame: HWND) -> Option<u32> {
+pub(crate) fn store_app_pid(frame: HWND) -> Option<u32> {
     // SAFETY: plain query on a live top-level window; returns null if there is no child.
     let core =
         unsafe { FindWindowExW(Some(frame), None, w!("Windows.UI.Core.CoreWindow"), None) }.ok()?;
     Some(window_pid(core)).filter(|&pid| pid != 0)
 }
 
-fn class_name(window: HWND) -> String {
+pub(crate) fn class_name(window: HWND) -> String {
     let mut class = [0u16; 128];
     // SAFETY: plain query on a possibly-stale handle; failure yields 0.
     let len = unsafe { GetClassNameW(window, &mut class) }.max(0) as usize;
     String::from_utf16_lossy(&class[..len])
 }
 
-fn window_thread_process(window: HWND) -> Option<(u32, u32)> {
+pub(crate) fn window_thread_process(window: HWND) -> Option<(u32, u32)> {
     let mut pid = 0;
     // SAFETY: plain query; `pid` outlives the call.
     let thread = unsafe { GetWindowThreadProcessId(window, Some(&mut pid)) };
