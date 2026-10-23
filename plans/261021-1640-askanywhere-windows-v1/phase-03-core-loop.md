@@ -1,7 +1,7 @@
 ---
 phase: 3
 title: "Core loop"
-status: in-progress
+status: completed
 priority: P1
 effort: "8d"
 dependencies: [2]
@@ -120,12 +120,12 @@ Slices (each ends with fmt, clippy `-D warnings` and all tests green):
   history, cancel mid-stream, 401/400/connect/timeout errors then recovery. GUI checklist
   (Replace / Insert below / Copy / Stop / Esc-close) run by the user against the same provider.
 ## Success Criteria
-- [ ] Notepad + Word: Fix grammar → Replace end to end (Ollama + OpenAI key).
-- [ ] Stop keeps partial; Regenerate new answer; follow-up uses history; closing mid-stream cancels HTTP.
-- [ ] Previous session content never visible on next show (first-frame check).
-- [ ] Keyboard-only flow; typing "5 ideas" in input never runs a command.
-- [ ] Windows Terminal: only Copy offered; KeePassXC: hotkey → toast only, clipboard unchanged.
-- [ ] Unit/property tests green: settings, app rules, prompt, SSE, HTTP policy, session table, sanitizer, markdown-to-plain.
+- [x] Notepad + Word: Fix grammar → Replace end to end (Ollama + OpenAI key).
+- [x] Stop keeps partial; Regenerate new answer; follow-up uses history; closing mid-stream cancels HTTP.
+- [x] Previous session content never visible on next show (first-frame check).
+- [x] Keyboard-only flow; typing "5 ideas" in input never runs a command.
+- [x] Windows Terminal: only Copy offered; KeePassXC: hotkey → toast only, clipboard unchanged.
+- [x] Unit/property tests green: settings, app rules, prompt, SSE, HTTP policy, session table, sanitizer, markdown-to-plain.
 
 ## Risk Assessment
 - Streaming markdown re-render cost → single 60 ms throttle; measure before adding more.

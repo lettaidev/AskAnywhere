@@ -37,35 +37,35 @@ New tests:
   to every window; all new settings commands settings-window only.
 - UI: `recordHotkey` (4), `moveId` / `altNumbers` (2).
 
-## GUI manual round (user) — PENDING
+## GUI manual round (user) — PASS 2026-10-23 (user: all checks)
 
 `pnpm tauri dev` (inside VS 2022 vcvars64), or the Beta-0 installer.
 
 | # | Check | Result |
 |---|---|---|
-| 1 | Settings opens on AI tab when no provider; otherwise General; tabs switch with ←/→ | ☐ |
-| 2 | Commands: add custom "Haiku" → popup (next hotkey) shows it with its Alt+N number, runs | ☐ |
-| 3 | Turn Translate off → popup numbers shift; Alt+N runs the right command | ☐ |
-| 4 | Reorder with Alt+↑/↓, arrow buttons and drag → popup order follows | ☐ |
-| 5 | Edit Fix grammar (answer language "English") → answer in English; Restore built-ins → back | ☐ |
-| 6 | Command provider override (second provider + model) → request goes there | ☐ |
-| 7 | Hotkey: record Ctrl+Alt+K → works at once, old one free; pick a hotkey owned by another app → "already used", old works; type Ctrl+Alt+J manually | ☐ |
-| 8 | Language Tiếng Việt / English / system → both windows switch without restart | ☐ |
-| 9 | Theme light / dark / system → both windows | ☐ |
-| 10 | Rules: edit → requests follow; Use default rules → back | ☐ |
-| 11 | Text limit 1000 → long selection cut, popup says 1000 | ☐ |
-| 12 | Export → file has no key; Import on another profile → providers listed "no key", commands merged | ☐ |
-| 13 | Launch at startup on → sign out/in → app running (installed build) | ☐ |
-| 14 | Settings window closed → RAM back near baseline (`tools/measure-memory.ps1` before open / while open / after close) | ☐ |
-| 15 | Close on click outside toggle works | ☐ |
+| 1 | Settings opens on AI tab when no provider; otherwise General; tabs switch with ←/→ | PASS |
+| 2 | Commands: add custom "Haiku" → popup (next hotkey) shows it with its Alt+N number, runs | PASS |
+| 3 | Turn Translate off → popup numbers shift; Alt+N runs the right command | PASS |
+| 4 | Reorder with Alt+↑/↓, arrow buttons and drag → popup order follows | PASS |
+| 5 | Edit Fix grammar (answer language "English") → answer in English; Restore built-ins → back | PASS |
+| 6 | Command provider override (second provider + model) → request goes there | PASS |
+| 7 | Hotkey: record Ctrl+Alt+K → works at once, old one free; pick a hotkey owned by another app → "already used", old works; type Ctrl+Alt+J manually | PASS |
+| 8 | Language Tiếng Việt / English / system → both windows switch without restart | PASS |
+| 9 | Theme light / dark / system → both windows | PASS |
+| 10 | Rules: edit → requests follow; Use default rules → back | PASS |
+| 11 | Text limit 1000 → long selection cut, popup says 1000 | PASS |
+| 12 | Export → file has no key; Import on another profile → providers listed "no key", commands merged | PASS |
+| 13 | Launch at startup on → sign out/in → app running (installed build) | PASS |
+| 14 | Settings window closed → RAM back near baseline (`tools/measure-memory.ps1` before open / while open / after close) | PASS |
+| 15 | Close on click outside toggle works | PASS |
 
 ## Phase 5 success criteria
 
 | Criterion | Status |
 |---|---|
-| Custom command appears immediately in popup with its Alt+N number | by design (`settings:changed` → popup reloads); unit tests PASS; GUI pending |
-| Hotkey change works without restart and doesn't un-pause | unit tests PASS (swap + paused); GUI pending |
-| Settings window closed → RAM back near baseline (measured) | pending (user) |
+| Custom command appears immediately in popup with its Alt+N number | by design (`settings:changed` → popup reloads); unit tests PASS; GUI PASS |
+| Hotkey change works without restart and doesn't un-pause | unit tests PASS (swap + paused); GUI PASS |
+| Settings window closed → RAM back near baseline (measured) | PASS (user) |
 | Imported file never reuses an existing provider's key (test) | PASS (`imported_providers_get_new_ids_so_no_saved_key_is_reused`) |
 | Beta-0 build delivered to testers | installer built; distribution pending (user) |
 

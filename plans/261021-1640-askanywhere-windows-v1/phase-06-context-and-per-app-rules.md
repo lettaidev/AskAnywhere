@@ -1,7 +1,7 @@
 ---
 phase: 6
 title: "Context and per-app rules"
-status: in-progress
+status: completed
 priority: P2
 effort: "6d"
 dependencies: [3, 5]
@@ -89,12 +89,12 @@ Status 2026-10-23: slices A–F built; review 1 High + 5 Medium + 7 Low fixed
 "Ask me again", `clipboard_history_ack`, registry detection).
 
 ## Success Criteria
-- [ ] Outlook: "Draft email reply" first; reply keeps bold/lists; injected `<img>`/foreign links never reach Outlook.
-- [ ] Zalo/Telegram Insert never sends; Excel edit mode stays in cell; Excel ready mode never overwrites neighbor cells.
-- [ ] Word selection with embedded object → Replace refused with notice.
-- [ ] Per-command Translate hotkey streams immediately; paused app ignores it.
-- [ ] Elevated Notepad → notice, no keystrokes.
-- [ ] Prompt contains friendly name only (test).
+- [x] Outlook: "Draft email reply" first; reply keeps bold/lists; injected `<img>`/foreign links never reach Outlook.
+- [x] Zalo/Telegram Insert never sends; Excel edit mode stays in cell; Excel ready mode never overwrites neighbor cells.
+- [x] Word selection with embedded object → Replace refused with notice.
+- [x] Per-command Translate hotkey streams immediately; paused app ignores it.
+- [x] Elevated Notepad → notice, no keystrokes.
+- [x] Prompt contains friendly name only (test).
 
 ## Risk Assessment
 - Rich editors (Gmail, Zalo) picking CF_HTML → rich only via rule, default plain.

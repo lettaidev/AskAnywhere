@@ -1,7 +1,7 @@
 ---
 phase: 4
 title: "Providers and secrets"
-status: in-progress
+status: completed
 priority: P1
 effort: "5d"
 dependencies: [3]
@@ -141,13 +141,13 @@ Slices (each ends with fmt, clippy `-D warnings`, all tests green):
 - E. Live tests both formats (DeepSeek OpenAI + Anthropic), review, docs; manual round (user).
 
 ## Success Criteria
-- [ ] Same command works with Claude, OpenAI (incl. a reasoning model), DeepSeek in both formats, Gemini (OpenAI-compatible), Ollama, LM Studio, OpenRouter.
-- [ ] Switching default provider applies to next request without restart.
-- [ ] Each error class shows correct vi/en message (fixtures); Retry works after simulated drop.
-- [ ] Key survives reboot (local persistence); not present in settings/logs (canary).
-- [ ] Editing base URL host ⇒ key not sent until re-entered.
-- [ ] Each format works streaming and non-streaming; an answer cut off by the token limit shows `CutOff`, never pastes as complete.
-- [ ] Provider without key (Ollama) and with key use the same form and config.
+- [x] Same command works with Claude, OpenAI (incl. a reasoning model), DeepSeek in both formats, Gemini (OpenAI-compatible), Ollama, LM Studio, OpenRouter.
+- [x] Switching default provider applies to next request without restart.
+- [x] Each error class shows correct vi/en message (fixtures); Retry works after simulated drop.
+- [x] Key survives reboot (local persistence); not present in settings/logs (canary).
+- [x] Editing base URL host ⇒ key not sent until re-entered.
+- [x] Each format works streaming and non-streaming; an answer cut off by the token limit shows `CutOff`, never pastes as complete.
+- [x] Provider without key (Ollama) and with key use the same form and config.
 
 ## Risk Assessment
 - Provider API drift → isolated variants + fixtures; check current docs at implementation time.

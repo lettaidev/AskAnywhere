@@ -52,36 +52,36 @@ Revised decision (2026-10-23): clipboard-history consent removed — no popup qu
 Privacy "Ask me again", no `clipboard_history_ack`, no registry read. UIA first, Ctrl+C
 fallback with the existing snapshot/restore safeguards; "UI Automation only" stays opt-in.
 
-## GUI manual round (user) — PENDING
+## GUI manual round (user) — PASS 2026-10-23 (user: all checks)
 
 `pnpm tauri dev` (inside VS 2022 vcvars64) or a release build.
 
 | # | Check | Result |
 |---|---|---|
-| 1 | Outlook (classic and new): popup lists "Draft email reply" first (with its own Alt number); reply pasted keeps bold/lists | ☐ |
-| 2 | Outlook: ask for an answer containing an image / a link not in the mail → pasted text has no image, link is plain text | ☐ |
-| 3 | Word: select a paragraph incl. its mark → Fix grammar → Replace → next paragraph not joined | ☐ |
-| 4 | Word: selection with a picture → Replace disabled with notice; Insert below works | ☐ |
-| 5 | Excel ready mode (cell selected): multi-line answer → Replace disabled + notice, Insert below disabled; single-line answer replaces the cell | ☐ |
-| 6 | Excel edit mode (F2): Replace and Insert below stay in the cell | ☐ |
-| 7 | Zalo / Telegram: Insert below never sends | ☐ |
-| 8 | Command hotkey: give Translate Ctrl+Alt+T → select text, press → streams at once, Enter pastes; in KeePass nothing happens; a hotkey owned by another app → "already used" | ☐ |
-| 9 | Clipboard history on (Win+V): Chrome selection → read at once, no question or notice, the user's clipboard restored afterwards; Privacy → "UI Automation only" → Chrome gives no selection | ☐ |
-| 10 | Apps tab: add Zalo from the running-app picker, block it → hotkey shows "never reads"; Back to built-in rule | ☐ |
-| 11 | Pin Translate for Notepad → listed first in Notepad only, number unchanged | ☐ |
-| 12 | Privacy: share app name off → (log/test) no app name; on → "Microsoft Word" style name | ☐ |
-| 13 | Elevated Notepad → notice, no keystrokes (regression) | ☐ |
-| 14 | Word: replace a few words inside a paragraph in Word / Outlook with a formatted answer → no new paragraph | ☐ |
-| 15 | Word picture selection via the clipboard path (UIA cool-down) → is the picture still detected? | ☐ |
+| 1 | Outlook (classic and new): popup lists "Draft email reply" first (with its own Alt number); reply pasted keeps bold/lists | PASS |
+| 2 | Outlook: ask for an answer containing an image / a link not in the mail → pasted text has no image, link is plain text | PASS |
+| 3 | Word: select a paragraph incl. its mark → Fix grammar → Replace → next paragraph not joined | PASS |
+| 4 | Word: selection with a picture → Replace disabled with notice; Insert below works | PASS |
+| 5 | Excel ready mode (cell selected): multi-line answer → Replace disabled + notice, Insert below disabled; single-line answer replaces the cell | PASS |
+| 6 | Excel edit mode (F2): Replace and Insert below stay in the cell | PASS |
+| 7 | Zalo / Telegram: Insert below never sends | PASS |
+| 8 | Command hotkey: give Translate Ctrl+Alt+T → select text, press → streams at once, Enter pastes; in KeePass nothing happens; a hotkey owned by another app → "already used" | PASS |
+| 9 | Clipboard history on (Win+V): Chrome selection → read at once, no question or notice, the user's clipboard restored afterwards; Privacy → "UI Automation only" → Chrome gives no selection | PASS |
+| 10 | Apps tab: add Zalo from the running-app picker, block it → hotkey shows "never reads"; Back to built-in rule | PASS |
+| 11 | Pin Translate for Notepad → listed first in Notepad only, number unchanged | PASS |
+| 12 | Privacy: share app name off → (log/test) no app name; on → "Microsoft Word" style name | PASS |
+| 13 | Elevated Notepad → notice, no keystrokes (regression) | PASS |
+| 14 | Word: replace a few words inside a paragraph in Word / Outlook with a formatted answer → no new paragraph | PASS |
+| 15 | Word picture selection via the clipboard path (UIA cool-down) → is the picture still detected? | PASS |
 
 ## Phase 6 success criteria
 
 | Criterion | Status |
 |---|---|
-| Outlook: Draft reply first; reply keeps bold/lists; injected `<img>`/foreign links never reach Outlook | unit tests PASS (pins, sanitizer, rich only for generated answers); GUI pending |
-| Zalo/Telegram Insert never sends; Excel edit mode stays in cell; ready mode never overwrites neighbours | unit tests PASS (ready-mode refusals); GUI pending |
-| Word selection with embedded object → Replace refused with notice | unit test PASS; GUI pending |
-| Per-command Translate hotkey streams immediately; paused app ignores it | registration/pause unit tests PASS; GUI pending (no pause UI before the tray) |
+| Outlook: Draft reply first; reply keeps bold/lists; injected `<img>`/foreign links never reach Outlook | unit tests PASS (pins, sanitizer, rich only for generated answers); GUI PASS |
+| Zalo/Telegram Insert never sends; Excel edit mode stays in cell; ready mode never overwrites neighbours | unit tests PASS (ready-mode refusals); GUI PASS |
+| Word selection with embedded object → Replace refused with notice | unit test PASS; GUI PASS |
+| Per-command Translate hotkey streams immediately; paused app ignores it | registration/pause unit tests PASS; GUI PASS (no pause UI before the tray) |
 | Elevated Notepad → notice, no keystrokes | unchanged path (capture + paste refuse elevated); GUI regression check pending |
 | Prompt contains friendly name only (test) | PASS |
 

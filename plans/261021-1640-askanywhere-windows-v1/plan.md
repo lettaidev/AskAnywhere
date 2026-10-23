@@ -55,12 +55,12 @@ Phase 2 = two timeboxed gates: **2a UI** (Tauri vs Slint) and **2b capture** (pe
 |-------|------|-----------|--------|--------|
 | 1 | [Foundation scaffold](./phase-01-foundation-scaffold.md) | — | 2d | Completed 2026-10-21 (releases repo deferred to before phase 7; CI pending first push) |
 | 2 | [Spike gate: capture, paste, perf](./phase-02-spike-gate-capture-paste-perf.md) | 1 | 6d (2a 1.5d + 2b 4.5d) | Completed 2026-10-22 — 2a: continue with Tauri 2; 2b: all 8 apps support (terminals Copy-only) ([gate report](./reports/spike-gate-results-report.md)) |
-| 3 | [Core loop](./phase-03-core-loop.md) | 2 (both gates pass) | 8d | In progress — live API (DeepSeek, OpenAI format) PASS; GUI manual round + Ollama run pending ([test report](./reports/phase-03-live-api-integration-test-report.md)) |
-| 4 | [Providers and secrets](./phase-04-providers-and-secrets.md) | 3 | 5d | In progress — built; automated + live DeepSeek (both formats) PASS; GUI manual round + local server run pending ([test report](./reports/phase-04-provider-integration-test-report.md)) |
-| 5 | [Commands and settings](./phase-05-commands-and-settings.md) — **Beta-0 cut** | 4 | 5d | In progress — built; automated PASS, unsigned installer 2.3 MB built; GUI round, RAM check + tester distribution pending ([test report](./reports/phase-05-commands-settings-test-report.md), [Beta-0 checklist](./reports/beta-0-private-beta-checklist-report.md)) |
-| 6 | [Context and per-app rules](./phase-06-context-and-per-app-rules.md) | 3, 5 | 6d | In progress — built; automated PASS; GUI manual round pending ([test report](./reports/phase-06-context-per-app-rules-test-report.md)) |
+| 3 | [Core loop](./phase-03-core-loop.md) | 2 (both gates pass) | 8d | Completed 2026-10-23 — live API (DeepSeek, OpenAI format) + GUI manual round PASS ([test report](./reports/phase-03-live-api-integration-test-report.md)) |
+| 4 | [Providers and secrets](./phase-04-providers-and-secrets.md) | 3 | 5d | Completed 2026-10-23 — automated + live DeepSeek (both formats) + GUI manual round PASS ([test report](./reports/phase-04-provider-integration-test-report.md)) |
+| 5 | [Commands and settings](./phase-05-commands-and-settings.md) — **Beta-0 cut** | 4 | 5d | Completed 2026-10-23 — automated + GUI round (incl. RAM check) PASS; Beta-0 tester distribution = owner action ([test report](./reports/phase-05-commands-settings-test-report.md), [Beta-0 checklist](./reports/beta-0-private-beta-checklist-report.md)) |
+| 6 | [Context and per-app rules](./phase-06-context-and-per-app-rules.md) | 3, 5 | 6d | Completed 2026-10-23 — automated + GUI manual round PASS ([test report](./reports/phase-06-context-per-app-rules-test-report.md)) |
 | 7 | [Product shell](./phase-07-product-shell.md) | 4, 5, 6 | 4d | Completed 2026-10-23 — automated + GUI round 13/13 PASS; updater + license list moved to phase 8 ([test report](./reports/phase-07-product-shell-test-report.md)) |
-| 8 | [Hardening and release](./phase-08-hardening-and-release.md) | all | 9d | Pending |
+| 8 | [Hardening and release](./phase-08-hardening-and-release.md) | all | 9d | In progress — round 1 built (updater, uninstall cleanup, installer, WER opt-out, canary, licenses, release workflow, docs); signing vendor, releases repo, VM/perf matrix pending ([test report](./reports/phase-08-hardening-release-test-report.md)) |
 
 Total ≈ 46 dev-days + 20% buffer ≈ **55 dev-days** (single dev, strictly sequential). If gate 2a says "swap UI to Slint" → re-plan phases 3–7 before continuing.
 

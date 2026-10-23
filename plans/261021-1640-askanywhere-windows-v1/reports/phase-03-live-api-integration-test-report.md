@@ -52,25 +52,25 @@ Observations (no phase 3 defect):
 - Error details from DeepSeek contain a masked key tail (`****d000`) and request id. Details are
   shown in the popup only, never logged (`answer_stream::fail` logs code + status).
 
-## GUI manual round (user) — PENDING
+## GUI manual round (user) — PASS 2026-10-23 (user: all checks)
 
 Setup: `pnpm tauri dev` → hotkey in Notepad → "no provider" form: base URL
 `https://api.deepseek.com`, model `deepseek-flash`, key.
 
 | # | Check | Result |
 |---|---|---|
-| 1 | Notepad: select text → Ctrl+Alt+Space → Alt+1 (Fix grammar) streams → Enter = **Replace** in place; prior clipboard restored | ☐ |
-| 2 | **Insert below** (Ctrl+Enter) puts answer on the line(s) below the selection | ☐ |
-| 3 | **Copy** (Ctrl+Shift+C) → clipboard holds plain answer; target unchanged | ☐ |
-| 4 | **Stop** (Esc while streaming) keeps the partial answer; Esc again closes | ☐ |
-| 5 | **Regenerate** (Ctrl+R) replaces answer with a new one | ☐ |
-| 6 | **Follow-up**: type "make it shorter" after an answer → uses previous answer | ☐ |
-| 7 | Close mid-stream (hotkey) then reopen → previous content never visible | ☐ |
-| 8 | Error recovery: wrong key in form → error shown → fix key → next request works | ☐ |
-| 9 | Word: Fix grammar → Replace end to end | ☐ |
-| 10 | Windows Terminal: only Copy offered; KeePassXC: toast only, clipboard unchanged | ☐ |
-| 11 | Keyboard-only; typing "5 ideas" in input never runs command 5 | ☐ |
-| 12 | VS Code empty selection → "ask anything" mode (review M7) | ☐ |
+| 1 | Notepad: select text → Ctrl+Alt+Space → Alt+1 (Fix grammar) streams → Enter = **Replace** in place; prior clipboard restored | PASS |
+| 2 | **Insert below** (Ctrl+Enter) puts answer on the line(s) below the selection | PASS |
+| 3 | **Copy** (Ctrl+Shift+C) → clipboard holds plain answer; target unchanged | PASS |
+| 4 | **Stop** (Esc while streaming) keeps the partial answer; Esc again closes | PASS |
+| 5 | **Regenerate** (Ctrl+R) replaces answer with a new one | PASS |
+| 6 | **Follow-up**: type "make it shorter" after an answer → uses previous answer | PASS |
+| 7 | Close mid-stream (hotkey) then reopen → previous content never visible | PASS |
+| 8 | Error recovery: wrong key in form → error shown → fix key → next request works | PASS |
+| 9 | Word: Fix grammar → Replace end to end | PASS |
+| 10 | Windows Terminal: only Copy offered; KeePassXC: toast only, clipboard unchanged | PASS |
+| 11 | Keyboard-only; typing "5 ideas" in input never runs command 5 | PASS |
+| 12 | VS Code empty selection → "ask anything" mode (review M7) | PASS |
 
 Phase 3 success criterion "Ollama + OpenAI key" — DeepSeek (OpenAI-compatible) covers the
 cloud half; Ollama (loopback, no key) still needs one run.
@@ -79,11 +79,11 @@ cloud half; Ollama (loopback, no key) still needs one run.
 
 | Criterion | Status |
 |---|---|
-| Notepad + Word Fix grammar → Replace (Ollama + cloud key) | provider path PASS (live); GUI pending; Ollama pending |
-| Stop partial / Regenerate / follow-up history / close cancels HTTP | provider path PASS (live); GUI pending |
-| Previous session never visible on next show | pending (GUI) |
-| Keyboard-only; "5 ideas" never runs a command | unit tests PASS; GUI pending |
-| Windows Terminal Copy-only; KeePassXC toast only | unit tests PASS; GUI pending |
+| Notepad + Word Fix grammar → Replace (Ollama + cloud key) | provider path PASS (live); GUI PASS; Ollama pending |
+| Stop partial / Regenerate / follow-up history / close cancels HTTP | provider path PASS (live); GUI PASS |
+| Previous session never visible on next show | PASS (GUI) |
+| Keyboard-only; "5 ideas" never runs a command | unit tests PASS; GUI PASS |
+| Windows Terminal Copy-only; KeePassXC toast only | unit tests PASS; GUI PASS |
 | Unit/property tests green | PASS |
 
 **Phase 3 not complete** until the GUI round + Ollama run pass.

@@ -3,7 +3,8 @@
 Status: hotkey → capture → popup → AI answer (any number of providers in OpenAI- or
 Anthropic-compatible format, set up in the settings window) → Replace / Insert below / Copy
 works end to end, with per-app rules, command hotkeys, privacy settings, a tray menu (pause,
-Quit), a first-run guide and an opt-in encrypted history. Sections marked _(planned)_
+Quit), a first-run guide, an opt-in encrypted history, signed auto-update and an installer
+with full uninstall cleanup. Sections marked _(planned)_
 describe the target design from the v1
 plan and are not implemented yet.
 
@@ -21,15 +22,15 @@ ui/ (Svelte, in WebView2) ──IPC (per-window capabilities)──► src-tauri
 | Crate | Owns | Must not |
 |---|---|---|
 | `askanywhere-core` | redaction (`SensitiveText`), logging, settings store + export/import, app rules (presets + user overrides), built-in commands + user command catalog, prompt builder, providers (OpenAI Chat + Anthropic Messages protocols over one stream driver, HTTP policy, SSE), session state table, Markdown → plain text and → sanitized HTML, answer history store (encryption injected) | depend on `windows` or `tauri` (CI-enforced) |
-| `askanywhere-platform` | `ffi_guard!`, DLL hardening, target window identity + friendly app name, running apps, capture orchestrator (UIA worker pool, grid-cell detection, clipboard capture), DPAPI, Windows display language, clipboard snapshot/restore + owner window (delayed rendering), paste, keyboard input + capture key guard, caret, credential store, durable file replace, foreground watch, browser launcher, WebView2 crash watch | contain product logic |
-| `src-tauri` | windows, plugins, IPC commands + capabilities, navigation guard, hotkey manager (busy/stuck rules, hotkey change, command hotkeys), capture/paste flows, session store + answer stream, provider setup/admin, settings admin + window, popup recovery, tray menu + pause + Quit, history and first-run windows, answer history recording | contain Win32 calls |
+| `askanywhere-platform` | `ffi_guard!`, DLL hardening, target window identity + friendly app name, running apps, capture orchestrator (UIA worker pool, grid-cell detection, clipboard capture), DPAPI, Windows display language, clipboard snapshot/restore + owner window (delayed rendering), paste, keyboard input + capture key guard, caret, credential store, durable file replace, foreground watch, browser launcher, WebView2 crash watch, Windows Error Reporting opt-out | contain product logic |
+| `src-tauri` | windows, plugins, IPC commands + capabilities, navigation guard, hotkey manager (busy/stuck rules, hotkey change, command hotkeys), capture/paste flows, session store + answer stream, provider setup/admin, settings admin + window, popup recovery, tray menu + pause + Quit, history and first-run windows, answer history recording, updater, uninstall cleanup | contain Win32 calls |
 
 ## Windows
 
 | Label | Created | Notes |
 |---|---|---|
 | `popup` | at startup from `tauri.conf.json`, hidden | `visible:false`, native title bar (no max/min), no taskbar, always-on-top, `focus:false`; pre-warmed for < 200 ms show |
-| `settings` | on demand (tray left-click / Settings, popup setup prompt, Ctrl+,; tray About → `#about`), destroyed on close | tabs General / AI / Commands / Apps / Privacy / Advanced / About; capability `settings.json` grants provider, preference, hotkey, command-list, app-rule, privacy, export/import, `app_info` and `history_clear` (removes, never shows) commands; no session or history-reading commands |
+| `settings` | on demand (tray left-click / Settings, popup setup prompt, Ctrl+,; tray About → `#about`), destroyed on close | tabs General / AI / Commands / Apps / Privacy / Advanced / About (version, updates, third-party licenses); capability `settings.json` grants provider, preference, hotkey, command-list, app-rule, privacy, export/import, `app_info`, `update_check`/`update_install` and `history_clear` (removes, never shows) commands; no session or history-reading commands |
 | `history` | on demand (tray → History), destroyed on close | list/search (previews), full entry, copy again, delete, delete all; capability `history.json` grants only the history commands |
 | `onboarding` | at start while the guide was never finished/closed, no provider exists and settings are writable; destroyed on close (closing = done) | welcome → provider form (shared) + Gemini free-key link → hotkey → try it in Notepad (ticks on `onboarding:try-it-done`, sent after a real paste/copy, no text) → done; capability `onboarding.json` grants provider list/save/test, `settings_general`, `open_link`, closing itself |
 
@@ -40,6 +41,32 @@ display language, rebuilt by `settings_admin::applied`. Pause unregisters every 
 not persisted. Quit pauses, closes the popup session, waits up to 5 s while a capture or
 paste (clipboard restore included) holds the work token, then exits. Without a tray icon the
 app falls back to the default hotkey if the saved one cannot be registered.
+
+## Updates and installer
+
+- **Updater** (`app_updater.rs`, `tauri-plugin-updater`, Rust only — no window gets its JS
+  commands): fetches the minisign-signed `latest.json` from the public
+  `lettaidev/askanywhere-releases` repo 30 s after start and then daily while
+  `settings.update_check` is on (default on, never imported); the request carries no user
+  data; failed checks retry hourly; debug builds never check on their own. Manifest request and
+  download each time out after 120 s. A newer version adds "Install update … and restart" to
+  the tray and a button to About. Install = download + signature check (app keeps working) →
+  Quit's `stop_work` (pause, close popup, wait ≤ 5 s for capture/paste) → hide tray icon →
+  NSIS installer in passive mode, which ends the process and starts the new version; a drop
+  guard brings back the hotkeys (unless the user had paused them) and the tray icon on any
+  failure or panic. Builds embed a staging public key until the production key replaces it
+  (`docs/deployment-guide.md`).
+- **Installer** (`tauri.conf.json` + `src-tauri/windows/nsis-hooks.nsh`): NSIS per-user, no
+  admin; WebView2 embedded bootstrapper; blocks Windows builds < 17763. Every uninstall removes
+  the startup entry; with "delete app data" it also removes both data folders (Tauri template)
+  and, after asking to close a running app, runs `askanywhere.exe --uninstall-cleanup` (handled in `main` before Tauri starts): deletes every
+  `AskAnywhere/api-key/*` credential and the WER opt-out. Updates skip all of it.
+- **Release** (`.github/workflows/release.yml`): `v*` tag → `verify` (no secrets: checks +
+  unsigned build) → `publish` in the protected `release` environment: third-party notices and
+  `tauri build --no-bundle` without secrets, then `tauri bundle` with the keys (Authenticode
+  via the fail-closed `tools/sign-windows-file.ps1`, updater signature), size and signature
+  checks, `latest.json` (refuses a signature from another key than the embedded one, and the
+  staging key), **draft** release on the releases repo. CI fails installers ≥ 15 MB.
 
 ## Security baseline
 
@@ -65,6 +92,17 @@ app falls back to the default hotkey if the saved one cannot be registered.
   (`catch_unwind` → log location → safe default); so is any plugin callback invoked from a
   Win32 window procedure (e.g. single-instance). The panic hook is installed first in `run()`
   and logs location only.
+- **Crash dumps.** At every start the exe is excluded from Windows Error Reporting for the
+  user (`WerAddExcludedApplication`), so no dump of process memory (user text, keys) is
+  queued or uploaded. WebView2 is not covered: its crash dumps go to the app's own
+  `EBWebView\Crashpad` folder (removed on uninstall) and its crash/diagnostic uploads follow
+  the Windows diagnostic-data setting. WebView2 documents no browser argument that disables
+  them (Tauri could pass one via `additional_browser_args`, identical for every window), so
+  none is set.
+- **Privacy canary.** `crates/askanywhere-core/tests/log_privacy_canary_test.rs` (CI) pushes
+  canary text, answer and key through the log writer, panic hook, provider errors, settings
+  and export, then scans every file (UTF-8, UTF-16, base64). `tools/privacy-canary-scan.ps1`
+  does the same over the real app folders and WER/CrashDumps after a manual run.
 
 ## Logging
 

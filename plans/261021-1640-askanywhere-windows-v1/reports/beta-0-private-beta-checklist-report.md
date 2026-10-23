@@ -14,11 +14,11 @@ Date: 2026-10-22 · Build: `pnpm tauri build` on `main` (phase 5) · unsigned, p
 
 | Item | State |
 |---|---|
-| Hotkey (default Ctrl+Alt+Space, changeable in Settings) | built; GUI round pending |
-| Popup: capture → commands/prompt → stream → Replace / Insert below / Copy | phase 3 live PASS; GUI round pending |
+| Hotkey (default Ctrl+Alt+Space, changeable in Settings) | built; GUI round PASS |
+| Popup: capture → commands/prompt → stream → Replace / Insert below / Copy | phase 3 live PASS; GUI round PASS |
 | 3 provider families (OpenAI-compatible cloud, Anthropic-compatible, local Ollama/LM Studio) | DeepSeek both formats live PASS; local pending |
-| Commands: edit, custom, reorder, on/off, answer language, per-command provider | built; GUI round pending |
-| Settings: General / AI / Commands / Advanced, export/import (no keys) | built; GUI round pending |
+| Commands: edit, custom, reorder, on/off, answer language, per-command provider | built; GUI round PASS |
+| Settings: General / AI / Commands / Advanced, export/import (no keys) | built; GUI round PASS |
 | Blocklist (password managers never read) | phase 2/3, unchanged |
 | Terminals Copy-only, elevated targets refused | phase 2/3, unchanged |
 | FFI guards on every Win32 callback | unchanged |

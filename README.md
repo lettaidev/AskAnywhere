@@ -2,16 +2,57 @@
 
 Smart-pen AI for any Windows app: select text → press **Ctrl+Alt+Space** → a compact popup
 near the caret runs a command or free prompt against your own AI provider → **Replace**,
-**Insert below** or **Copy**. Bring your own API key; no backend, no telemetry.
+**Insert below** or **Copy**. Bring your own API key; no backend, no telemetry of its own.
 
 Status: **pre-alpha** — the core loop works (capture → your AI provider → streamed answer →
 Replace / Insert below / Copy). Providers (any OpenAI- or Anthropic-compatible server, cloud or
 local, key optional), commands (edit, reorder, custom, own hotkeys), per-app rules, privacy,
 hotkey, language, theme and export/import live in the settings window (popup → Settings or
 Ctrl+,, or the tray icon). The tray has Pause/Resume, History (opt-in, encrypted, off by
-default), About and Quit; a first-run guide sets up the provider. Auto-update comes with the
-release pipeline. See
+default), About and Quit; a first-run guide sets up the provider. Signed auto-update and the
+release pipeline are built; the first public release waits for code signing. See
 [development roadmap](docs/development-roadmap.md).
+
+## User guide
+
+**Install.** Run `AskAnywhere_x.y.z_x64-setup.exe` (no admin needed; Windows 10 1809 or newer).
+The first-run guide connects an AI provider: paste an API key (OpenAI, Anthropic, Gemini,
+DeepSeek, OpenRouter …) or point it at a local server (Ollama, LM Studio). No key? The guide
+links to a free Gemini key.
+
+**Use.** Select text in any app → **Ctrl+Alt+Space** → pick a command (arrow keys + Enter,
+or Alt+1…9) or type a question → **Replace**, **Insert below** or **Copy**. With nothing
+selected you can still ask anything. Esc closes the popup.
+
+**Tray icon** (near the clock; Windows 11 may hide it under ^ — drag it onto the taskbar to
+keep it visible): left click opens Settings; the menu has Pause/Resume, History, About,
+Quit and, when a new version is out, "Install update … and restart".
+
+**Settings:** AI providers and models, commands (edit, reorder, your own, own hotkeys),
+per-app rules, privacy, history (off by default, encrypted), hotkey, language, theme,
+export/import, updates. What is sent where: [privacy statement](docs/privacy-statement.md).
+
+**Uninstall:** Windows Settings → Apps → AskAnywhere. Tick "Delete the application data" to
+also remove settings, history, logs and the saved API keys.
+
+## Hướng dẫn sử dụng
+
+**Cài đặt.** Chạy `AskAnywhere_x.y.z_x64-setup.exe` (không cần quyền quản trị; Windows 10
+1809 trở lên). Trình hướng dẫn lần đầu giúp kết nối nhà cung cấp AI: dán khóa API (OpenAI,
+Anthropic, Gemini, DeepSeek, OpenRouter …) hoặc dùng máy chủ cục bộ (Ollama, LM Studio).
+Chưa có khóa? Trình hướng dẫn có liên kết lấy khóa Gemini miễn phí.
+
+**Sử dụng.** Chọn văn bản ở bất kỳ ứng dụng nào → **Ctrl+Alt+Space** → chọn lệnh (phím mũi
+tên + Enter, hoặc Alt+1…9) hoặc gõ câu hỏi → **Thay thế**, **Chèn bên dưới** hoặc **Sao
+chép**. Không chọn gì vẫn hỏi được. Esc để đóng.
+
+**Biểu tượng khay** (gần đồng hồ; Windows 11 có thể ẩn dưới ^ — kéo ra thanh tác vụ để luôn
+thấy): nhấp trái mở Cài đặt; menu có Tạm dừng/Tiếp tục, Lịch sử, Giới thiệu, Thoát và, khi
+có phiên bản mới, "Cài bản cập nhật … và khởi động lại".
+
+**Gỡ cài đặt:** Cài đặt Windows → Ứng dụng → AskAnywhere. Chọn "Delete the application data"
+để xóa luôn cài đặt, lịch sử, nhật ký và khóa API đã lưu.
+[Quyền riêng tư](docs/privacy-statement.md).
 
 ## Stack
 
@@ -63,8 +104,11 @@ Logs: `%LOCALAPPDATA%\com.askanywhere.app\logs\askanywhere.log` (5 × 1 MB, neve
 - [Code standards](docs/code-standards.md) — read before contributing (redaction, IPC, FFI rules)
 - [Development roadmap](docs/development-roadmap.md)
 - [App compatibility matrix](docs/app-compatibility-matrix.md)
+- [Privacy statement](docs/privacy-statement.md)
+- [Deployment guide](docs/deployment-guide.md) — releases, signing, updater keys
 
 ## License
 
-Proprietary — see [LICENSE](LICENSE). Installers and update manifests will be published to a
-public `askanywhere-releases` repository (not created yet).
+Proprietary — see [LICENSE](LICENSE). Installers and update manifests are published to the
+public `lettaidev/askanywhere-releases` repository by the release workflow. Third-party
+licenses: Settings → About (`node tools/third-party-notices.mjs` regenerates the list).

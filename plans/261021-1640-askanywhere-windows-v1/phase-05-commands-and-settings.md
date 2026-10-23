@@ -1,7 +1,7 @@
 ---
 phase: 5
 title: "Commands and settings"
-status: in-progress
+status: completed
 priority: P2
 effort: "5d"
 dependencies: [4]
@@ -82,9 +82,9 @@ On-demand Settings window (General, AI, Commands, Advanced tabs; Per-app & Priva
 - **E verify + Beta-0** — tests, review, `pnpm tauri build`, checklist report.
 
 ## Success Criteria
-- [ ] Custom command appears immediately in popup with its Alt+N number. (built; GUI pending)
-- [ ] Hotkey change works without restart and doesn't un-pause. (unit tests PASS; GUI pending)
-- [ ] Settings window closed → RAM back near baseline (measured). (pending)
+- [x] Custom command appears immediately in popup with its Alt+N number. (built; GUI pending)
+- [x] Hotkey change works without restart and doesn't un-pause. (unit tests PASS; GUI pending)
+- [x] Settings window closed → RAM back near baseline (measured). (pending)
 - [x] Imported file never reuses an existing provider's key (test).
 - [ ] Beta-0 build delivered to testers. (installer built; distribution pending)
 

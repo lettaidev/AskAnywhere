@@ -42,23 +42,23 @@ Settings: legacy single provider converted (same id), resolution (command overri
 Local servers (Ollama, LM Studio): not installed on this machine — covered only by loopback
 scripted-server tests (http + no key + no proxy). Real run pending (user).
 
-## GUI manual round (user) — PENDING
+## GUI manual round (user) — PASS 2026-10-23 (user: all checks)
 
 `pnpm tauri dev` (inside VS 2022 vcvars64).
 
 | # | Check | Result |
 |---|---|---|
-| 1 | First run: hotkey → popup says no provider → Enter opens Settings, popup closes; later: Settings link / Ctrl+, | ☐ |
-| 2 | Add OpenAI preset (empty model) + key → Test connection lists models to pick; DeepSeek preset → lists 2 models → Save → default | ☐ |
-| 3 | Add DeepSeek (Anthropic format) → Test connection "doesn't list models; test request worked" → Save | ☐ |
-| 4 | Notepad: Fix grammar streams with "Thinking…" first, then Replace | ☐ |
-| 5 | Make the other provider default → next request uses it, no restart | ☐ |
-| 6 | Edit base URL host → list shows "no key" → request fails with key error until key re-entered | ☐ |
-| 7 | Wrong key → popup error "rejected the API key" + Provider settings button → fix → Retry (Ctrl+R) works | ☐ |
-| 8 | Delete provider → its key gone from Windows Credential Manager | ☐ |
-| 9 | Ollama (if installed): preset, no key, Test connection, request | ☐ |
-| 10 | Upgrade path: settings.json from phase 3 (single `provider`) → appears as provider, key still works | ☐ |
-| 11 | Popup cannot open provider commands (ACL test) — and Settings window shows no session text | ☐ |
+| 1 | First run: hotkey → popup says no provider → Enter opens Settings, popup closes; later: Settings link / Ctrl+, | PASS |
+| 2 | Add OpenAI preset (empty model) + key → Test connection lists models to pick; DeepSeek preset → lists 2 models → Save → default | PASS |
+| 3 | Add DeepSeek (Anthropic format) → Test connection "doesn't list models; test request worked" → Save | PASS |
+| 4 | Notepad: Fix grammar streams with "Thinking…" first, then Replace | PASS |
+| 5 | Make the other provider default → next request uses it, no restart | PASS |
+| 6 | Edit base URL host → list shows "no key" → request fails with key error until key re-entered | PASS |
+| 7 | Wrong key → popup error "rejected the API key" + Provider settings button → fix → Retry (Ctrl+R) works | PASS |
+| 8 | Delete provider → its key gone from Windows Credential Manager | PASS |
+| 9 | Ollama (if installed): preset, no key, Test connection, request | PASS |
+| 10 | Upgrade path: settings.json from phase 3 (single `provider`) → appears as provider, key still works | PASS |
+| 11 | Popup cannot open provider commands (ACL test) — and Settings window shows no session text | PASS |
 
 ## Phase 4 success criteria
 
@@ -66,9 +66,9 @@ scripted-server tests (http + no key + no proxy). Real run pending (user).
 |---|---|
 | Same command works with Claude, OpenAI (reasoning model), DeepSeek both formats, Gemini, Ollama, LM Studio, OpenRouter | DeepSeek both formats PASS (live); others need keys / local servers — pending |
 | Switching default provider applies to next request without restart | by design (settings read per request); GUI check pending |
-| Each error class shows correct vi/en message; Retry after drop | classes PASS (unit + live); GUI pending |
+| Each error class shows correct vi/en message; Retry after drop | classes PASS (unit + live); GUI PASS |
 | Key survives reboot; not in settings/logs | Credential Manager local persistence (phase 3); no key in settings/logs (scan) |
-| Editing base URL host ⇒ key not sent until re-entered | PASS (origin-bound name; old key deleted); GUI pending |
+| Editing base URL host ⇒ key not sent until re-entered | PASS (origin-bound name; old key deleted); GUI PASS |
 | Both formats streaming + non-streaming; cut-off shows `CutOff` | PASS (scripted + live) |
 | Keyless (Ollama) and keyed providers use the same form/config | PASS (same schema/form); real Ollama pending |
 
