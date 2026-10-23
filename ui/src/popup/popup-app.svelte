@@ -242,11 +242,14 @@
       </button>
     </section>
   {:else if view}
-    {#if !view.locked && session.state === "ready"}
+    {#if !view.locked}
+      <!-- Stays for the whole session: after an answer, a command starts a new one on the
+           same selection. Off while an answer streams or is being pasted. -->
       <CommandList
         commands={session.commands}
         pinned={view.pinned}
         enabled={!!view.selection}
+        busy={!promptEnabled}
         name={(c) => session.commandName(c)}
         onrun={(index) => session.runCommand(index)}
       />

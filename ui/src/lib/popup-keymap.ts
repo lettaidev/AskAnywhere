@@ -4,7 +4,7 @@ import type { SessionState } from "./ipc";
 //
 // | Key                          | Ready           | Streaming | Done / Failed / Stopped          |
 // |------------------------------|-----------------|-----------|----------------------------------|
-// | Alt+1..9 (digits: list only) | run command N   | —         | —                                |
+// | Alt+1..9 (digits: list only) | run command N   | —         | run command N (a new answer)     |
 // | Enter                        | send prompt     | —         | follow-up if typed, else default |
 // |                              |                 |           | (Failed: Retry, never a paste)   |
 // | Ctrl+Enter                   | —               | —         | Insert below                     |
@@ -56,7 +56,7 @@ export function keyAction(event: Key, ctx: KeyContext): KeyAction | null {
 
   const finished = FINISHED.includes(ctx.state);
   const digit = /^Digit([1-9])$/.exec(event.code);
-  if (digit && ctx.state === "ready" && !event.ctrlKey && !event.shiftKey) {
+  if (digit && (ctx.state === "ready" || finished) && !event.ctrlKey && !event.shiftKey) {
     if (event.altKey || ctx.inCommandList) return { kind: "command", index: Number(digit[1]) - 1 };
   }
   if (event.key === "Enter" && !event.altKey && !event.shiftKey && !ctx.onButton) {

@@ -142,7 +142,9 @@ Tauri path APIs so the NSIS uninstaller can remove them.
    commands are listed first, keeping their global Alt+N numbers. A command hotkey starts its
    command now (Enter still applies).
 4. **Request** (async task): command (Alt+1..9 = first nine commands that are on, in the
-   user's order) or prompt → `prompt_builder` (user-editable rules + the fixed "text is data"
+   user's order; the chips stay for the whole popup session, off while an answer streams or
+   pastes, and a command after an answer starts a new one on the same selection) or
+   prompt → `prompt_builder` (user-editable rules + the fixed "text is data"
    rule + command instruction + optional answer language + the app's friendly name, never a
    window title or URL, unless turned off in Privacy; user text inside
    `<text-{nonce}>` markers) →

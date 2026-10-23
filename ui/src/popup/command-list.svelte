@@ -9,6 +9,7 @@
     commands,
     pinned,
     enabled,
+    busy,
     name,
     onrun,
   }: {
@@ -17,6 +18,8 @@
     pinned: string[];
     /** Commands need selected text. */
     enabled: boolean;
+    /** An answer is streaming or being pasted: shown, but nothing can run yet. */
+    busy: boolean;
     name: (command: CommandView) => string;
     /** Runs the command at `index` of `commands` (the global order). */
     onrun: (index: number) => void;
@@ -44,7 +47,7 @@
         <button
           type="button"
           class:pinned={row.pinned}
-          disabled={!enabled}
+          disabled={!enabled || busy}
           title={row.pinned ? t("commands.pinned") : undefined}
           onclick={() => onrun(row.index)}
         >

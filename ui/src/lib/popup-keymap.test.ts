@@ -32,7 +32,22 @@ describe("keyAction", () => {
       index: 4,
     });
     expect(keyAction(key("0", "Digit0", { altKey: true }), ready)).toBeNull();
-    expect(keyAction(key("1", "Digit1", { altKey: true }), done)).toBeNull();
+  });
+
+  it("commands run again once an answer is over, never while it streams", () => {
+    const alt1 = key("1", "Digit1", { altKey: true });
+    for (const state of ["done", "failed", "stopped"] as const) {
+      expect(keyAction(alt1, { ...done, state })).toEqual({ kind: "command", index: 0 });
+    }
+    expect(keyAction(key("2", "Digit2"), { ...done, inCommandList: true })).toEqual({
+      kind: "command",
+      index: 1,
+    });
+    // Digits typed into a follow-up stay text; Alt+digit still picks a command.
+    expect(keyAction(key("2", "Digit2"), { ...done, hasInput: true })).toBeNull();
+    expect(keyAction(alt1, { ...done, hasInput: true })).toEqual({ kind: "command", index: 0 });
+    expect(keyAction(alt1, { ...done, state: "streaming" })).toBeNull();
+    expect(keyAction(alt1, { ...done, state: "applying" })).toBeNull();
   });
 
   it("Enter sends, follows up or applies the default", () => {
