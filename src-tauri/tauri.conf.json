@@ -60,6 +60,22 @@
       "icons/128x128.png",
       "icons/128x128@2x.png",
       "icons/icon.ico"
-    ]
+    ],
+    "windows": {
+      "webviewInstallMode": { "type": "embedBootstrapper" },
+      "nsis": {
+        "installMode": "currentUser",
+        "installerHooks": "windows/nsis-hooks.nsh"
+      }
+    }
+  },
+  "plugins": {
+    "updater": {
+      "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IDdBRTA5NDVEQ0ZBMzQwMEMKUldRTVFLUFBYWlRnZWx1K1Y0Szgza09nb04vV3l4bCsxWVgxcTR2bWNsU2IwT1ZsejBPN1F0ZUUK",
+      "endpoints": [
+        "https://github.com/lettaidev/askanywhere-releases/releases/latest/download/latest.json"
+      ],
+      "windows": { "installMode": "passive" }
+    }
   }
 }

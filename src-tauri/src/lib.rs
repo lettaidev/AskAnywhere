@@ -4,6 +4,7 @@ mod answer_history;
 mod answer_stream;
 mod app_quit;
 mod app_state;
+mod app_updater;
 mod capture_flow;
 mod history_window;
 mod hotkey_manager;
@@ -27,6 +28,7 @@ mod settings_admin;
 mod settings_window;
 mod tool_window;
 mod tray_menu;
+mod uninstall_cleanup;
 
 use std::time::Instant;
 
@@ -52,16 +54,40 @@ fn popup_frame_presented<R: Runtime>(app: AppHandle<R>, seq: u64, has_focus: boo
 }
 
 #[derive(serde::Serialize)]
+#[serde(rename_all = "camelCase")]
 struct AppInfo {
     version: &'static str,
+    /// The "check for updates" setting.
+    update_check: bool,
+    /// A newer version found by the last check.
+    update_version: Option<String>,
 }
 
-/// Version for the About tab.
-#[tauri::command]
-fn app_info() -> AppInfo {
+/// Version and update state for the About tab.
+#[tauri::command(async)]
+fn app_info<R: Runtime>(app: AppHandle<R>) -> AppInfo {
     AppInfo {
         version: env!("CARGO_PKG_VERSION"),
+        update_check: app
+            .state::<AppServices>()
+            .settings()
+            .is_none_or(|s| s.get().update_check),
+        update_version: app.state::<app_updater::UpdateState>().found_version(),
     }
+}
+
+/// Checks for a newer version now (About tab); returns it, if any.
+#[tauri::command]
+async fn update_check<R: Runtime>(app: AppHandle<R>) -> Result<Option<String>, &'static str> {
+    app_updater::check(&app).await
+}
+
+/// Installs the found update and restarts (About tab). Returns only on failure.
+#[tauri::command]
+async fn update_install<R: Runtime>(app: AppHandle<R>) -> Result<(), &'static str> {
+    tauri::async_runtime::spawn_blocking(move || app_updater::install(&app))
+        .await
+        .map_err(|_| "updateFailed")?
 }
 
 /// Opens a link in the system browser: one from an answer after the user confirmed it, or
@@ -95,6 +121,7 @@ fn configure<R: Runtime>(builder: tauri::Builder<R>, process_start: Instant) -> 
         .manage(FrameTiming::new(process_start))
         .manage(SessionStore::default())
         .manage(AppServices::default())
+        .manage(app_updater::UpdateState::default())
         .plugin(navigation_guard::init())
         .on_window_event(|window, event| {
             // Runs inside tao's window procedure, hence the guard.
@@ -134,6 +161,8 @@ fn configure<R: Runtime>(builder: tauri::Builder<R>, process_start: Instant) -> 
             popup_frame_presented,
             open_link,
             app_info,
+            update_check,
+            update_install,
             onboarding_window::close_onboarding,
             session_commands::session_view,
             session_commands::session_commands,
@@ -177,6 +206,11 @@ fn configure<R: Runtime>(builder: tauri::Builder<R>, process_start: Instant) -> 
         ])
 }
 
+/// Runs the uninstaller's cleanup when `first_arg` asks for it; returns its exit code.
+pub fn uninstall_cleanup(first_arg: Option<std::ffi::OsString>) -> Option<i32> {
+    (first_arg? == uninstall_cleanup::FLAG).then(uninstall_cleanup::run)
+}
+
 pub fn run() {
     let process_start = Instant::now();
     // Before anything can panic: panic payloads may hold user text.
@@ -193,11 +227,13 @@ pub fn run() {
         },
     ));
 
-    // Dialog and autostart are used from Rust only: no capability grants their JS commands.
+    // Dialog, autostart and updater are used from Rust only: no capability grants their JS
+    // commands.
     configure(builder, process_start)
         .plugin(hotkey_manager::plugin())
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_autostart::Builder::new().build())
+        .plugin(app_updater::plugin())
         .setup(|app| {
             // A missing/locked log file must never stop the app from starting.
             let log_dir = app.path().app_log_dir().ok();
@@ -205,6 +241,10 @@ pub fn run() {
                 tracing::warn!(kind = ?e.kind(), "file logging unavailable");
             }
             tracing::info!(version = env!("CARGO_PKG_VERSION"), "AskAnywhere started");
+            // Crash dumps would hold the user's text: keep Windows Error Reporting out.
+            if let Err(e) = askanywhere_platform::windows::error_reporting::exclude_this_app() {
+                tracing::warn!(kind = ?e.kind(), "crash reports not excluded");
+            }
             match app.path().app_data_dir() {
                 Ok(dir) => app.state::<AppServices>().init(dir.join("settings.json")),
                 Err(e) => tracing::error!(error = %e, "app data dir unknown; settings unavailable"),
@@ -243,6 +283,7 @@ pub fn run() {
                 tool_window::spawn_open(app.handle(), onboarding_window::open);
             }
             main_thread_watchdog::spawn(app.handle().clone());
+            app_updater::start(app.handle());
             app.state::<SessionStore>().warm_up();
             // Start the clipboard owner window now so the first capture does not wait for it.
             if askanywhere_platform::windows::clipboard_owner_window::get().is_none() {

@@ -16,6 +16,7 @@ pub mod credential_store;
 pub mod dll_hardening;
 pub mod dpapi;
 pub mod durable_file_replace;
+pub mod error_reporting;
 pub mod foreground_watch;
 pub mod foreground_window;
 pub mod keyboard_input;

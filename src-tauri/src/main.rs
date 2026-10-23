@@ -8,5 +8,10 @@ fn main() {
     askanywhere_platform::windows::dll_hardening::harden_dll_search_order()
         .expect("DLL search-order hardening failed");
 
+    // The uninstaller's cleanup run: no window, no single-instance check, no logging.
+    if let Some(code) = askanywhere_lib::uninstall_cleanup(std::env::args_os().nth(1)) {
+        std::process::exit(code);
+    }
+
     askanywhere_lib::run();
 }

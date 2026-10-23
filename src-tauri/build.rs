@@ -5,6 +5,8 @@ const APP_COMMANDS: &[&str] = &[
     "popup_frame_presented",
     "open_link",
     "app_info",
+    "update_check",
+    "update_install",
     "close_onboarding",
     "session_view",
     "session_commands",

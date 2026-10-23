@@ -1,0 +1,17 @@
+# cargo-about: third-party license texts for the About tab (tools/third-party-notices.mjs).
+# Same accepted licenses as deny.toml; shipped (normal) dependencies only.
+accepted = [
+    "0BSD",
+    "Apache-2.0",
+    "BSD-3-Clause",
+    "CC0-1.0",
+    "MPL-2.0",
+    "MIT",
+    "Unicode-3.0",
+    "Unlicense",
+    "Zlib",
+]
+targets = ["x86_64-pc-windows-msvc"]
+ignore-build-dependencies = true
+ignore-dev-dependencies = true
+private = { ignore = true }

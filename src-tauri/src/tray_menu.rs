@@ -1,5 +1,5 @@
 //! The tray icon: the app's home while no window is open. Left click opens Settings; the
-//! menu has Settings · Pause/Resume · History · About · Quit. Labels follow the interface
+//! menu has (Install update) · Settings · Pause/Resume · History · About · Quit. Labels follow the interface
 //! language (read from the UI's own dictionaries, so there is one set of strings); a paused
 //! app shows a grey, faded icon.
 //!
@@ -17,6 +17,7 @@ use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent}
 use tauri::{AppHandle, Manager, Runtime};
 
 use crate::app_state::AppServices;
+use crate::app_updater::{self, UpdateState};
 use crate::hotkey_manager::HotkeyManager;
 use crate::tool_window::spawn_open;
 use crate::{app_quit, history_window, settings_window};
@@ -27,6 +28,7 @@ const PAUSE: &str = "pause";
 const HISTORY: &str = "history";
 const ABOUT: &str = "about";
 const QUIT: &str = "quit";
+const UPDATE: &str = "update";
 
 static EN: LazyLock<Map<String, Value>> =
     LazyLock::new(|| dictionary(include_str!("../../ui/src/lib/i18n/en.json")));
@@ -95,7 +97,8 @@ pub fn refresh<R: Runtime>(app: &AppHandle<R>) {
     };
     let vietnamese = vietnamese(app);
     let paused = app.state::<HotkeyManager>().is_paused();
-    match menu(app, vietnamese, paused) {
+    let update = app.state::<UpdateState>().found_version();
+    match menu(app, vietnamese, paused, update.as_deref()) {
         Ok(menu) => {
             if let Err(e) = tray.set_menu(Some(menu)) {
                 tracing::warn!(error = %e, "tray menu not set");
@@ -114,21 +117,44 @@ pub fn refresh<R: Runtime>(app: &AppHandle<R>) {
     }
 }
 
-fn menu<R: Runtime>(app: &AppHandle<R>, vietnamese: bool, paused: bool) -> tauri::Result<Menu<R>> {
-    let item =
-        |id: &str, key: &str| MenuItem::with_id(app, id, text(vietnamese, key), true, None::<&str>);
+/// Shows or hides the tray icon (hidden before the update installer ends the process, so no
+/// dead icon stays behind; shown again if the install did not start).
+pub fn set_visible<R: Runtime>(app: &AppHandle<R>, visible: bool) {
+    if let Some(tray) = app.tray_by_id(TRAY_ID)
+        && let Err(e) = tray.set_visible(visible)
+    {
+        tracing::warn!(error = %e, visible, "tray icon visibility not changed");
+    }
+}
+
+fn menu<R: Runtime>(
+    app: &AppHandle<R>,
+    vietnamese: bool,
+    paused: bool,
+    update: Option<&str>,
+) -> tauri::Result<Menu<R>> {
+    let item = |id: &str, label: String| MenuItem::with_id(app, id, label, true, None::<&str>);
+    let label = |key: &str| text(vietnamese, key);
     let pause = if paused { "tray.resume" } else { "tray.pause" };
-    Menu::with_items(
+    let menu = Menu::with_items(
         app,
         &[
-            &item(SETTINGS, "tray.settings")?,
-            &item(PAUSE, pause)?,
-            &item(HISTORY, "tray.history")?,
-            &item(ABOUT, "tray.about")?,
+            &item(SETTINGS, label("tray.settings"))?,
+            &item(PAUSE, label(pause))?,
+            &item(HISTORY, label("tray.history"))?,
+            &item(ABOUT, label("tray.about"))?,
             &PredefinedMenuItem::separator(app)?,
-            &item(QUIT, "tray.quit")?,
+            &item(QUIT, label("tray.quit"))?,
         ],
-    )
+    )?;
+    if let Some(version) = update {
+        let install = label("tray.update").replace("{version}", version);
+        menu.prepend_items(&[
+            &item(UPDATE, install)?,
+            &PredefinedMenuItem::separator(app)?,
+        ])?;
+    }
+    Ok(menu)
 }
 
 /// The app icon; grey and half transparent while paused.
@@ -159,7 +185,21 @@ fn on_menu<R: Runtime>(app: &AppHandle<R>, id: &str) {
         HISTORY => spawn_open(app, history_window::open),
         ABOUT => spawn_open(app, settings_window::open_about),
         QUIT => app_quit::quit(app),
+        UPDATE => install_update(app),
         _ => {}
+    }
+}
+
+fn install_update<R: Runtime>(app: &AppHandle<R>) {
+    let worker_app = app.clone();
+    let spawned = std::thread::Builder::new()
+        .name("update".into())
+        .spawn(move || {
+            // Logged inside; the tray item stays for another try.
+            let _ = app_updater::install(&worker_app);
+        });
+    if spawned.is_err() {
+        tracing::warn!("update install not started");
     }
 }
 

@@ -26,6 +26,8 @@ tauri-plugin-autostart = "2"
 tauri-plugin-dialog = "2"
 tauri-plugin-global-shortcut = "2.4"
 tauri-plugin-single-instance = "2"
+# OS TLS like the providers' client (no second TLS stack); NSIS updates need no zip.
+tauri-plugin-updater = { version = "2.14", default-features = false, features = ["native-tls", "system-proxy"] }
 tracing.workspace = true
 
 [dev-dependencies]

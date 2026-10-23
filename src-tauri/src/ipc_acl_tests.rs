@@ -45,6 +45,8 @@ const SETTINGS_ONLY: &[&str] = &[
     "running_apps_list",
     "privacy_view",
     "app_info",
+    "update_check",
+    "update_install",
 ];
 
 /// Saved answers (user and AI text): history window only.
@@ -253,7 +255,7 @@ fn rust_only_plugins_grant_nothing_to_windows() {
             include_str!("../capabilities/onboarding.json"),
         ),
     ] {
-        for plugin in ["dialog:", "autostart:", "fs:"] {
+        for plugin in ["dialog:", "autostart:", "fs:", "updater:"] {
             assert!(!json.contains(plugin), "{file} grants {plugin}");
         }
     }

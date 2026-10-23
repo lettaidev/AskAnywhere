@@ -36,8 +36,9 @@ jobs:
 
       - uses: Swatinem/rust-cache@6323deb102c322ba6fcbdcafc7e3dddab59af2b6 # v2.9.2
 
+      # Same as the release workflow: no dependency install scripts run.
       - name: Install JS dependencies
-        run: pnpm install --frozen-lockfile
+        run: pnpm install --frozen-lockfile --ignore-scripts
 
       - name: Audit JS production dependencies
         run: pnpm audit --prod
@@ -54,6 +55,7 @@ jobs:
       - name: Clippy
         run: cargo clippy --workspace --all-targets --locked -- -D warnings
 
+      # Includes the privacy canary (log_privacy_canary_test).
       - name: Rust tests
         run: cargo test --workspace --locked
 
@@ -72,12 +74,18 @@ jobs:
       - name: Build installer
         run: pnpm tauri build -- --locked
 
-      - name: Report installer size
+      # Installer budget: under 15 MB (WebView2 bootstrapper included).
+      - name: Installer size gate
         shell: bash
         run: |
+          limit=$((15 * 1024 * 1024))
           for f in target/release/bundle/nsis/*-setup.exe; do
             size=$(stat -c %s "$f")
             echo "$(basename "$f"): $((size / 1024)) KiB" | tee -a "$GITHUB_STEP_SUMMARY"
+            if [ "$size" -ge "$limit" ]; then
+              echo "::error::$(basename "$f") is over 15 MB"
+              exit 1
+            fi
           done
 
   cargo-deny:

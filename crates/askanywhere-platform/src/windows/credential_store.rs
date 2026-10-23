@@ -7,8 +7,8 @@ use std::io;
 use secrecy::{ExposeSecret, SecretString};
 use windows::Win32::Foundation::ERROR_NOT_FOUND;
 use windows::Win32::Security::Credentials::{
-    CRED_FLAGS, CRED_PERSIST_LOCAL_MACHINE, CRED_TYPE_GENERIC, CREDENTIALW, CredDeleteW, CredFree,
-    CredReadW, CredWriteW,
+    CRED_FLAGS, CRED_PERSIST_LOCAL_MACHINE, CRED_TYPE_GENERIC, CREDENTIALW, CredDeleteW,
+    CredEnumerateW, CredFree, CredReadW, CredWriteW,
 };
 use windows::core::{HSTRING, PWSTR, w};
 use zeroize::Zeroize;
@@ -78,11 +78,55 @@ pub fn delete(name: &str) -> io::Result<()> {
     }
 }
 
+/// Removes every generic credential whose name starts with `prefix`; returns how many.
+pub fn delete_all(prefix: &str) -> io::Result<usize> {
+    let filter = HSTRING::from(format!("{prefix}*"));
+    let mut count = 0u32;
+    let mut list: *mut *mut CREDENTIALW = std::ptr::null_mut();
+    // SAFETY: `filter` is NUL-terminated; on success `list` is a CredEnumerateW allocation of
+    // `count` credential pointers, released by CredFree below.
+    if let Err(e) = unsafe { CredEnumerateW(&filter, None, &mut count, &mut list) } {
+        return if e.code() == ERROR_NOT_FOUND.to_hresult() {
+            Ok(0)
+        } else {
+            Err(e.into())
+        };
+    }
+    // SAFETY: CredEnumerateW succeeded: `list` holds `count` valid credentials. Only the
+    // names are copied; the secrets are wiped before the list is freed.
+    let names: Vec<String> = unsafe {
+        let names = std::slice::from_raw_parts(list, count as usize)
+            .iter()
+            .filter_map(|&c| {
+                let c = &*c;
+                if !c.CredentialBlob.is_null() {
+                    std::ptr::write_bytes(c.CredentialBlob, 0, c.CredentialBlobSize as usize);
+                }
+                (c.Type == CRED_TYPE_GENERIC).then(|| c.TargetName.to_string().ok())?
+            })
+            .collect();
+        CredFree(list.cast());
+        names
+    };
+    // The filter is a wildcard pattern; check the prefix exactly. One failure does not stop
+    // the rest; the first error is returned.
+    let (mut deleted, mut first_error) = (0, None);
+    for name in names.iter().filter(|n| n.starts_with(prefix)) {
+        match delete(name) {
+            Ok(()) => deleted += 1,
+            Err(e) => {
+                first_error.get_or_insert(e);
+            }
+        }
+    }
+    first_error.map_or(Ok(deleted), Err)
+}
+
 #[cfg(test)]
 mod tests {
     use secrecy::{ExposeSecret, SecretString};
 
-    use super::{delete, load, save};
+    use super::{delete, delete_all, load, save};
 
     /// Writes to the real Credential Manager (and removes the entry again):
     /// `cargo test -p askanywhere-platform -- --ignored credential`.
@@ -98,5 +142,21 @@ mod tests {
         delete(&name).unwrap();
         assert!(load(&name).unwrap().is_none());
         delete(&name).unwrap();
+    }
+
+    /// Real Credential Manager: `cargo test -p askanywhere-platform -- --ignored credential`.
+    #[test]
+    #[ignore]
+    fn credential_delete_all_by_prefix() {
+        let prefix = format!("AskAnywhere/test-all/{}/", std::process::id());
+        let other = format!("AskAnywhere/test-other/{}", std::process::id());
+        for name in [format!("{prefix}a"), format!("{prefix}b/c"), other.clone()] {
+            save(&name, &SecretString::from("x".to_owned())).unwrap();
+        }
+        assert_eq!(delete_all(&prefix).unwrap(), 2);
+        assert!(load(&format!("{prefix}a")).unwrap().is_none());
+        assert!(load(&other).unwrap().is_some());
+        assert_eq!(delete_all(&prefix).unwrap(), 0);
+        delete(&other).unwrap();
     }
 }

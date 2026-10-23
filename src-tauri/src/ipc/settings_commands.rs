@@ -64,6 +64,8 @@ pub enum SettingChange {
     /// Keep a local history of answers (turning it off keeps the file; Privacy offers to
     /// delete it).
     HistoryEnabled(bool),
+    /// Look for a new version at start and once a day.
+    UpdateCheck(bool),
 }
 
 #[derive(Serialize)]
@@ -164,7 +166,7 @@ pub fn setting_set<R: Runtime>(
             SettingChange::ShareAppName(on) => s.share_app_name = on,
             SettingChange::CaptureUiaOnly(on) => s.capture_uia_only = on,
             SettingChange::HistoryEnabled(on) => s.history_enabled = on,
-
+            SettingChange::UpdateCheck(on) => s.update_check = on,
             SettingChange::LaunchAtStartup(_) => {}
         }
         Ok(())

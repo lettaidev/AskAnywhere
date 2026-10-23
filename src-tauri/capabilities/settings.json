@@ -30,6 +30,8 @@
     "allow-privacy-view",
     "allow-history-clear",
     "allow-app-info",
+    "allow-update-check",
+    "allow-update-install",
     "core:event:allow-listen",
     "core:event:allow-unlisten"
   ]

@@ -27,6 +27,16 @@ pub fn quit<R: Runtime>(app: &AppHandle<R>) {
 
 fn quit_when_idle<R: Runtime>(app: &AppHandle<R>) {
     tracing::info!("quit requested");
+    if !stop_work(app) {
+        tracing::warn!("capture or paste still running; quitting anyway");
+    }
+    app.exit(0);
+}
+
+/// Pauses the hotkeys (they stay paused), closes the popup and waits up to [`WAIT`] for a
+/// running capture or paste; true once nothing runs. Quit and update install use it. Call
+/// from a worker thread.
+pub fn stop_work<R: Runtime>(app: &AppHandle<R>) -> bool {
     let hotkeys = app.state::<HotkeyManager>();
     // Registration waits for the main thread, which is free here (worker).
     hotkeys.set_paused(app, true);
@@ -45,8 +55,5 @@ fn quit_when_idle<R: Runtime>(app: &AppHandle<R>) {
     while hotkeys.is_busy() && Instant::now() < deadline {
         std::thread::sleep(POLL);
     }
-    if hotkeys.is_busy() {
-        tracing::warn!("capture or paste still running; quitting anyway");
-    }
-    app.exit(0);
+    !hotkeys.is_busy()
 }

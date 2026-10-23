@@ -1,0 +1,159 @@
+name: Release
+
+# A `v*` tag on this (private) repo builds, signs and publishes a release to the public
+# lettaidev/askanywhere-releases repo, where the app's updater reads latest.json.
+# Job `verify` has no secrets. Job `publish` runs only after the owner approves it in the
+# protected `release` environment, which holds every secret:
+#   TAURI_SIGNING_PRIVATE_KEY, TAURI_SIGNING_PRIVATE_KEY_PASSWORD  updater (minisign) key
+#   RELEASES_TOKEN  fine-grained token: contents read/write on askanywhere-releases only
+#   + the Authenticode vendor's secrets (see tools/sign-windows-file.ps1)
+# and the variable ASKANYWHERE_SIGNING_PROVIDER. Steps: docs/deployment-guide.md.
+
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  CARGO_ABOUT_VERSION: "0.9.2"
+
+# Third-party actions are pinned by full commit SHA (supply-chain hardening); tag in comment.
+# No build cache here: a release never restores state written by other workflows.
+jobs:
+  verify:
+    name: Verify (no secrets)
+    runs-on: windows-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: pnpm/action-setup@ea17c68df8912ef543352723c149a84f56e3d413 # v6.1.0
+
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24
+
+      - name: Install Rust toolchain
+        run: rustup toolchain install
+
+      - name: Tag matches the app version
+        shell: bash
+        run: |
+          version=$(cargo metadata --no-deps --format-version 1 --locked | node -e 'let s="";process.stdin.on("data",d=>s+=d).on("end",()=>console.log(JSON.parse(s).packages.find(p=>p.name==="askanywhere").version))')
+          if [ "v$version" != "$GITHUB_REF_NAME" ]; then
+            echo "::error::tag $GITHUB_REF_NAME does not match version $version"
+            exit 1
+          fi
+
+      - name: Install JS dependencies
+        run: pnpm install --frozen-lockfile --ignore-scripts
+
+      - name: UI checks
+        run: |
+          pnpm -C ui check
+          pnpm -C ui test
+
+      - name: Rust checks
+        run: |
+          cargo fmt --all --check
+          cargo clippy --workspace --all-targets --locked -- -D warnings
+          cargo test --workspace --locked
+
+      - name: Unsigned build
+        run: pnpm tauri build -- --locked
+
+  publish:
+    name: Sign and publish
+    needs: verify
+    runs-on: windows-latest
+    timeout-minutes: 60
+    environment: release
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: pnpm/action-setup@ea17c68df8912ef543352723c149a84f56e3d413 # v6.1.0
+
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24
+
+      - name: Install Rust toolchain
+        run: rustup toolchain install
+
+      - name: Install JS dependencies
+        run: pnpm install --frozen-lockfile --ignore-scripts
+
+      - name: Third-party notices (no secrets)
+        run: |
+          cargo install cargo-about --locked --features cli --version $env:CARGO_ABOUT_VERSION
+          node tools/third-party-notices.mjs
+
+      # Every build script, proc-macro and the UI build run here, without any secret.
+      - name: Build (no secrets)
+        run: pnpm tauri build --no-bundle -- --locked
+
+      # Only the bundler and the signing script see the keys: signs the exe and the
+      # installer through tools/sign-windows-file.ps1 (fails closed until a vendor is
+      # configured) and writes the updater signature (*.sig).
+      - name: Sign and bundle
+        env:
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+          ASKANYWHERE_SIGNING_PROVIDER: ${{ vars.ASKANYWHERE_SIGNING_PROVIDER }}
+        run: |
+          $sign = Join-Path $env:GITHUB_WORKSPACE 'tools/sign-windows-file.ps1'
+          $config = @{
+            bundle = @{
+              createUpdaterArtifacts = $true
+              windows = @{
+                signCommand = @{
+                  cmd = 'powershell'
+                  args = @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', $sign, '%1')
+                }
+              }
+            }
+          } | ConvertTo-Json -Depth 6
+          $file = Join-Path $env:RUNNER_TEMP 'tauri.release.conf.json'
+          Set-Content -Path $file -Value $config -Encoding utf8
+          pnpm tauri bundle --bundles nsis --config $file
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: Check signatures and size
+        run: |
+          $setup = Get-ChildItem target/release/bundle/nsis/*-setup.exe | Select-Object -First 1
+          foreach ($f in @('target/release/askanywhere.exe', $setup.FullName)) {
+            $sig = Get-AuthenticodeSignature $f
+            if ($sig.Status -ne 'Valid' -or -not $sig.TimeStamperCertificate) {
+              Write-Error "$f is not validly signed and timestamped ($($sig.Status))"
+              exit 1
+            }
+          }
+          if (-not (Test-Path "$($setup.FullName).sig")) { Write-Error 'updater signature missing'; exit 1 }
+          if ($setup.Length -ge 15MB) { Write-Error "installer is over 15 MB"; exit 1 }
+          "$($setup.Name): $([int]($setup.Length / 1KB)) KiB" >> $env:GITHUB_STEP_SUMMARY
+
+      # latest.json refuses a signature from another key than the one the app embeds, and the
+      # staging key. The release is a draft: installed apps see it only after the owner
+      # publishes it (after the Defender submission).
+      - name: Draft release on askanywhere-releases
+        env:
+          GH_TOKEN: ${{ secrets.RELEASES_TOKEN }}
+        run: |
+          $version = $env:GITHUB_REF_NAME.TrimStart('v')
+          $setup = (Get-ChildItem target/release/bundle/nsis/*-setup.exe | Select-Object -First 1).FullName
+          node tools/write-latest-json.mjs $version $setup latest.json "AskAnywhere $version"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          gh release create $env:GITHUB_REF_NAME --repo lettaidev/askanywhere-releases --draft `
+            --title "AskAnywhere $version" --notes "AskAnywhere $version" `
+            $setup "$setup.sig" latest.json
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }

@@ -236,11 +236,14 @@ fn join(base: &Url, path: &str) -> Url {
     url
 }
 
+/// Start of every API key's credential-store name (uninstall removes them all by it).
+pub const API_KEY_PREFIX: &str = "AskAnywhere/api-key/";
+
 /// Credential-store name of the API key for provider `id` at `origin`
 /// (`http_client_policy::origin`). Binding the key to the origin means a changed base URL
 /// never receives the old key.
 pub fn api_key_name(id: &str, origin: &str) -> String {
-    format!("AskAnywhere/api-key/{id}/{origin}")
+    format!("{API_KEY_PREFIX}{id}/{origin}")
 }
 
 #[cfg(test)]

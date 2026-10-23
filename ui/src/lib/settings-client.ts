@@ -91,7 +91,8 @@ export type SettingChange =
   | { kind: "launchAtStartup"; value: boolean }
   | { kind: "shareAppName"; value: boolean }
   | { kind: "captureUiaOnly"; value: boolean }
-  | { kind: "historyEnabled"; value: boolean };
+  | { kind: "historyEnabled"; value: boolean }
+  | { kind: "updateCheck"; value: boolean };
 
 export const settingsGeneral = () => invoke<GeneralView>("settings_general");
 export const settingSet = (change: SettingChange) => invoke<void>("setting_set", { change });
@@ -202,9 +203,17 @@ export const historyClear = () => invoke<void>("history_clear");
 
 export interface AppInfo {
   version: string;
+  /** Looks for a new version at start and once a day. */
+  updateCheck: boolean;
+  /** A newer version found by the last check. */
+  updateVersion: string | null;
 }
 
 export const appInfo = () => invoke<AppInfo>("app_info");
+/** Checks now; resolves to the newer version, or null when up to date. */
+export const updateCheck = () => invoke<string | null>("update_check");
+/** Installs the found update; the app then closes and restarts, so it only ever rejects. */
+export const updateInstall = () => invoke<void>("update_install");
 
 export const appRulesList = () => invoke<AppRulesView>("app_rules_list");
 export const appRuleSave = (rule: AppRuleInput) => invoke<void>("app_rule_save", { rule });

@@ -50,6 +50,9 @@ pub struct Settings {
     pub history_enabled: bool,
     /// The first-run guide was finished or closed. Not imported.
     pub onboarding_done: bool,
+    /// Look for a new version at start and once a day (fetches only the public update
+    /// manifest). Not imported: this PC's choice.
+    pub update_check: bool,
     /// The single OpenAI-compatible provider of earlier builds: read once, moved into
     /// `providers` by [`Settings::upgrade`], never written back.
     #[serde(skip_serializing)]
@@ -82,6 +85,7 @@ impl Default for Settings {
             capture_uia_only: false,
             history_enabled: false,
             onboarding_done: false,
+            update_check: true,
             provider: None,
         }
     }

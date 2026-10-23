@@ -127,6 +127,7 @@ mod tests {
         other.capture_uia_only = true;
         other.history_enabled = true;
         other.onboarding_done = true;
+        other.update_check = false;
         let mut json: serde_json::Value = serde_json::from_slice(&export(&other)).unwrap();
         // An edited file: a path instead of an exe name is dropped on parse, and a rule
         // that unblocks a password manager is not taken.
@@ -147,6 +148,7 @@ mod tests {
         assert!(current.capture_uia_only);
         assert!(!current.history_enabled, "a file never turns history on");
         assert!(!current.onboarding_done);
+        assert!(current.update_check, "a file never turns update checks off");
         // A file never switches "UI Automation only" off.
         let mut lax = Settings::default();
         lax.capture_uia_only = false;
