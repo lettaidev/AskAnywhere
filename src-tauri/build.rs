@@ -38,7 +38,6 @@ const APP_COMMANDS: &[&str] = &[
     "app_rule_reset",
     "running_apps_list",
     "privacy_view",
-    "clipboard_consent",
 ];
 
 fn main() {

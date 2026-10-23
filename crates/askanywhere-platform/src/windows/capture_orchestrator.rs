@@ -1,5 +1,6 @@
 //! Decides how a selection is captured: safety checks, then UI Automation (unless the app's
-//! rule says clipboard only), then the clipboard if the user allows it. Per-app knowledge
+//! rule says clipboard only), then Ctrl+C unless the rule or the user says UI Automation
+//! only. The hotkey press is the user's go-ahead, so nothing is asked first. Per-app knowledge
 //! comes in as the `CaptureStrategy` from the app rules, never from the clipboard code.
 
 use crate::capture::{CaptureMethod, CaptureResult, CaptureStrategy, Captured, UnsupportedReason};
@@ -20,18 +21,11 @@ impl CaptureOrchestrator {
         self.uia.warm_up();
     }
 
-    /// Captures the selection in `target`. `clipboard_allowed: false` stops before Ctrl+C
-    /// (the user has not agreed to clipboard history keeping the copy). Blocks for up to
-    /// ~3.5 s in the worst case (UIA deadline + clipboard waits), usually far less; never call
-    /// it on the UI thread.
-    pub fn capture(
-        &self,
-        target: &TargetWindow,
-        strategy: CaptureStrategy,
-        clipboard_allowed: bool,
-    ) -> Captured {
+    /// Captures the selection in `target`. Blocks for up to ~3.5 s in the worst case (UIA
+    /// deadline + clipboard waits), usually far less; never call it on the UI thread.
+    pub fn capture(&self, target: &TargetWindow, strategy: CaptureStrategy) -> Captured {
         let mut grid_cell = None;
-        let result = self.read(target, strategy, clipboard_allowed, &mut grid_cell);
+        let result = self.read(target, strategy, &mut grid_cell);
         Captured { result, grid_cell }
     }
 
@@ -39,7 +33,6 @@ impl CaptureOrchestrator {
         &self,
         target: &TargetWindow,
         strategy: CaptureStrategy,
-        clipboard_allowed: bool,
         grid_cell: &mut Option<bool>,
     ) -> CaptureResult {
         let unsupported = CaptureResult::Unsupported;
@@ -69,9 +62,7 @@ impl CaptureOrchestrator {
         if strategy == CaptureStrategy::UiaOnly {
             return CaptureResult::Empty;
         }
-        if !clipboard_allowed {
-            return unsupported(UnsupportedReason::ClipboardConsent);
-        }
+
         // Terminals copy with Ctrl+Shift+C: Ctrl+C there would interrupt the running program.
         let ctrl_shift = target.is_terminal || strategy == CaptureStrategy::ClipboardCtrlShiftC;
         clipboard_capture::capture(target, ctrl_shift)

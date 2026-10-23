@@ -7,7 +7,7 @@ pub mod capture_orchestrator;
 pub mod caret_locator;
 pub mod clipboard_access;
 pub mod clipboard_capture;
-pub mod clipboard_history_settings;
+
 pub mod clipboard_html_format;
 pub mod clipboard_owner_window;
 pub mod clipboard_paste;

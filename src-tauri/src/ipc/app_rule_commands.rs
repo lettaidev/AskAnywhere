@@ -9,7 +9,7 @@ use askanywhere_core::app_rules::{
     self, AppRule, CaptureStrategy, NewlineKey, PasteFormat, RiskClass,
     builtin_app_presets::PRESETS,
 };
-use askanywhere_platform::windows::{clipboard_history_settings, running_apps};
+use askanywhere_platform::windows::running_apps;
 use serde::{Deserialize, Serialize};
 use tauri::{AppHandle, Manager, Runtime};
 
@@ -67,12 +67,6 @@ pub struct RunningAppView {
 pub struct PrivacyView {
     share_app_name: bool,
     capture_uia_only: bool,
-    /// Windows clipboard history (Win+V) is on.
-    clipboard_history: bool,
-    /// Windows syncs copied text to the user's other devices.
-    clipboard_cloud_sync: bool,
-    /// The user agreed to Ctrl+C capture while history or sync is on.
-    clipboard_history_ack: bool,
     read_only: bool,
 }
 
@@ -167,13 +161,9 @@ pub fn privacy_view<R: Runtime>(app: AppHandle<R>) -> Result<PrivacyView, &'stat
     let services = app.state::<AppServices>();
     let store = services.settings().ok_or("settingsUnavailable")?;
     let settings = store.get();
-    let windows = clipboard_history_settings::read();
     Ok(PrivacyView {
         share_app_name: settings.share_app_name,
         capture_uia_only: settings.capture_uia_only,
-        clipboard_history: windows.history,
-        clipboard_cloud_sync: windows.cloud_sync,
-        clipboard_history_ack: settings.clipboard_history_ack,
         read_only: store.read_only().is_some(),
     })
 }

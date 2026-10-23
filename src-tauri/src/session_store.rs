@@ -128,16 +128,9 @@ impl SessionStore {
         self.orchestrator.warm_up();
     }
 
-    /// Captures the selection in `target` (no Ctrl+C unless `clipboard_allowed`); blocks, so
-    /// only call it from a worker thread.
-    pub fn capture(
-        &self,
-        target: &TargetWindow,
-        strategy: CaptureStrategy,
-        clipboard_allowed: bool,
-    ) -> Captured {
-        self.orchestrator
-            .capture(target, strategy, clipboard_allowed)
+    /// Captures the selection in `target`; blocks, so only call it from a worker thread.
+    pub fn capture(&self, target: &TargetWindow, strategy: CaptureStrategy) -> Captured {
+        self.orchestrator.capture(target, strategy)
     }
 
     /// Session `id` starts capturing from `target`, with its app's rule and pinned commands.
@@ -183,17 +176,6 @@ impl SessionStore {
         if let Some(mut session) = self.inner.lock().take() {
             session.cancel_request();
         }
-    }
-
-    /// Session `id` is open and waiting for the clipboard-history answer.
-    pub fn asks_clipboard_consent(&self, id: u64) -> bool {
-        self.with(id, |s| {
-            s.capture
-                == Some(CaptureResult::Unsupported(
-                    UnsupportedReason::ClipboardConsent,
-                ))
-        })
-        .unwrap_or(false)
     }
 
     pub fn current_id(&self) -> Option<u64> {

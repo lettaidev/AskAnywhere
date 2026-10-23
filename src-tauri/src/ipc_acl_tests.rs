@@ -18,7 +18,6 @@ const POPUP_ONLY: &[&str] = &[
     "provider_status",
     "open_settings",
     "open_link",
-    "clipboard_consent",
 ];
 
 /// Commands that change providers, keys, preferences, the hotkey or the command list, and

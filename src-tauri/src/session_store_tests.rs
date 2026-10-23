@@ -400,16 +400,6 @@ fn rich_replace_inside_a_paragraph_does_not_add_one() {
 }
 
 #[test]
-fn clipboard_consent_answer_only_for_a_session_that_asks() {
-    let asking = CaptureResult::Unsupported(UnsupportedReason::ClipboardConsent);
-    let store = ready("chrome.exe", asking);
-    assert!(store.asks_clipboard_consent(1));
-    assert!(!store.asks_clipboard_consent(2));
-    let store = ready("Notepad.exe", selected("x"));
-    assert!(!store.asks_clipboard_consent(1));
-}
-
-#[test]
 fn replacing_a_whole_paragraph_keeps_its_paragraph_mark() {
     let store = ready("WINWORD.EXE", selected("toi di hoc\r"));
     answer(&store, "Tôi đi học\n");

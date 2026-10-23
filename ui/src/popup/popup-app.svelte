@@ -5,7 +5,7 @@
   import { keyAction } from "../lib/popup-keymap";
   import { applyPrefs, uiPrefs } from "../lib/ui-prefs";
   import ClickToFocusHint from "./click-to-focus-hint.svelte";
-  import ClipboardConsent from "./clipboard-consent.svelte";
+
   import CommandList from "./command-list.svelte";
   import { reportFirstFrame } from "./popup-frame-report";
   import { PopupSession } from "./popup-session.svelte";
@@ -164,9 +164,7 @@
     </section>
   {:else if view}
     <SelectionPreview {view} />
-    {#if view.captureDetail === "clipboardConsent"}
-      <ClipboardConsent onanswer={(uiaOnly) => session.answerConsent(uiaOnly)} />
-    {/if}
+
     {#if !view.locked}
       {#if session.state === "ready"}
         <CommandList

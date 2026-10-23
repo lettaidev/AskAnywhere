@@ -13,9 +13,7 @@ use askanywhere_core::command_catalog;
 use askanywhere_core::settings::{Settings, SettingsStore};
 use askanywhere_platform::capture::{CaptureResult, CaptureStrategy, Captured, UnsupportedReason};
 use askanywhere_platform::target_window::TargetWindow;
-use askanywhere_platform::windows::{
-    capture_key_guard, caret_locator, clipboard_history_settings, target_window_info,
-};
+use askanywhere_platform::windows::{capture_key_guard, caret_locator, target_window_info};
 use tauri::{AppHandle, Manager, Runtime};
 
 use crate::app_state::AppServices;
@@ -85,7 +83,6 @@ pub fn start<R: Runtime>(app: &AppHandle<R>, token: WorkToken, command: Option<S
     } else {
         rule.capture_strategy
     };
-    let consented = settings.clipboard_history_ack;
 
     let worker_app = app.clone();
     let worker_command = command.clone();
@@ -94,11 +91,7 @@ pub fn start<R: Runtime>(app: &AppHandle<R>, token: WorkToken, command: Option<S
         .spawn(move || {
             let started = Instant::now();
             let state = worker_app.state::<SessionStore>();
-            let read = || {
-                // Asked once: Ctrl+C would put the selection into clipboard history.
-                let allowed = consented || !clipboard_history_settings::read().keeps_copies();
-                state.capture(&target, strategy, allowed)
-            };
+            let read = || state.capture(&target, strategy);
             let captured = catch_unwind(AssertUnwindSafe(read))
                 .unwrap_or_else(|_| CaptureResult::Empty.into());
             let main_app = worker_app.clone();

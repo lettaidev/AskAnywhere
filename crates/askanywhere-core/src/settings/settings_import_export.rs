@@ -116,7 +116,7 @@ mod tests {
     }
 
     #[test]
-    fn app_rules_and_privacy_choices_import_but_not_the_clipboard_consent() {
+    fn app_rules_and_privacy_choices_import_safely() {
         use crate::app_rules::{AppRuleOverride, NewlineKey};
         let mut other = Settings::default();
         let enter = AppRuleOverride {
@@ -125,7 +125,6 @@ mod tests {
         };
         other.app_rules.insert("zalo.exe".into(), enter.clone());
         other.capture_uia_only = true;
-        other.clipboard_history_ack = true;
         let mut json: serde_json::Value = serde_json::from_slice(&export(&other)).unwrap();
         // An edited file: a path instead of an exe name is dropped on parse, and a rule
         // that unblocks a password manager is not taken.
@@ -144,7 +143,6 @@ mod tests {
             ["telegram.exe", "zalo.exe"]
         );
         assert!(current.capture_uia_only);
-        assert!(!current.clipboard_history_ack, "consent is never imported");
         // A file never switches "UI Automation only" off.
         let mut lax = Settings::default();
         lax.capture_uia_only = false;

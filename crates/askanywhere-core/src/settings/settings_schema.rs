@@ -45,9 +45,6 @@ pub struct Settings {
     /// Read selections through UI Automation only, never by sending Ctrl+C (more private:
     /// nothing reaches clipboard history; fewer apps work).
     pub capture_uia_only: bool,
-    /// The user agreed to Ctrl+C capture while Windows clipboard history or cloud sync is on.
-    /// Not imported: it is this user's consent on this PC.
-    pub clipboard_history_ack: bool,
     /// The single OpenAI-compatible provider of earlier builds: read once, moved into
     /// `providers` by [`Settings::upgrade`], never written back.
     #[serde(skip_serializing)]
@@ -78,7 +75,6 @@ impl Default for Settings {
             share_app_name: true,
             app_rules: AppRuleOverrides::new(),
             capture_uia_only: false,
-            clipboard_history_ack: false,
             provider: None,
         }
     }

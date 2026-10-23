@@ -59,8 +59,6 @@ pub enum SettingChange {
     ShareAppName(bool),
     /// Read selections through UI Automation only (no Ctrl+C).
     CaptureUiaOnly(bool),
-    /// Consent to Ctrl+C capture while clipboard history is on (false: ask again).
-    ClipboardHistoryAck(bool),
 }
 
 #[derive(Serialize)]
@@ -157,7 +155,7 @@ pub fn setting_set<R: Runtime>(
             SettingChange::MaxInputChars(_) => return Err("outOfRange"),
             SettingChange::ShareAppName(on) => s.share_app_name = on,
             SettingChange::CaptureUiaOnly(on) => s.capture_uia_only = on,
-            SettingChange::ClipboardHistoryAck(on) => s.clipboard_history_ack = on,
+
             SettingChange::LaunchAtStartup(_) => {}
         }
         Ok(())

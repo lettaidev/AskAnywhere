@@ -187,7 +187,6 @@ pub fn describe(result: &CaptureResult) -> (&'static str, Option<&'static str>) 
                 UnsupportedReason::Elevated => "elevated",
                 UnsupportedReason::PasswordField => "passwordField",
                 UnsupportedReason::ClipboardUnsafe => "clipboardUnsafe",
-                UnsupportedReason::ClipboardConsent => "clipboardConsent",
             }),
         ),
     }

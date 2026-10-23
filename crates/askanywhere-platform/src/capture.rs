@@ -23,9 +23,6 @@ pub enum UnsupportedReason {
     /// The clipboard could not be saved safely (owner hung, too large, too slow), so
     /// sending Ctrl+C could lose the user's clipboard.
     ClipboardUnsafe,
-    /// Reading needs Ctrl+C, but Windows clipboard history or cloud sync would keep the copy
-    /// and the user has not agreed to that yet. Nothing was sent.
-    ClipboardConsent,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]

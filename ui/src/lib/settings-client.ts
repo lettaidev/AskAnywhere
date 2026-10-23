@@ -88,8 +88,7 @@ export type SettingChange =
   | { kind: "maxInputChars"; value: number }
   | { kind: "launchAtStartup"; value: boolean }
   | { kind: "shareAppName"; value: boolean }
-  | { kind: "captureUiaOnly"; value: boolean }
-  | { kind: "clipboardHistoryAck"; value: boolean };
+  | { kind: "captureUiaOnly"; value: boolean };
 
 export const settingsGeneral = () => invoke<GeneralView>("settings_general");
 export const settingSet = (change: SettingChange) => invoke<void>("setting_set", { change });
@@ -189,9 +188,6 @@ export interface RunningApp {
 export interface PrivacyView {
   shareAppName: boolean;
   captureUiaOnly: boolean;
-  clipboardHistory: boolean;
-  clipboardCloudSync: boolean;
-  clipboardHistoryAck: boolean;
   readOnly: boolean;
 }
 

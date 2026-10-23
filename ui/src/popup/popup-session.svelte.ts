@@ -157,10 +157,6 @@ export class PopupSession {
     this.call(ipc.apply(this.id, action));
   }
 
-  /** The clipboard-history question: allow copying, or never copy (UI Automation only). */
-  answerConsent(uiaOnly: boolean) {
-    this.call(ipc.clipboardConsent(this.id, uiaOnly));
-  }
 
   close() {
     void ipc.closePopup(this.id).catch((error: unknown) => console.error("close failed", error));
