@@ -8,7 +8,9 @@ Status: **pre-alpha** — the core loop works (capture → your AI provider → 
 Replace / Insert below / Copy). Providers (any OpenAI- or Anthropic-compatible server, cloud or
 local, key optional), commands (edit, reorder, custom, own hotkeys), per-app rules, privacy,
 hotkey, language, theme and export/import live in the settings window (popup → Settings or
-Ctrl+,). Tray and onboarding are next. See
+Ctrl+,, or the tray icon). The tray has Pause/Resume, History (opt-in, encrypted, off by
+default), About and Quit; a first-run guide sets up the provider. Auto-update comes with the
+release pipeline. See
 [development roadmap](docs/development-roadmap.md).
 
 ## Stack
@@ -19,7 +21,7 @@ Tauri 2 · Rust (cargo workspace) · Svelte 5 + Vite + TypeScript · pnpm. Windo
 crates/askanywhere-core/      platform-agnostic logic (never depends on windows/tauri)
 crates/askanywhere-platform/  OS integration (Windows impl under src/windows/)
 src-tauri/                    app shell: windows, IPC commands + capabilities, plugins
-ui/                           Svelte UI (popup, settings window; onboarding/history later)
+ui/                           Svelte UI (popup, settings, history, first-run guide windows)
 docs/                         architecture, standards, roadmap, app compatibility matrix
 ```
 

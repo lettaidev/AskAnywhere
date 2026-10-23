@@ -2,8 +2,9 @@
 
 Status: hotkey → capture → popup → AI answer (any number of providers in OpenAI- or
 Anthropic-compatible format, set up in the settings window) → Replace / Insert below / Copy
-works end to end, with per-app rules, command hotkeys and privacy settings; tray, onboarding
-and history come later. Sections marked _(planned)_ describe the target design from the v1
+works end to end, with per-app rules, command hotkeys, privacy settings, a tray menu (pause,
+Quit), a first-run guide and an opt-in encrypted history. Sections marked _(planned)_
+describe the target design from the v1
 plan and are not implemented yet.
 
 ## Process & crates
@@ -19,17 +20,26 @@ ui/ (Svelte, in WebView2) ──IPC (per-window capabilities)──► src-tauri
 
 | Crate | Owns | Must not |
 |---|---|---|
-| `askanywhere-core` | redaction (`SensitiveText`), logging, settings store + export/import, app rules (presets + user overrides), built-in commands + user command catalog, prompt builder, providers (OpenAI Chat + Anthropic Messages protocols over one stream driver, HTTP policy, SSE), session state table, Markdown → plain text and → sanitized HTML; _(planned)_ history | depend on `windows` or `tauri` (CI-enforced) |
-| `askanywhere-platform` | `ffi_guard!`, DLL hardening, target window identity + friendly app name, running apps, capture orchestrator (UIA worker pool, grid-cell detection, clipboard capture, clipboard-history check), clipboard snapshot/restore + owner window (delayed rendering), paste, keyboard input + capture key guard, caret, credential store, durable file replace, foreground watch, browser launcher, WebView2 crash watch | contain product logic |
-| `src-tauri` | windows, plugins, IPC commands + capabilities, navigation guard, hotkey manager (busy/stuck rules, hotkey change, command hotkeys), capture/paste flows, session store + answer stream, provider setup/admin, settings admin + window, popup recovery; _(planned)_ tray | contain Win32 calls |
+| `askanywhere-core` | redaction (`SensitiveText`), logging, settings store + export/import, app rules (presets + user overrides), built-in commands + user command catalog, prompt builder, providers (OpenAI Chat + Anthropic Messages protocols over one stream driver, HTTP policy, SSE), session state table, Markdown → plain text and → sanitized HTML, answer history store (encryption injected) | depend on `windows` or `tauri` (CI-enforced) |
+| `askanywhere-platform` | `ffi_guard!`, DLL hardening, target window identity + friendly app name, running apps, capture orchestrator (UIA worker pool, grid-cell detection, clipboard capture), DPAPI, Windows display language, clipboard snapshot/restore + owner window (delayed rendering), paste, keyboard input + capture key guard, caret, credential store, durable file replace, foreground watch, browser launcher, WebView2 crash watch | contain product logic |
+| `src-tauri` | windows, plugins, IPC commands + capabilities, navigation guard, hotkey manager (busy/stuck rules, hotkey change, command hotkeys), capture/paste flows, session store + answer stream, provider setup/admin, settings admin + window, popup recovery, tray menu + pause + Quit, history and first-run windows, answer history recording | contain Win32 calls |
 
 ## Windows
 
 | Label | Created | Notes |
 |---|---|---|
 | `popup` | at startup from `tauri.conf.json`, hidden | `visible:false`, native title bar (no max/min), no taskbar, always-on-top, `focus:false`; pre-warmed for < 200 ms show |
-| `settings` | on demand (popup setup prompt, Settings link, Ctrl+,), destroyed on close | tabs General / AI / Commands / Apps / Privacy / Advanced; capability `settings.json` grants provider, preference, hotkey, command-list, app-rule, privacy and export/import commands, no session commands |
-| `onboarding`, `history` | _(planned)_ on demand | each gets its own capability file |
+| `settings` | on demand (tray left-click / Settings, popup setup prompt, Ctrl+,; tray About → `#about`), destroyed on close | tabs General / AI / Commands / Apps / Privacy / Advanced / About; capability `settings.json` grants provider, preference, hotkey, command-list, app-rule, privacy, export/import, `app_info` and `history_clear` (removes, never shows) commands; no session or history-reading commands |
+| `history` | on demand (tray → History), destroyed on close | list/search (previews), full entry, copy again, delete, delete all; capability `history.json` grants only the history commands |
+| `onboarding` | at start while the guide was never finished/closed, no provider exists and settings are writable; destroyed on close (closing = done) | welcome → provider form (shared) + Gemini free-key link → hotkey → try it in Notepad (ticks on `onboarding:try-it-done`, sent after a real paste/copy, no text) → done; capability `onboarding.json` grants provider list/save/test, `settings_general`, `open_link`, closing itself |
+
+Tray (`tray_menu.rs`): Settings · Pause/Resume · History · About · Quit, left-click = Settings.
+Labels come from the UI's own `en.json`/`vi.json` (`tray.*`), language = setting or Windows
+display language, rebuilt by `settings_admin::applied`. Pause unregisters every hotkey
+(main + command) on a worker (registration needs the main thread) and greys the icon; it is
+not persisted. Quit pauses, closes the popup session, waits up to 5 s while a capture or
+paste (clipboard restore included) holds the work token, then exits. Without a tray icon the
+app falls back to the default hotkey if the saved one cannot be registered.
 
 ## Security baseline
 
@@ -163,7 +173,15 @@ popup never shows previous content.
 - App rules (`settings.app_rules`, lowercase exe → changed fields only: kind of app,
   new-line key, capture method, paste format, blocked, pinned commands); the Apps tab lists
   presets and the user's apps (running-app picker, names only). Up to 200 apps, 9 pins.
-- Privacy: `share_app_name`, `capture_uia_only` (an import can turn it on, never off).
+- Privacy: `share_app_name`, `capture_uia_only` (an import can turn it on, never off),
+  `history_enabled` (default off; never imported).
+- `onboarding_done` (never imported): the first-run guide was finished or closed.
+- History (`history.jsonl` in the non-roaming local app data folder): one line per answer,
+  `<random id>:<base64(DPAPI user scope + app entropy (JSON entry))>`; entry = time, friendly
+  app name, command id, typed prompt/follow-up, selection, answer. Written after an answer
+  finishes, only while enabled; at 1 100 lines the newest 1 000 are rewritten through a temp
+  file + atomic replace; unreadable lines are skipped; Delete all removes the file; turning
+  history off offers to delete it.
 - Preferences: `ai_rules` (`None` = shipped), `hotkey` (`None` = default; Ctrl or Alt
   required), `language` (system/vi/en), `theme` (system/light/dark, `data-theme` on both
   windows), `max_input_chars`, `close_on_blur`. Every settings-window change emits

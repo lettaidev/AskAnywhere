@@ -11,7 +11,7 @@ incl. buffer, no hard deadline). macOS follows as a separate plan.
 | 4 | Providers and secrets | 5d | In progress (built; manual round pending) |
 | 5 | Commands and settings — **Beta-0 cut** (unsigned private beta) | 5d | In progress (built; manual round + tester distribution pending) |
 | 6 | Context and per-app rules | 6d | In progress (built; manual round pending) |
-| 7 | Product shell (tray, onboarding, history, updater, About) | 5d | Pending |
+| 7 | Product shell (tray, pause, Quit, onboarding, history, About) | 4d | Done 2026-10-23 (updater + license list moved to phase 8) |
 | 8 | Hardening and release (signed) | 9d | Pending |
 
 ## Gates & open decisions

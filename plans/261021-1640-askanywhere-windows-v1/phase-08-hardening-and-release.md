@@ -14,6 +14,9 @@ Close every §8 edge case plus lifecycle cases, deferred spike items (Win10, ful
 
 ## Requirements
 - Functional: all edge/lifecycle situations handled with gentle notices; release artifacts Authenticode-signed + updater-signed; uninstall removes data and keys.
+- Moved from phase 7 (2026-10-23, user):
+  - **Auto-updater**: `tauri-plugin-updater`, check at start + every 24 h (toggle); "Install & restart" from tray; waits until no capture/paste is running. Endpoint `https://github.com/<owner>/askanywhere-releases/releases/latest/download/latest.json`; production keypair generated offline (private key backed up in two places, rotation runbook in `docs/deployment-guide.md`); separate staging keypair; dry run vX → vX+1. Update check sends no user data. [RT-1][RT-14]
+  - **Third-party license list** for About, generated in the release build (`cargo-about` + `license-checker`).
 - Non-functional: §7 targets verified; installer <15 MB enforced in CI.
 
 ## Architecture
