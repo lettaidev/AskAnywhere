@@ -58,7 +58,7 @@ Phase 2 = two timeboxed gates: **2a UI** (Tauri vs Slint) and **2b capture** (pe
 | 3 | [Core loop](./phase-03-core-loop.md) | 2 (both gates pass) | 8d | In progress — live API (DeepSeek, OpenAI format) PASS; GUI manual round + Ollama run pending ([test report](./reports/phase-03-live-api-integration-test-report.md)) |
 | 4 | [Providers and secrets](./phase-04-providers-and-secrets.md) | 3 | 5d | In progress — built; automated + live DeepSeek (both formats) PASS; GUI manual round + local server run pending ([test report](./reports/phase-04-provider-integration-test-report.md)) |
 | 5 | [Commands and settings](./phase-05-commands-and-settings.md) — **Beta-0 cut** | 4 | 5d | In progress — built; automated PASS, unsigned installer 2.3 MB built; GUI round, RAM check + tester distribution pending ([test report](./reports/phase-05-commands-settings-test-report.md), [Beta-0 checklist](./reports/beta-0-private-beta-checklist-report.md)) |
-| 6 | [Context and per-app rules](./phase-06-context-and-per-app-rules.md) | 3, 5 | 6d | Pending |
+| 6 | [Context and per-app rules](./phase-06-context-and-per-app-rules.md) | 3, 5 | 6d | In progress — built; automated PASS; GUI manual round pending ([test report](./reports/phase-06-context-per-app-rules-test-report.md)) |
 | 7 | [Product shell](./phase-07-product-shell.md) | 4, 5, 6 | 5d | Pending |
 | 8 | [Hardening and release](./phase-08-hardening-and-release.md) | all | 9d | Pending |
 

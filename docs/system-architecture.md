@@ -2,8 +2,9 @@
 
 Status: hotkey → capture → popup → AI answer (any number of providers in OpenAI- or
 Anthropic-compatible format, set up in the settings window) → Replace / Insert below / Copy
-works end to end; the other settings tabs and tray come later. Sections marked _(planned)_
-describe the target design from the v1 plan and are not implemented yet.
+works end to end, with per-app rules, command hotkeys and privacy settings; tray, onboarding
+and history come later. Sections marked _(planned)_ describe the target design from the v1
+plan and are not implemented yet.
 
 ## Process & crates
 
@@ -18,16 +19,16 @@ ui/ (Svelte, in WebView2) ──IPC (per-window capabilities)──► src-tauri
 
 | Crate | Owns | Must not |
 |---|---|---|
-| `askanywhere-core` | redaction (`SensitiveText`), logging, settings store + export/import, app rules, built-in commands + user command catalog, prompt builder, providers (OpenAI Chat + Anthropic Messages protocols over one stream driver, HTTP policy, SSE), session state table, Markdown → plain text; _(planned)_ history | depend on `windows` or `tauri` (CI-enforced) |
-| `askanywhere-platform` | `ffi_guard!`, DLL hardening, target window identity, capture orchestrator (UIA worker pool, clipboard capture), clipboard snapshot/restore + owner window (delayed rendering), paste, keyboard input + capture key guard, caret, credential store, durable file replace, foreground watch, browser launcher, WebView2 crash watch | contain product logic |
-| `src-tauri` | windows, plugins, IPC commands + capabilities, navigation guard, hotkey manager (busy/stuck rules, hotkey change), capture/paste flows, session store + answer stream, provider setup/admin, settings admin + window, popup recovery; _(planned)_ tray | contain Win32 calls |
+| `askanywhere-core` | redaction (`SensitiveText`), logging, settings store + export/import, app rules (presets + user overrides), built-in commands + user command catalog, prompt builder, providers (OpenAI Chat + Anthropic Messages protocols over one stream driver, HTTP policy, SSE), session state table, Markdown → plain text and → sanitized HTML; _(planned)_ history | depend on `windows` or `tauri` (CI-enforced) |
+| `askanywhere-platform` | `ffi_guard!`, DLL hardening, target window identity + friendly app name, running apps, capture orchestrator (UIA worker pool, grid-cell detection, clipboard capture, clipboard-history check), clipboard snapshot/restore + owner window (delayed rendering), paste, keyboard input + capture key guard, caret, credential store, durable file replace, foreground watch, browser launcher, WebView2 crash watch | contain product logic |
+| `src-tauri` | windows, plugins, IPC commands + capabilities, navigation guard, hotkey manager (busy/stuck rules, hotkey change, command hotkeys), capture/paste flows, session store + answer stream, provider setup/admin, settings admin + window, popup recovery; _(planned)_ tray | contain Win32 calls |
 
 ## Windows
 
 | Label | Created | Notes |
 |---|---|---|
 | `popup` | at startup from `tauri.conf.json`, hidden | `visible:false`, native title bar (no max/min), no taskbar, always-on-top, `focus:false`; pre-warmed for < 200 ms show |
-| `settings` | on demand (popup setup prompt, Settings link, Ctrl+,), destroyed on close | tabs General / AI / Commands / Advanced; capability `settings.json` grants provider, preference, hotkey, command-list and export/import commands, no session commands |
+| `settings` | on demand (popup setup prompt, Settings link, Ctrl+,), destroyed on close | tabs General / AI / Commands / Apps / Privacy / Advanced; capability `settings.json` grants provider, preference, hotkey, command-list, app-rule, privacy and export/import commands, no session commands |
 | `onboarding`, `history` | _(planned)_ on demand | each gets its own capability file |
 
 ## Security baseline
@@ -66,25 +67,35 @@ Tauri path APIs so the NSIS uninstaller can remove them.
 
 ## Main flow
 
-1. **Hotkey** (default `Ctrl+Alt+Space`, changeable without restart; main thread): ignored while a capture/paste runs (released
+1. **Hotkey** (default `Ctrl+Alt+Space`, changeable without restart; or a command's own
+   hotkey; main thread): ignored while a capture/paste runs (released
    after 10 s as stuck; run tokens stop a late run from touching a newer one) or while the
    popup page is not loaded. Record the target (foreground hwnd + pid + start time, Store-app
-   content pid, elevation, terminal, password edit), resolve its app rule, arm the key guard
-   (low-level hook swallows typed keys until the popup has focus), show the popup without
-   activation at the caret (else cursor). Password managers (rule `blocked`) get a notice only:
-   no key is sent, nothing is read.
+   content pid, exe + friendly name from its version info, elevation, terminal, password
+   edit), resolve its app rule (built-in preset by exe name, the user's changes field by
+   field on top; console windows stay terminals), arm the key guard (low-level hook swallows
+   typed keys until the popup has focus), show the popup without activation at the caret
+   (else cursor). Blocked apps (password managers, the user's blocklist) get a notice only:
+   no key is sent, nothing is read, a command hotkey does nothing.
 2. **Capture** (worker): elevated / password field → unsupported. UIA on a replaceable worker
    (400 ms deadline, 60 s per-app cool-down) unless the rule says clipboard only
-   (Chromium/Electron/Qt chat apps, VS Code, new Outlook). Fallback: modifiers released →
+   (Chromium/Electron/Qt chat apps, VS Code, new Outlook); UIA also reports whether focus is
+   on a grid cell that is not being edited (Excel "Ready" mode). "UI Automation only"
+   (Privacy) never goes further. Before the first Ctrl+C while Windows clipboard history or
+   cloud sync is on, the user is asked (nothing copied yet; allow → press the hotkey again,
+   or switch to UI Automation only). Fallback: modifiers released →
    whitelisted clipboard snapshot (500 ms, hung-owner and 64 MB checks) → one `SendInput`
    Ctrl+C (Ctrl+Shift+C in terminals) → copy must come from the target → restore while the
    copy is still the target's. Text over the input limit (20 000 characters by default,
    1 000–100 000 in Advanced) is cut (popup warns).
 3. **Ready** (main thread): store the result in the session, activate the popup (verified),
-   disarm the key guard. Empty selection → "ask anything" (commands off).
+   disarm the key guard. Empty selection → "ask anything" (commands off). The app's pinned
+   commands are listed first, keeping their global Alt+N numbers. A command hotkey starts its
+   command now (Enter still applies).
 4. **Request** (async task): command (Alt+1..9 = first nine commands that are on, in the
    user's order) or prompt → `prompt_builder` (user-editable rules + the fixed "text is data"
-   rule + command instruction + optional answer language + app name; user text inside
+   rule + command instruction + optional answer language + the app's friendly name, never a
+   window title or URL, unless turned off in Privacy; user text inside
    `<text-{nonce}>` markers) →
    provider of the command (per-command choice, else the default provider; regenerate and
    follow-ups keep it) → `Provider::stream` in its API format: OpenAI Chat
@@ -108,6 +119,14 @@ Tauri path APIs so the NSIS uninstaller can remove them.
    comes back with the answer and a notice. Terminals and administrator apps are Copy-only.
    If the user went back to the app while the popup was open, Replace copies instead (the
    selection may have changed). Nothing selected → Insert below pastes at the caret.
+   Apps whose rule pastes rich text (Word, Outlook) get sanitized HTML next to the plain
+   text for generated answers (allowlisted tags only; typed HTML stays visible text; no
+   images; a link only if its exact URL was in the user's own text). A selection holding an
+   embedded object (U+FFFC) refuses Replace (Insert below / Copy still work); a selection
+   ending with a paragraph mark is replaced with text ending in one (not in chat apps). In a
+   grid cell that is not being edited (or in Excel when UI Automation cannot tell), a
+   result with line breaks or tabs, or one that starts like a formula, is not pasted and
+   Insert below is off. Built-in terminal apps stay Copy-only whatever the user's rule says.
 6. **Copy**: ordinary clipboard write (no restore), popup hides.
 
 ## Session state machine
@@ -137,8 +156,15 @@ popup never shows previous content.
 - Commands (`settings.commands`, `command_catalog`): the 9 built-ins stored as overrides by id
   (unset field = shipped text, so later fixes arrive; off, never deleted) plus custom
   commands (`custom-<random>`); list order = Alt+N order; built-ins missing from the list are
-  appended. Fields: name, emoji, instruction, default action, answer language, provider/model
-  (`command_models`). Restore: built-ins only (custom kept) or all.
+  appended. Fields: name, emoji, instruction, default action, answer language, own hotkey
+  (unique, not the main one, must register), provider/model (`command_models`). Restore:
+  built-ins only (custom kept) or all. Command hotkeys are registered after every settings
+  change and at startup (new ones registered, dropped ones released; paused ⇒ stored only).
+- App rules (`settings.app_rules`, lowercase exe → changed fields only: kind of app,
+  new-line key, capture method, paste format, blocked, pinned commands); the Apps tab lists
+  presets and the user's apps (running-app picker, names only). Up to 200 apps, 9 pins.
+- Privacy: `share_app_name`, `capture_uia_only`, `clipboard_history_ack` (consent, never
+  imported; the Privacy tab can ask again).
 - Preferences: `ai_rules` (`None` = shipped), `hotkey` (`None` = default; Ctrl or Alt
   required), `language` (system/vi/en), `theme` (system/light/dark, `data-theme` on both
   windows), `max_input_chars`, `close_on_blur`. Every settings-window change emits
@@ -148,7 +174,10 @@ popup never shows previous content.
 - Export/import (Advanced; Rust file dialogs via `tauri-plugin-dialog`, no JS permissions):
   export = settings JSON (keys never in it). Import (≤ 1 MB, newer schema refused) merges:
   providers get new ids and no key (a file can never route a saved key elsewhere), built-ins
-  merge by id, custom commands are added under new ids, preferences are taken; the file's
+  merge by id, custom commands are added under new ids (command hotkeys checked like an
+  edit; one already in use is dropped), app rules replace those of the same app (but never
+  unblock a password manager or un-terminal a terminal), "UI Automation only" can only be
+  turned on, preferences are taken; the file's
   hotkey applies only if it registers. Every entry is checked like an edit.
 - Launch at startup: `tauri-plugin-autostart` (HKCU Run entry is the source of truth, Rust
   only).

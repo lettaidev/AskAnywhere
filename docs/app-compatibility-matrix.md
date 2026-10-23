@@ -48,6 +48,20 @@ clipboard); per-app log timings were not recorded.
   (e.g. `msrdc.exe` for Remote Desktop/WSLg, which ignores the exclusion tag) are done
   before Ctrl+V; otherwise the target's paste can fail silently.
 - Terminals: Replace / Insert below disabled (Copy only).
+- Replace keeps plain text, or sanitized HTML (bold, italic, lists, headings, quotes, code,
+  links the user wrote) for generated answers in Word / Outlook classic / new Outlook. The
+  original paragraph formatting of the replaced text is not kept.
+- Word / Outlook selection containing a picture, chart or other embedded object: Replace is
+  refused (it would delete the object); Insert below and Copy work.
+- Excel "Ready" mode (a cell selected, not being edited; detected through UI Automation):
+  results with line breaks or tabs are not pasted (they would fill neighbouring cells) and
+  Insert below is off; single-line results replace the cell unless they start like a
+  formula (`=`, `+`, `-`, `@`). In edit mode (F2) both work. If UI Automation cannot tell
+  (first press after start, 60 s cool-down after a slow call), Excel is treated as a
+  selected cell.
+- The target's own Ctrl+C during capture lands in Win+V history / cloud clipboard: when
+  either is on, the user is asked once before the first copy (or picks "UI Automation
+  only", which never copies but cannot read browsers, chat apps or VS Code).
 - Quitting within ~3 s of a paste can leave the clipboard without the restored content (no
   quit path yet; the tray Quit will wait for a running paste).
 

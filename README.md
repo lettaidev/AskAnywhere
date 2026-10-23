@@ -6,9 +6,9 @@ near the caret runs a command or free prompt against your own AI provider → **
 
 Status: **pre-alpha** — the core loop works (capture → your AI provider → streamed answer →
 Replace / Insert below / Copy). Providers (any OpenAI- or Anthropic-compatible server, cloud or
-local, key optional), commands (edit, reorder, custom), hotkey, language, theme and
-export/import live in the settings window (popup → Settings or Ctrl+,). Tray and onboarding are
-next. See
+local, key optional), commands (edit, reorder, custom, own hotkeys), per-app rules, privacy,
+hotkey, language, theme and export/import live in the settings window (popup → Settings or
+Ctrl+,). Tray and onboarding are next. See
 [development roadmap](docs/development-roadmap.md).
 
 ## Stack

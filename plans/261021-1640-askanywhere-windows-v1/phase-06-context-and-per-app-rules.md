@@ -1,7 +1,7 @@
 ---
 phase: 6
 title: "Context and per-app rules"
-status: pending
+status: in-progress
 priority: P2
 effort: "6d"
 dependencies: [3, 5]
@@ -50,6 +50,39 @@ App friendly name in AI context, user overrides on top of phase 3 app-rule prese
 7. Clipboard-history detection + disclosure + UIA-only option.
 8. Per-app + Privacy tabs; running-app picker.
 9. Update compat matrix.
+
+## Decisions (2026-10-22, user)
+- Clipboard history / cloud sync on + first clipboard capture → **ask first**: nothing is
+  copied; popup explains, "Continue" (acknowledged, press hotkey again) or "Use UI Automation
+  only". Acknowledgement stored in settings.
+- Excel ready mode + multi-line/tab answer → Replace refused (Copy only + notice); single-line
+  answers still replace the cell; Insert below off in ready mode.
+- Already in place: elevated target refused at capture and at paste (same process instance ⇒
+  same integrity level); notice exists.
+- Popup: pinned commands first, numbers stay global (Alt+N), per phase 5.
+- Rich paste only for generated answers in apps whose rule says rich (Word, Outlook classic,
+  new Outlook); rewrites paste exactly as written.
+
+## Build slices
+- **A core** — `AppRuleOverride` (all fields optional) in `Settings.app_rules` keyed by
+  lowercase exe; presets in a lowercase map; `resolve(exe, terminal_window, overrides)`;
+  `PasteFormat` + pinned commands; Outlook/Word/VS Code presets; `rich_paste` sanitized
+  Markdown→HTML (allowlist, raw HTML/images dropped, links only if verbatim in input);
+  prompt context "User is working in {name}"; per-command `hotkey`; privacy settings
+  (`capture_uia_only`, `clipboard_history_ack`).
+- **B platform** — friendly name from version info (cached per path); `running_apps`;
+  `clipboard_history_settings`; UIA focus kind (grid cell vs text edit) for Excel ready mode;
+  U+FFFC detection on the selection.
+- **C paste rules** — rich payload; object guard; paragraph-mark normalization; Excel ready
+  mode rules; clipboard-history consent before the clipboard path.
+- **D per-command hotkeys** — registration/swap in `hotkey_manager`, conflict check, capture →
+  run at once.
+- **E UI** — Per-app tab (+ editor, running-app picker), Privacy tab, popup pinned display,
+  command editor hotkey field, consent notice.
+- **F verify** — tests, review, compat matrix, release build.
+
+Status 2026-10-23: slices A–F built; review 1 High + 5 Medium + 7 Low fixed
+([test report](./reports/phase-06-context-per-app-rules-test-report.md)); GUI round pending.
 
 ## Success Criteria
 - [ ] Outlook: "Draft email reply" first; reply keeps bold/lists; injected `<img>`/foreign links never reach Outlook.

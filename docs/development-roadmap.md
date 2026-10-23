@@ -10,7 +10,7 @@ incl. buffer, no hard deadline). macOS follows as a separate plan.
 | 3 | Core loop | 8d | In progress |
 | 4 | Providers and secrets | 5d | In progress (built; manual round pending) |
 | 5 | Commands and settings — **Beta-0 cut** (unsigned private beta) | 5d | In progress (built; manual round + tester distribution pending) |
-| 6 | Context and per-app rules | 6d | Pending |
+| 6 | Context and per-app rules | 6d | In progress (built; manual round pending) |
 | 7 | Product shell (tray, onboarding, history, updater, About) | 5d | Pending |
 | 8 | Hardening and release (signed) | 9d | Pending |
 

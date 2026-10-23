@@ -36,8 +36,8 @@ Close every §8 edge case plus lifecycle cases, deferred spike items (Win10, ful
 | Target closed / HWND reused | identity mismatch → result kept in popup, clipboard untouched |
 | Network drop | partial kept, Retry |
 | Hotkey during capture/paste | ignored |
-| Multi-monitor mixed DPI 100/125/150/200% | popup on caret's monitor, fully visible |
-| Sleep/resume, lock screen, RDP into machine, fast user switch | hotkeys still work after resume; no capture on secure desktop; no crash |
+| Multia-monitor mixed DPI 100/125/150/200% | popup on caret's monitor, fully visible |
+| Sleep/resume, lock screen, RDP into machine, fast user switch | hotkeys still work after resume; no capture on secure desktop; no crash |a
 | WebView2 process crash | popup recreated; capture refused until UI alive |
 | Win10 1809 + Win10 22H2 pass | phase 2b matrix re-run on both (1809: no WebView2 preinstalled, older UIA/clipboard-history behavior) |
 
