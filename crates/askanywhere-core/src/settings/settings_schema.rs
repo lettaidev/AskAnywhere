@@ -45,6 +45,11 @@ pub struct Settings {
     /// Read selections through UI Automation only, never by sending Ctrl+C (more private:
     /// nothing reaches clipboard history; fewer apps work).
     pub capture_uia_only: bool,
+    /// Keep an encrypted local history of answers (off by default). Not imported: it is this
+    /// PC's choice, and a file must never start storing the user's text.
+    pub history_enabled: bool,
+    /// The first-run guide was finished or closed. Not imported.
+    pub onboarding_done: bool,
     /// The single OpenAI-compatible provider of earlier builds: read once, moved into
     /// `providers` by [`Settings::upgrade`], never written back.
     #[serde(skip_serializing)]
@@ -75,6 +80,8 @@ impl Default for Settings {
             share_app_name: true,
             app_rules: AppRuleOverrides::new(),
             capture_uia_only: false,
+            history_enabled: false,
+            onboarding_done: false,
             provider: None,
         }
     }

@@ -6,6 +6,7 @@
 pub mod app_rules;
 pub mod builtin_commands;
 pub mod command_catalog;
+pub mod history;
 pub mod logging;
 pub mod markdown_to_plain_text;
 pub mod markdown_to_sanitized_html;

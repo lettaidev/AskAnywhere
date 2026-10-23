@@ -4,6 +4,8 @@
 const APP_COMMANDS: &[&str] = &[
     "popup_frame_presented",
     "open_link",
+    "app_info",
+    "close_onboarding",
     "session_view",
     "session_commands",
     "run_command",
@@ -38,6 +40,11 @@ const APP_COMMANDS: &[&str] = &[
     "app_rule_reset",
     "running_apps_list",
     "privacy_view",
+    "history_list",
+    "history_entry",
+    "history_copy",
+    "history_delete",
+    "history_clear",
 ];
 
 fn main() {

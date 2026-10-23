@@ -67,6 +67,8 @@
     />
     {#if notice}
       <p class="ok" role="status">{notice}</p>
+    {:else if view.paused}
+      <p class="hint" role="status">{t("general.hotkeyPaused")}</p>
     {:else if !view.hotkeyActive}
       <p class="error" role="alert">{t("general.hotkeyInactive")}</p>
     {/if}

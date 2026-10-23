@@ -17,7 +17,6 @@ const POPUP_ONLY: &[&str] = &[
     "close_popup",
     "provider_status",
     "open_settings",
-    "open_link",
 ];
 
 /// Commands that change providers, keys, preferences, the hotkey or the command list, and
@@ -45,7 +44,31 @@ const SETTINGS_ONLY: &[&str] = &[
     "app_rule_reset",
     "running_apps_list",
     "privacy_view",
+    "app_info",
 ];
+
+/// Saved answers (user and AI text): history window only.
+const HISTORY_ONLY: &[&str] = &[
+    "history_list",
+    "history_entry",
+    "history_copy",
+    "history_delete",
+];
+
+/// Provider setup and the hotkey text: the settings window and the first-run guide.
+const ONBOARDING_TOO: &[&str] = &[
+    "providers_list",
+    "provider_upsert",
+    "provider_test",
+    "settings_general",
+];
+
+/// Closing the guide: the guide only.
+const ONBOARDING_ONLY: &[&str] = &["close_onboarding"];
+
+/// Opening a web page (checked http(s) URL): the popup (answer links) and the first-run
+/// guide (key sign-up page).
+const OPEN_LINK: &str = "open_link";
 
 /// Language and theme: every app window.
 const SHARED: &[&str] = &["ui_prefs"];
@@ -119,17 +142,97 @@ fn only_the_settings_window_may_change_providers() {
 }
 
 #[test]
-fn both_windows_may_read_interface_preferences() {
+fn the_first_run_guide_may_only_set_up_a_provider() {
+    let app = app();
+    for cmd in ONBOARDING_TOO {
+        assert!(
+            !denied(invoke(&app, "onboarding", cmd)),
+            "{cmd} denied by ACL"
+        );
+    }
+    for cmd in ONBOARDING_ONLY {
+        assert!(
+            !denied(invoke(&app, "onboarding", cmd)),
+            "{cmd} denied by ACL"
+        );
+        for other in ["popup", "settings", "history", "other"] {
+            assert!(
+                denied(invoke(&app, other, cmd)),
+                "{cmd} not denied for {other}"
+            );
+        }
+    }
+    // Only the app's own command closes it: never another window by label.
+    assert!(denied(invoke(&app, "onboarding", "plugin:window|close")));
+    for window in ["popup", "onboarding"] {
+        assert!(
+            !denied(invoke(&app, window, OPEN_LINK)),
+            "open_link denied for {window}"
+        );
+    }
+    for window in ["settings", "history", "other"] {
+        assert!(
+            denied(invoke(&app, window, OPEN_LINK)),
+            "open_link allowed for {window}"
+        );
+    }
+    let refused = SETTINGS_ONLY
+        .iter()
+        .chain(POPUP_ONLY)
+        .chain(HISTORY_ONLY)
+        .chain(&["history_clear"])
+        .filter(|cmd| !ONBOARDING_TOO.contains(cmd));
+    for cmd in refused {
+        assert!(
+            denied(invoke(&app, "onboarding", cmd)),
+            "{cmd} not denied for onboarding"
+        );
+    }
+}
+
+#[test]
+fn only_the_history_window_may_read_saved_answers() {
+    let app = app();
+    for cmd in HISTORY_ONLY {
+        assert!(!denied(invoke(&app, "history", cmd)), "{cmd} denied by ACL");
+        for other in ["popup", "settings", "onboarding", "other"] {
+            assert!(
+                denied(invoke(&app, other, cmd)),
+                "{cmd} not denied for {other}"
+            );
+        }
+    }
+    // Clearing removes text without showing it: Privacy may do it too.
+    for window in ["history", "settings"] {
+        assert!(
+            !denied(invoke(&app, window, "history_clear")),
+            "clear denied for {window}"
+        );
+    }
+    for window in ["popup", "onboarding", "other"] {
+        assert!(
+            denied(invoke(&app, window, "history_clear")),
+            "clear allowed for {window}"
+        );
+    }
+    for cmd in SETTINGS_ONLY.iter().chain(POPUP_ONLY) {
+        assert!(
+            denied(invoke(&app, "history", cmd)),
+            "{cmd} not denied for history"
+        );
+    }
+}
+
+#[test]
+fn app_windows_may_read_interface_preferences() {
     let app = app();
     for cmd in SHARED {
-        assert!(
-            invoke(&app, "popup", cmd).is_ok(),
-            "{cmd} refused for popup"
-        );
-        assert!(
-            invoke(&app, "settings", cmd).is_ok(),
-            "{cmd} refused for settings"
-        );
+        for window in ["popup", "settings", "history", "onboarding"] {
+            assert!(
+                invoke(&app, window, cmd).is_ok(),
+                "{cmd} refused for {window}"
+            );
+        }
         assert!(denied(invoke(&app, "other", cmd)), "{cmd} not denied");
     }
 }
@@ -143,6 +246,11 @@ fn rust_only_plugins_grant_nothing_to_windows() {
         (
             "settings.json",
             include_str!("../capabilities/settings.json"),
+        ),
+        ("history.json", include_str!("../capabilities/history.json")),
+        (
+            "onboarding.json",
+            include_str!("../capabilities/onboarding.json"),
         ),
     ] {
         for plugin in ["dialog:", "autostart:", "fs:"] {

@@ -153,6 +153,14 @@ impl HotkeyManager {
         }
     }
 
+    /// A capture or paste (clipboard restore included) is running and not yet stuck.
+    pub fn is_busy(&self) -> bool {
+        self.session
+            .lock()
+            .busy
+            .is_some_and(|(_, since)| since.elapsed() < STUCK_AFTER)
+    }
+
     /// The app opens the popup itself (a paste failed after the popup hid). False if a popup
     /// session is already open (the user opened a new one meanwhile).
     pub fn reopen(&self) -> bool {
@@ -314,11 +322,25 @@ impl HotkeyManager {
         }
     }
 
-    /// Pause/resume all hotkeys (tray toggle in a later phase). Its caller must run off the
-    /// main thread before taking `changing` (registration waits for the main thread), so a
-    /// pause cannot interleave with `change_main`.
-    #[expect(dead_code, reason = "called by the tray pause toggle, not built yet")]
+    /// Pause/resume all hotkeys (tray toggle, Quit). Call it off the main thread: it takes
+    /// `changing` (registration waits for the main thread), so a pause cannot interleave with
+    /// `change_main` or `set_commands`.
     pub fn set_paused<R: Runtime>(&self, app: &AppHandle<R>, paused: bool) {
+        let _changing = self.changing.lock();
+        self.apply_pause(app, paused);
+    }
+
+    /// Flips pause (tray), reading and changing it under one lock so two quick clicks
+    /// always end where the user expects. Returns whether hotkeys are now paused.
+    pub fn toggle_paused<R: Runtime>(&self, app: &AppHandle<R>) -> bool {
+        let _changing = self.changing.lock();
+        let paused = !self.is_paused();
+        self.apply_pause(app, paused);
+        paused
+    }
+
+    /// Caller holds `changing`.
+    fn apply_pause<R: Runtime>(&self, app: &AppHandle<R>, paused: bool) {
         self.paused.store(paused, Ordering::Release);
         if paused {
             if let Err(e) = app.global_shortcut().unregister_all() {
@@ -387,6 +409,20 @@ mod tests {
             PressAction::Open(token) => token,
             other => panic!("expected Open, got {other:?}"),
         }
+    }
+
+    #[test]
+    fn busy_while_a_capture_or_paste_runs() {
+        let manager = HotkeyManager::default();
+        assert!(!manager.is_busy());
+        let capture = open(manager.on_press());
+        assert!(manager.is_busy());
+        manager.end_work(capture);
+        assert!(!manager.is_busy());
+        let paste = manager.begin_work().unwrap();
+        assert!(manager.is_busy());
+        manager.end_work(paste);
+        assert!(!manager.is_busy());
     }
 
     #[test]

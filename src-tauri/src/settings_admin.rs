@@ -12,8 +12,8 @@ use tauri_plugin_global_shortcut::{GlobalShortcutExt, Shortcut};
 
 use crate::app_state::AppServices;
 use crate::hotkey_manager::{HotkeyManager, main_hotkey};
-use crate::hotkey_text;
 use crate::popup_window::POPUP_LABEL;
+use crate::{hotkey_text, tray_menu};
 
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -41,10 +41,12 @@ pub fn change<R: Runtime, T>(
     Ok(out)
 }
 
-/// Settings were saved: command hotkeys follow them, the popup reloads.
+/// Settings were saved: command hotkeys follow them, the popup reloads, the tray follows the
+/// language.
 pub fn applied<R: Runtime>(app: &AppHandle<R>) {
     sync_command_hotkeys(app);
     notify_popup(app);
+    tray_menu::refresh(app);
 }
 
 /// Registers the saved command hotkeys (and releases ones no longer wanted).

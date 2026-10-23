@@ -1,14 +1,18 @@
 //! AskAnywhere app shell: wires windows, plugins and IPC commands.
 
+mod answer_history;
 mod answer_stream;
+mod app_quit;
 mod app_state;
 mod capture_flow;
+mod history_window;
 mod hotkey_manager;
 mod hotkey_text;
 mod ipc;
 mod latency_stats;
 mod main_thread_watchdog;
 mod navigation_guard;
+mod onboarding_window;
 mod paste_flow;
 mod paste_retry;
 mod popup_frame_timing;
@@ -21,6 +25,8 @@ mod session_store;
 mod session_view;
 mod settings_admin;
 mod settings_window;
+mod tool_window;
+mod tray_menu;
 
 use std::time::Instant;
 
@@ -29,7 +35,9 @@ use tauri::{AppHandle, Manager, Runtime};
 
 use app_state::AppServices;
 use hotkey_manager::HotkeyManager;
-use ipc::{app_rule_commands, provider_commands, session_commands, settings_commands};
+use ipc::{
+    app_rule_commands, history_commands, provider_commands, session_commands, settings_commands,
+};
 use popup_frame_timing::FrameTiming;
 use popup_window::PopupState;
 use session_store::SessionStore;
@@ -43,12 +51,31 @@ fn popup_frame_presented<R: Runtime>(app: AppHandle<R>, seq: u64, has_focus: boo
     popup_frame_timing::frame_presented(&app, seq, has_focus);
 }
 
-/// Opens a link from an answer in the system browser, after the user confirmed it.
+#[derive(serde::Serialize)]
+struct AppInfo {
+    version: &'static str,
+}
+
+/// Version for the About tab.
 #[tauri::command]
-fn open_link(url: String) -> Result<(), &'static str> {
+fn app_info() -> AppInfo {
+    AppInfo {
+        version: env!("CARGO_PKG_VERSION"),
+    }
+}
+
+/// Opens a link in the system browser: one from an answer after the user confirmed it, or
+/// the first-run guide's key sign-up page.
+#[tauri::command]
+fn open_link<R: Runtime>(webview: tauri::Webview<R>, url: String) -> Result<(), &'static str> {
     let parsed = tauri::Url::parse(&url).map_err(|_| "invalidLink")?;
     let web = matches!(parsed.scheme(), "http" | "https");
     if !web || !parsed.username().is_empty() || parsed.password().is_some() {
+        return Err("invalidLink");
+    }
+    // The guide only links to the key sign-up page.
+    let guide = webview.label() == onboarding_window::ONBOARDING_LABEL;
+    if guide && parsed.host_str() != Some(onboarding_window::KEY_PAGE_HOST) {
         return Err("invalidLink");
     }
     // Scheme only: the URL may carry user or model text.
@@ -72,10 +99,16 @@ fn configure<R: Runtime>(builder: tauri::Builder<R>, process_start: Instant) -> 
         .on_window_event(|window, event| {
             // Runs inside tao's window procedure, hence the guard.
             askanywhere_platform::ffi_guard!((), {
+                let app = window.app_handle();
+                if window.label() == onboarding_window::ONBOARDING_LABEL {
+                    if matches!(event, tauri::WindowEvent::Destroyed) {
+                        onboarding_window::closed(app);
+                    }
+                    return;
+                }
                 if window.label() != popup_window::POPUP_LABEL {
                     return;
                 }
-                let app = window.app_handle();
                 if matches!(event, tauri::WindowEvent::Destroyed) {
                     popup_recovery::on_destroyed(app);
                     return;
@@ -100,6 +133,8 @@ fn configure<R: Runtime>(builder: tauri::Builder<R>, process_start: Instant) -> 
         .invoke_handler(tauri::generate_handler![
             popup_frame_presented,
             open_link,
+            app_info,
+            onboarding_window::close_onboarding,
             session_commands::session_view,
             session_commands::session_commands,
             session_commands::run_command,
@@ -134,6 +169,11 @@ fn configure<R: Runtime>(builder: tauri::Builder<R>, process_start: Instant) -> 
             app_rule_commands::app_rule_reset,
             app_rule_commands::running_apps_list,
             app_rule_commands::privacy_view,
+            history_commands::history_list,
+            history_commands::history_entry,
+            history_commands::history_copy,
+            history_commands::history_delete,
+            history_commands::history_clear,
         ])
 }
 
@@ -169,6 +209,12 @@ pub fn run() {
                 Ok(dir) => app.state::<AppServices>().init(dir.join("settings.json")),
                 Err(e) => tracing::error!(error = %e, "app data dir unknown; settings unavailable"),
             }
+            match app.path().app_local_data_dir() {
+                Ok(dir) => app.state::<AppServices>().init_history(&dir),
+                Err(e) => {
+                    tracing::error!(error = %e, "local data dir unknown; history unavailable")
+                }
+            }
             popup_window::init(app.handle());
             popup_recovery::watch(app.handle());
             let saved_hotkey = app
@@ -183,14 +229,19 @@ pub fn run() {
             }
             let hotkeys = app.state::<HotkeyManager>();
             hotkeys.register_all(app.handle());
-            // No tray yet: without a working hotkey the app could not be reached at all. The
+            let tray = tray_menu::init(app.handle());
+            // Without a tray the hotkey is the only way in: fall back to the default. The
             // saved choice stays in settings; the General tab shows the default in use.
-            if !hotkeys.is_registered() && hotkeys.main() != hotkey_manager::main_hotkey() {
+            if !tray && !hotkeys.is_registered() && hotkeys.main() != hotkey_manager::main_hotkey()
+            {
                 tracing::warn!("saved hotkey not registered; using the default");
                 hotkeys.set_initial(hotkey_manager::main_hotkey());
                 hotkeys.register_all(app.handle());
             }
             settings_admin::sync_command_hotkeys(app.handle());
+            if onboarding_window::wanted(app.handle()) {
+                tool_window::spawn_open(app.handle(), onboarding_window::open);
+            }
             main_thread_watchdog::spawn(app.handle().clone());
             app.state::<SessionStore>().warm_up();
             // Start the clipboard owner window now so the first capture does not wait for it.

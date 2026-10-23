@@ -32,6 +32,8 @@ pub struct GeneralView {
     hotkey_default: String,
     /// The hotkey is registered (false: another app owns it, or hotkeys are paused).
     hotkey_active: bool,
+    /// Hotkeys are paused from the tray (inactive for that reason, not another app).
+    paused: bool,
     language: UiLanguage,
     theme: UiTheme,
     close_on_blur: bool,
@@ -59,6 +61,9 @@ pub enum SettingChange {
     ShareAppName(bool),
     /// Read selections through UI Automation only (no Ctrl+C).
     CaptureUiaOnly(bool),
+    /// Keep a local history of answers (turning it off keeps the file; Privacy offers to
+    /// delete it).
+    HistoryEnabled(bool),
 }
 
 #[derive(Serialize)]
@@ -87,6 +92,8 @@ pub struct CommandSettingsView {
 #[serde(rename_all = "camelCase")]
 pub struct CommandsView {
     commands: Vec<CommandSettingsView>,
+    /// Hotkeys are paused from the tray.
+    paused: bool,
     read_only: bool,
 }
 
@@ -110,6 +117,7 @@ pub fn settings_general<R: Runtime>(app: AppHandle<R>) -> Result<GeneralView, &'
         hotkey: hotkey_text::format(&hotkeys.main()),
         hotkey_default: hotkey_text::format(&main_hotkey()),
         hotkey_active: hotkeys.is_registered(),
+        paused: hotkeys.is_paused(),
         language: settings.language,
         theme: settings.theme,
         close_on_blur: settings.close_on_blur,
@@ -155,6 +163,7 @@ pub fn setting_set<R: Runtime>(
             SettingChange::MaxInputChars(_) => return Err("outOfRange"),
             SettingChange::ShareAppName(on) => s.share_app_name = on,
             SettingChange::CaptureUiaOnly(on) => s.capture_uia_only = on,
+            SettingChange::HistoryEnabled(on) => s.history_enabled = on,
 
             SettingChange::LaunchAtStartup(_) => {}
         }
@@ -198,6 +207,7 @@ pub fn commands_list<R: Runtime>(app: AppHandle<R>) -> Result<CommandsView, &'st
         .collect();
     Ok(CommandsView {
         commands,
+        paused: app.state::<HotkeyManager>().is_paused(),
         read_only: store.read_only().is_some(),
     })
 }

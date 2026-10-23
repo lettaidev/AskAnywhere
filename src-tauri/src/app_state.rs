@@ -1,9 +1,11 @@
-//! Long-lived services: the settings store and the HTTP clients. Managed from the start but
-//! filled in `setup` (the app data path is known only then), so users check availability.
+//! Long-lived services: the settings store, the history store and the HTTP clients. Managed
+//! from the start but filled in `setup` (the app data paths are known only then), so users
+//! check availability.
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::OnceLock;
 
+use askanywhere_core::history::HistoryStore;
 use askanywhere_core::providers::http_client_policy::{self, HttpClient};
 use askanywhere_core::settings::SettingsStore;
 use askanywhere_platform::windows::durable_file_replace;
@@ -11,6 +13,8 @@ use askanywhere_platform::windows::durable_file_replace;
 #[derive(Default)]
 pub struct AppServices {
     settings: OnceLock<SettingsStore>,
+    /// Encrypted answer history (used only while the setting is on).
+    history: OnceLock<HistoryStore>,
     /// Remote providers (system proxy applies).
     http: OnceLock<HttpClient>,
     /// Providers on this machine (never through a proxy).
@@ -38,6 +42,20 @@ impl AppServices {
 
     pub fn settings(&self) -> Option<&SettingsStore> {
         self.settings.get()
+    }
+
+    /// Opens the history store in the (non-roaming) local data folder `dir`.
+    pub fn init_history(&self, dir: &Path) {
+        let _ = self.history.set(crate::answer_history::open_store(dir));
+    }
+
+    pub fn history(&self) -> Option<&HistoryStore> {
+        self.history.get()
+    }
+
+    /// The user keeps a history of answers.
+    pub fn history_enabled(&self) -> bool {
+        self.settings().is_some_and(|s| s.get().history_enabled)
     }
 
     /// The client for a provider on this machine (`loopback`) or elsewhere.

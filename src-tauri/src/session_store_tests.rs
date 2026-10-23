@@ -502,3 +502,29 @@ fn regenerate_keeps_the_command_and_a_prompt_clears_it() {
     assert_eq!(store.run_command(1), None);
     assert_eq!(store.run_command(2), None);
 }
+
+#[test]
+fn history_entry_holds_the_question_and_answer_now_shown() {
+    let store = ready("Notepad.exe", selected("toi di hoc"));
+    answer(&store, "Tôi đi học");
+    let entry = store.history_entry(1).unwrap();
+    assert_eq!(entry.app, "Notepad.exe app");
+    assert_eq!(entry.command.as_deref(), Some("fix-grammar"));
+    assert!(entry.prompt.is_none());
+    assert_eq!(entry.input.unwrap().expose(), "toi di hoc");
+    assert_eq!(entry.output.expose(), "Tôi đi học");
+
+    let follow_up = RunKind::FollowUp(SensitiveText::new("shorter?"));
+    let (run, _) = store.start_run(1, follow_up, &options()).unwrap();
+    assert!(store.append(1, run, &SensitiveText::new("Đi học")));
+    assert!(store.finish(1, run));
+    let (run, _) = store.start_run(1, RunKind::Regenerate, &options()).unwrap();
+    assert!(store.append(1, run, &SensitiveText::new("Học")));
+    assert!(store.finish(1, run));
+    // Regenerate answers the same follow-up again; the conversation keeps its command.
+    let entry = store.history_entry(1).unwrap();
+    assert_eq!(entry.prompt.unwrap().expose(), "shorter?");
+    assert_eq!(entry.command.as_deref(), Some("fix-grammar"));
+    assert_eq!(entry.output.expose(), "Học");
+    assert!(store.history_entry(2).is_none());
+}

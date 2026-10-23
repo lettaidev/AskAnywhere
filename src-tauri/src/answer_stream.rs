@@ -11,6 +11,7 @@ use askanywhere_core::providers::{ChatRequest, Provider, StreamEvent};
 use futures_util::{FutureExt, StreamExt};
 use tauri::{AppHandle, Manager, Runtime};
 
+use crate::answer_history;
 use crate::app_state::AppServices;
 use crate::ipc::session_events;
 use crate::popup_frame_timing::elapsed_ms;
@@ -85,6 +86,7 @@ async fn stream<R: Runtime>(
             total_ms,
             "answer finished"
         );
+        answer_history::record(app, id);
         session_events::done(app, id, run);
     }
 }

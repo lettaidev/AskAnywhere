@@ -4,6 +4,7 @@
 use askanywhere_core::SensitiveText;
 use askanywhere_core::builtin_commands::DefaultAction;
 use askanywhere_core::command_catalog::CatalogCommand;
+use askanywhere_core::history::HistoryEntry;
 use askanywhere_core::prompt_builder::{self, Task};
 use askanywhere_core::providers::ChatRequest;
 use askanywhere_core::session_state_table::{Effect, SessionEvent, SessionState};
@@ -51,6 +52,12 @@ impl SessionStore {
             RunKind::Command(command) => Some(Some(command.id.clone())),
             RunKind::Prompt(_) => Some(None),
             RunKind::Regenerate | RunKind::FollowUp(_) => None,
+        };
+        // Regenerate keeps the question it answers again.
+        let prompt = match &kind {
+            RunKind::Command(_) => Some(None),
+            RunKind::Prompt(text) | RunKind::FollowUp(text) => Some(Some(text.clone())),
+            RunKind::Regenerate => None,
         };
         let (request, default_action, rewrite) = match kind {
             RunKind::Command(command) => {
@@ -100,7 +107,28 @@ impl SessionStore {
         if let Some(command) = command {
             s.command = command;
         }
+        if let Some(prompt) = prompt {
+            s.prompt = prompt;
+        }
         Ok((s.run, request))
+    }
+
+    /// History entry for session `id`'s current answer (`None` if the session is gone).
+    pub fn history_entry(&self, id: u64) -> Option<HistoryEntry> {
+        self.with(id, |s| {
+            let app = s
+                .target
+                .as_ref()
+                .map(|t| t.app_name.clone())
+                .unwrap_or_default();
+            HistoryEntry::new(
+                app,
+                s.command.clone(),
+                s.prompt.clone(),
+                s.selection.clone(),
+                s.answer.clone(),
+            )
+        })
     }
 
     /// Command of session `id`'s conversation (`None`: typed prompt, or no session).

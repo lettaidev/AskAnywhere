@@ -125,6 +125,8 @@ mod tests {
         };
         other.app_rules.insert("zalo.exe".into(), enter.clone());
         other.capture_uia_only = true;
+        other.history_enabled = true;
+        other.onboarding_done = true;
         let mut json: serde_json::Value = serde_json::from_slice(&export(&other)).unwrap();
         // An edited file: a path instead of an exe name is dropped on parse, and a rule
         // that unblocks a password manager is not taken.
@@ -143,6 +145,8 @@ mod tests {
             ["telegram.exe", "zalo.exe"]
         );
         assert!(current.capture_uia_only);
+        assert!(!current.history_enabled, "a file never turns history on");
+        assert!(!current.onboarding_done);
         // A file never switches "UI Automation only" off.
         let mut lax = Settings::default();
         lax.capture_uia_only = false;

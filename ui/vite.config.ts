@@ -31,11 +31,13 @@ export default defineConfig({
     emptyOutDir: true,
     // Never inline assets as data: URIs; the release CSP (`img-src 'self'`) blocks them.
     assetsInlineLimit: 0,
-    // Two pages: the popup (index.html) and the settings window (settings.html).
+    // One page per window: popup (index.html), settings, history, first-run guide.
     rollupOptions: {
       input: {
         popup: fileURLToPath(new URL("index.html", import.meta.url)),
         settings: fileURLToPath(new URL("settings.html", import.meta.url)),
+        history: fileURLToPath(new URL("history.html", import.meta.url)),
+        onboarding: fileURLToPath(new URL("onboarding.html", import.meta.url)),
       },
     },
   },

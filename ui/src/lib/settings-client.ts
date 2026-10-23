@@ -66,8 +66,10 @@ export function refusalText(code: unknown): string {
 export interface GeneralView {
   hotkey: string;
   hotkeyDefault: string;
-  /** Registered with Windows (false: another app owns it). */
+  /** Registered with Windows (false: another app owns it, or paused). */
   hotkeyActive: boolean;
+  /** Hotkeys are paused from the tray. */
+  paused: boolean;
   language: LanguagePref;
   theme: ThemePref;
   closeOnBlur: boolean;
@@ -88,7 +90,8 @@ export type SettingChange =
   | { kind: "maxInputChars"; value: number }
   | { kind: "launchAtStartup"; value: boolean }
   | { kind: "shareAppName"; value: boolean }
-  | { kind: "captureUiaOnly"; value: boolean };
+  | { kind: "captureUiaOnly"; value: boolean }
+  | { kind: "historyEnabled"; value: boolean };
 
 export const settingsGeneral = () => invoke<GeneralView>("settings_general");
 export const settingSet = (change: SettingChange) => invoke<void>("setting_set", { change });
@@ -121,6 +124,8 @@ export interface CommandSettingsView {
 
 export interface CommandsView {
   commands: CommandSettingsView[];
+  /** Hotkeys are paused from the tray. */
+  paused: boolean;
   readOnly: boolean;
 }
 
@@ -188,8 +193,18 @@ export interface RunningApp {
 export interface PrivacyView {
   shareAppName: boolean;
   captureUiaOnly: boolean;
+  historyEnabled: boolean;
   readOnly: boolean;
 }
+
+/** Deletes the saved answers file (Privacy → Delete history). */
+export const historyClear = () => invoke<void>("history_clear");
+
+export interface AppInfo {
+  version: string;
+}
+
+export const appInfo = () => invoke<AppInfo>("app_info");
 
 export const appRulesList = () => invoke<AppRulesView>("app_rules_list");
 export const appRuleSave = (rule: AppRuleInput) => invoke<void>("app_rule_save", { rule });

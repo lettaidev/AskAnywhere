@@ -1,8 +1,10 @@
 <script lang="ts">
+  import { listen } from "@tauri-apps/api/event";
   import { onMount, tick } from "svelte";
   import { t } from "../lib/i18n";
   import { providersList } from "../lib/settings-client";
   import { applyPrefs, type UiPrefs, uiPrefs } from "../lib/ui-prefs";
+  import AboutTab from "./about-tab.svelte";
   import AdvancedTab from "./advanced-tab.svelte";
   import AiTab from "./ai-tab.svelte";
   import CommandsTab from "./commands-tab.svelte";
@@ -10,8 +12,10 @@
   import PerAppTab from "./per-app-tab.svelte";
   import PrivacyTab from "./privacy-tab.svelte";
 
-  // Settings window: General / AI / Commands / Apps / Privacy / Advanced tabs. Tabs follow
-  // the ARIA tabs pattern (arrow keys, Home/End). A language change re-renders everything.
+  // Settings window: General / AI / Commands / Apps / Privacy / Advanced / About tabs. Tabs
+  // follow the ARIA tabs pattern (arrow keys, Home/End). A language change re-renders
+  // everything. The tray's About opens `settings.html#about`, or switches an open window via
+  // `settings:show-tab`.
 
   const TABS = [
     { id: "general", label: "tabs.general" },
@@ -20,10 +24,16 @@
     { id: "apps", label: "tabs.perApp" },
     { id: "privacy", label: "tabs.privacy" },
     { id: "advanced", label: "tabs.advanced" },
+    { id: "about", label: "tabs.about" },
   ] as const;
   type Tab = (typeof TABS)[number]["id"];
 
-  let tab = $state<Tab>("general");
+  function tabFrom(value: string): Tab | null {
+    return TABS.find((item) => item.id === value)?.id ?? null;
+  }
+
+  const requested = tabFrom(location.hash.slice(1));
+  let tab = $state<Tab>(requested ?? "general");
   /** Bumped after a language change so every string is rendered again. */
   let rendered = $state(0);
 
@@ -55,12 +65,18 @@
   onMount(() => {
     uiPrefs().then(prefsChanged, (e: unknown) => console.error("ui_prefs failed", e));
     // Opened to set up a first provider: start on the AI tab.
-    providersList().then(
-      (view) => {
-        if (view.providers.length === 0) tab = "ai";
-      },
-      (e: unknown) => console.error("providers_list failed", e),
-    );
+    if (!requested) {
+      providersList().then(
+        (view) => {
+          if (view.providers.length === 0) tab = "ai";
+        },
+        (e: unknown) => console.error("providers_list failed", e),
+      );
+    }
+    const unlisten = listen<string>("settings:show-tab", (event) => {
+      tab = tabFrom(event.payload) ?? tab;
+    });
+    return () => void unlisten.then((stop) => stop());
   });
 </script>
 
@@ -93,8 +109,10 @@
           <PerAppTab />
         {:else if tab === "privacy"}
           <PrivacyTab />
-        {:else}
+        {:else if tab === "advanced"}
           <AdvancedTab />
+        {:else}
+          <AboutTab />
         {/if}
       </div>
     </main>

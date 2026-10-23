@@ -20,7 +20,7 @@ use crate::hotkey_manager::HotkeyManager;
 use crate::ipc::session_events;
 use crate::popup_frame_timing::elapsed_ms;
 use crate::session_store::{ApplyAction, ApplyKind, ApplyPlan, SessionResult, SessionStore};
-use crate::{paste_retry, popup_window};
+use crate::{onboarding_window, paste_retry, popup_window};
 
 const HIDE_WAIT: Duration = Duration::from_secs(2);
 
@@ -78,6 +78,7 @@ fn run<R: Runtime>(app: &AppHandle<R>, id: u64, plan: ApplyPlan) {
                 refused(app, id, "copiedInstead");
             } else {
                 tracing::info!(session = id, "answer copied");
+                onboarding_window::try_it_done(app);
                 hide_popup(app, id);
             }
         }
@@ -133,6 +134,8 @@ fn paste<R: Runtime>(
     );
     if pasted.nothing_sent() {
         paste_retry::show_again(app, target, result, outcome);
+    } else if matches!(pasted, PasteOutcome::Pasted) {
+        onboarding_window::try_it_done(app);
     }
 }
 

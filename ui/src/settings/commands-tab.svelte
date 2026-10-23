@@ -116,7 +116,7 @@
               <kbd
                 class:inactive={command.enabled && !command.hotkeyActive}
                 title={command.enabled && !command.hotkeyActive
-                  ? t("commands.hotkeyInactive", { hotkey: command.hotkey })
+                  ? t(view.paused ? "general.hotkeyPaused" : "commands.hotkeyInactive", { hotkey: command.hotkey })
                   : undefined}>{command.hotkey}</kbd
               >
             {/if}

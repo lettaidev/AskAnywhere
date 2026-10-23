@@ -67,6 +67,7 @@ pub struct RunningAppView {
 pub struct PrivacyView {
     share_app_name: bool,
     capture_uia_only: bool,
+    history_enabled: bool,
     read_only: bool,
 }
 
@@ -164,6 +165,7 @@ pub fn privacy_view<R: Runtime>(app: AppHandle<R>) -> Result<PrivacyView, &'stat
     Ok(PrivacyView {
         share_app_name: settings.share_app_name,
         capture_uia_only: settings.capture_uia_only,
+        history_enabled: settings.history_enabled,
         read_only: store.read_only().is_some(),
     })
 }

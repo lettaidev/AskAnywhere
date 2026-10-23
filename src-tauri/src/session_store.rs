@@ -59,6 +59,8 @@ pub(crate) struct Session {
     pub default_action: DefaultAction,
     /// Command that started the conversation (`None`: typed prompt); picks the provider.
     pub command: Option<String>,
+    /// The typed prompt or follow-up question of the current answer (history).
+    pub prompt: Option<SensitiveText>,
     /// The answer rewrites the user's text (fix, shorter, translate…): paste it as written.
     pub rewrite: bool,
     /// Current request; pieces of older ones are dropped.
@@ -88,6 +90,7 @@ impl Session {
             error: None,
             default_action: DefaultAction::Replace,
             command: None,
+            prompt: None,
             rewrite: false,
             run: 0,
             task: None,

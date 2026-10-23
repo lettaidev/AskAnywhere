@@ -27,6 +27,10 @@
     "allow-app-rule-save",
     "allow-app-rule-reset",
     "allow-running-apps-list",
-    "allow-privacy-view"
+    "allow-privacy-view",
+    "allow-history-clear",
+    "allow-app-info",
+    "core:event:allow-listen",
+    "core:event:allow-unlisten"
   ]
 }
