@@ -59,9 +59,9 @@ clipboard); per-app log timings were not recorded.
   formula (`=`, `+`, `-`, `@`). In edit mode (F2) both work. If UI Automation cannot tell
   (first press after start, 60 s cool-down after a slow call), Excel is treated as a
   selected cell.
-- The target's own Ctrl+C during capture lands in Win+V history / cloud clipboard: when
-  either is on, the user is asked once before the first copy (or picks "UI Automation
-  only", which never copies but cannot read browsers, chat apps or VS Code).
+- The target's own Ctrl+C during capture lands in Win+V history / cloud clipboard when
+  either is on, like any copy the user makes. No prompt: pressing the hotkey is the go-ahead.
+  Privacy → "UI Automation only" never copies but cannot read browsers, chat apps or VS Code.
 - Quitting within ~3 s of a paste can leave the clipboard without the restored content (no
   quit path yet; the tray Quit will wait for a running paste).
 

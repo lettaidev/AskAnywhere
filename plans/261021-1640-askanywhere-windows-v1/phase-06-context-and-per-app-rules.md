@@ -22,7 +22,7 @@ App friendly name in AI context, user overrides on top of phase 3 app-rule prese
   - **Word objects** [RT-10]: selection containing U+FFFC → Replace refused with notice (Insert/Copy allowed); trailing paragraph mark normalized to match selection. Original paragraph formatting is **not** preserved in v1 (documented).
   - Per-command hotkeys via `hotkey_manager` (Pressed-only, pause-aware, blocklist-checked); open popup straight into streaming; Enter still required to apply.
   - Elevated target (we're not elevated) → notice, no capture/paste; re-checked at paste.
-  - **Clipboard-history disclosure** [RT-12]: if Win+V history or cloud sync is on, one-time disclosure when clipboard capture path is first used + Privacy-tab option "UIA only (more private, fewer apps work)".
+  - **Clipboard history** [RT-12]: no disclosure or prompt (revised 2026-10-23, see Decisions); UIA first, Ctrl+C fallback with the existing snapshot/restore safeguards; Privacy-tab option "UIA only (more private, fewer apps work)". Windows clipboard history / cloud settings are never changed.
 - Non-functional: rule resolution O(1) by lowercase exe name.
 
 ## Architecture
@@ -35,7 +35,7 @@ App friendly name in AI context, user overrides on top of phase 3 app-rule prese
 - Modify: `crates/askanywhere-core/src/settings/settings_schema.rs`, `crates/askanywhere-core/src/command_catalog.rs` (per-command hotkey field), `crates/askanywhere-core/src/{session.rs,prompt_builder.rs}`
 - Create: `crates/askanywhere-core/src/markdown_to_sanitized_cf_html.rs`
 - Modify: `crates/askanywhere-platform/src/target_window.rs` (friendly name), `crates/askanywhere-platform/src/windows/{capture_orchestrator.rs,clipboard_paste.rs,uia_capture.rs}` (Excel mode, U+FFFC, rich payload)
-- Create: `crates/askanywhere-platform/src/windows/{running_apps.rs,clipboard_history_settings.rs}`
+- Create: `crates/askanywhere-platform/src/windows/running_apps.rs`
 - Modify: `src-tauri/src/hotkey_manager.rs`, `src-tauri/src/ipc/settings_commands.rs`, `src-tauri/build.rs`
 - Create: `ui/src/settings/{per-app-tab.svelte,app-rule-editor.svelte,privacy-tab.svelte,running-app-picker.svelte}`
 - Modify: `ui/src/settings/{settings-app.svelte,command-editor.svelte}`, `ui/src/popup/command-list.svelte` (pinned display, stable numbers), `ui/src/lib/i18n/{vi,en}.json`
@@ -47,14 +47,16 @@ App friendly name in AI context, user overrides on top of phase 3 app-rule prese
 4. Sanitized CF_HTML builder + tests (offsets; `<img>`, raw `<a>`, hidden span, link not in input → text).
 5. Excel mode detection + ready-mode rules; U+FFFC guard + paragraph mark normalization.
 6. Per-command hotkeys + editor field + conflict check.
-7. Clipboard-history detection + disclosure + UIA-only option.
+7. UIA-only option (no clipboard-history detection or disclosure).
 8. Per-app + Privacy tabs; running-app picker.
 9. Update compat matrix.
 
 ## Decisions (2026-10-22, user)
-- Clipboard history / cloud sync on + first clipboard capture → **ask first**: nothing is
-  copied; popup explains, "Continue" (acknowledged, press hotkey again) or "Use UI Automation
-  only". Acknowledgement stored in settings.
+- Clipboard history / cloud sync: **no prompt** (revised 2026-10-23; replaces "ask first").
+  Pressing the hotkey authorizes capture: UIA first, Ctrl+C fallback when UIA cannot read the
+  selection, no consent dialog or warning. Clipboard snapshot/restore and safety checks
+  unchanged; Windows clipboard history / cloud settings never read for this or changed.
+  "UI Automation only" stays an opt-in in Privacy.
 - Excel ready mode + multi-line/tab answer → Replace refused (Copy only + notice); single-line
   answers still replace the cell; Insert below off in ready mode.
 - Already in place: elevated target refused at capture and at paste (same process instance ⇒
@@ -68,21 +70,23 @@ App friendly name in AI context, user overrides on top of phase 3 app-rule prese
   lowercase exe; presets in a lowercase map; `resolve(exe, terminal_window, overrides)`;
   `PasteFormat` + pinned commands; Outlook/Word/VS Code presets; `rich_paste` sanitized
   Markdown→HTML (allowlist, raw HTML/images dropped, links only if verbatim in input);
-  prompt context "User is working in {name}"; per-command `hotkey`; privacy settings
-  (`capture_uia_only`, `clipboard_history_ack`).
+  prompt context "User is working in {name}"; per-command `hotkey`; privacy setting
+  `capture_uia_only`.
 - **B platform** — friendly name from version info (cached per path); `running_apps`;
-  `clipboard_history_settings`; UIA focus kind (grid cell vs text edit) for Excel ready mode;
-  U+FFFC detection on the selection.
+  UIA focus kind (grid cell vs text edit) for Excel ready mode; U+FFFC detection on the
+  selection.
 - **C paste rules** — rich payload; object guard; paragraph-mark normalization; Excel ready
-  mode rules; clipboard-history consent before the clipboard path.
+  mode rules.
 - **D per-command hotkeys** — registration/swap in `hotkey_manager`, conflict check, capture →
   run at once.
 - **E UI** — Per-app tab (+ editor, running-app picker), Privacy tab, popup pinned display,
-  command editor hotkey field, consent notice.
+  command editor hotkey field.
 - **F verify** — tests, review, compat matrix, release build.
 
 Status 2026-10-23: slices A–F built; review 1 High + 5 Medium + 7 Low fixed
 ([test report](./reports/phase-06-context-per-app-rules-test-report.md)); GUI round pending.
+2026-10-23: clipboard-history consent removed per revised decision (popup question, Privacy
+"Ask me again", `clipboard_history_ack`, registry detection).
 
 ## Success Criteria
 - [ ] Outlook: "Draft email reply" first; reply keeps bold/lists; injected `<img>`/foreign links never reach Outlook.

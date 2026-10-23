@@ -8,11 +8,11 @@ Date: 2026-10-22 · Build: working tree on `main` after `bd87476` (phase 6 uncom
 |---|---|
 | `cargo fmt --all --check` | PASS |
 | `cargo clippy --workspace --all-targets -- -D warnings` | PASS |
-| `cargo test --workspace` | PASS — core 114, app shell 54, platform 15 (after review fixes) |
+| `cargo test --workspace` | PASS — core 114, app shell 53, platform 14 (after review fixes and consent removal) |
 | `pnpm -C ui check` (fail on warnings) | PASS — 0 errors / 0 warnings |
 | `pnpm -C ui test` | PASS — 32 tests |
 | `pnpm -C ui build` | PASS |
-| `pnpm tauri build` (unsigned NSIS) | PASS — `AskAnywhere_0.1.0_x64-setup.exe` 2.37 MiB (exe 8.95 MB) |
+| `pnpm tauri build` (unsigned NSIS) | PASS — `AskAnywhere_0.1.0_x64-setup.exe` 2.37 MiB (exe 8.95 MB), before consent removal |
 
 New tests:
 - `app_rule_resolver` (+3): Office pastes rich, Outlook pins Draft reply, VS Code pins
@@ -28,11 +28,10 @@ New tests:
 - `command_catalog` (+2): command hotkeys unique (case-insensitive), only for commands that
   are on, cleared by Restore for built-ins; an imported hotkey already in use is dropped,
   not the command.
-- `settings_import_export` (+1): app rules and UIA-only import (bad exe names dropped);
-  clipboard consent never imported.
+- `settings_import_export` (+1): app rules and UIA-only import (bad exe names dropped).
 - `prompt_builder`: "The user is working in the app …" with the friendly name only.
 - Platform: friendly name from version info (notepad) and fallback; exe stem; running-app
-  list unique `.exe` entries; clipboard-history read never fails.
+  list unique `.exe` entries.
 - `session_store` (+6): embedded object refuses Replace (view `replaceBlocked`, Enter →
   Copy), Insert/Copy allowed; Excel ready mode refuses multi-line/tab Replace and Insert
   below, single line OK, no paragraph mark in a cell, edit mode inserts; paragraph mark kept
@@ -41,14 +40,17 @@ New tests:
   sharing is off; pinned commands in view and after a restored result.
 - `hotkey_manager` (+2): command hotkeys registered/kept/released by diff, one owned by
   another app inactive, never equal to the main hotkey; set while paused only remembered.
-- ACL: new settings commands settings-only; `clipboard_consent` popup-only.
+- ACL: new settings commands settings-only.
 - UI: `pinnedFirst` keeps global numbers, skips unknown/repeated pins.
 
 Review fixes (see review report disposition): Excel unknown cell state = selected cell;
 guards on the full selection; import cannot unblock / un-terminal / switch UIA-only off;
 terminal presets stay terminals; one-paragraph rich Replace pasted inline; formula-looking
-answers refused in a selected cell; command hotkeys normalized on import; consent answer
-only for a session that asks; pin lists cleaned.
+answers refused in a selected cell; command hotkeys normalized on import; pin lists cleaned.
+
+Revised decision (2026-10-23): clipboard-history consent removed — no popup question, no
+Privacy "Ask me again", no `clipboard_history_ack`, no registry read. UIA first, Ctrl+C
+fallback with the existing snapshot/restore safeguards; "UI Automation only" stays opt-in.
 
 ## GUI manual round (user) — PENDING
 
@@ -64,7 +66,7 @@ only for a session that asks; pin lists cleaned.
 | 6 | Excel edit mode (F2): Replace and Insert below stay in the cell | ☐ |
 | 7 | Zalo / Telegram: Insert below never sends | ☐ |
 | 8 | Command hotkey: give Translate Ctrl+Alt+T → select text, press → streams at once, Enter pastes; in KeePass nothing happens; a hotkey owned by another app → "already used" | ☐ |
-| 9 | Clipboard history on (Win+V), consent not given: Chrome selection → question shown, nothing in Win+V; Allow → hotkey again works; Privacy → "Ask me again" asks again; "UI Automation only" → Chrome gives no selection | ☐ |
+| 9 | Clipboard history on (Win+V): Chrome selection → read at once, no question or notice, the user's clipboard restored afterwards; Privacy → "UI Automation only" → Chrome gives no selection | ☐ |
 | 10 | Apps tab: add Zalo from the running-app picker, block it → hotkey shows "never reads"; Back to built-in rule | ☐ |
 | 11 | Pin Translate for Notepad → listed first in Notepad only, number unchanged | ☐ |
 | 12 | Privacy: share app name off → (log/test) no app name; on → "Microsoft Word" style name | ☐ |

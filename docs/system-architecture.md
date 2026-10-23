@@ -81,9 +81,9 @@ Tauri path APIs so the NSIS uninstaller can remove them.
    (400 ms deadline, 60 s per-app cool-down) unless the rule says clipboard only
    (Chromium/Electron/Qt chat apps, VS Code, new Outlook); UIA also reports whether focus is
    on a grid cell that is not being edited (Excel "Ready" mode). "UI Automation only"
-   (Privacy) never goes further. Before the first Ctrl+C while Windows clipboard history or
-   cloud sync is on, the user is asked (nothing copied yet; allow → press the hotkey again,
-   or switch to UI Automation only). Fallback: modifiers released →
+   (Privacy) never goes further. Otherwise the clipboard fallback runs without asking: the
+   hotkey press is the user's go-ahead, and Windows clipboard history / cloud settings are
+   never read or changed. Fallback: modifiers released →
    whitelisted clipboard snapshot (500 ms, hung-owner and 64 MB checks) → one `SendInput`
    Ctrl+C (Ctrl+Shift+C in terminals) → copy must come from the target → restore while the
    copy is still the target's. Text over the input limit (20 000 characters by default,
@@ -163,8 +163,7 @@ popup never shows previous content.
 - App rules (`settings.app_rules`, lowercase exe → changed fields only: kind of app,
   new-line key, capture method, paste format, blocked, pinned commands); the Apps tab lists
   presets and the user's apps (running-app picker, names only). Up to 200 apps, 9 pins.
-- Privacy: `share_app_name`, `capture_uia_only`, `clipboard_history_ack` (consent, never
-  imported; the Privacy tab can ask again).
+- Privacy: `share_app_name`, `capture_uia_only` (an import can turn it on, never off).
 - Preferences: `ai_rules` (`None` = shipped), `hotkey` (`None` = default; Ctrl or Alt
   required), `language` (system/vi/en), `theme` (system/light/dark, `data-theme` on both
   windows), `max_input_chars`, `close_on_blur`. Every settings-window change emits

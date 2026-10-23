@@ -190,3 +190,6 @@ tests, `pnpm -C ui check` 0/0, `pnpm -C ui test` 32 all pass.
 
 Unresolved 1 (Word U+FFFC on the clipboard path) and 2 (Excel edit-mode focus type) moved to
 the test report's manual round; 3 resolved by M2 fix.
+
+2026-10-23: L6 superseded — the user dropped the clipboard-history question, so
+`clipboard_consent`, `asks_clipboard_consent` and `clipboard_history_ack` were removed.

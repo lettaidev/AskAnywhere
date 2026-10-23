@@ -115,7 +115,7 @@ None (no other unfinished plans). macOS plan will be `blockedBy` this one.
 | 9 | Panic boundary misses FFI callbacks, poisoning, WebView2 crash, lifecycle | High | Accept | Phase 1, 3, 8 |
 | 10 | Terminal/chat/unknown-app paste hazards, Excel modes, Word objects | High | Accept (partial: original-formatting preservation deferred) | Phase 3, 6 |
 | 11 | Unsanitized rich paste; prompt delimiter injection | High | Accept | Phase 3, 6 |
-| 12 | Source Ctrl+C leaks to Win+V/cloud; password fields | High | Accept | Phase 2, 6 |
+| 12 | Source Ctrl+C leaks to Win+V/cloud; password fields | High | Accept (revised 2026-10-23 by user: no disclosure prompt, the hotkey press authorizes Ctrl+C; opt-in "UI Automation only") | Phase 2, 6 |
 | 13 | Provider adapter errors (max_tokens, reasoning models, Gemini blocks), keyring feature/roaming, trait→enum | High | Accept | Phase 3, 4 |
 | 14 | Updater key/CI supply chain, DLL sideload, bootstrapper, install path | High | Accept | Phase 1, 7, 8 |
 | 15 | Crash dumps, URL-in-errors, canary scope, history plaintext/roaming, uninstall cleanup | Medium | Accept | Phase 1, 7, 8 |
