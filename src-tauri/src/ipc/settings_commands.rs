@@ -78,7 +78,9 @@ pub struct CommandSettingsView {
     name: Option<String>,
     name_vi: &'static str,
     name_en: &'static str,
+    /// The user's emoji; empty: the built-in's `icon` (custom: none).
     emoji: String,
+    icon: &'static str,
     instruction: String,
     default_action: DefaultAction,
     answer_language: String,
@@ -194,6 +196,7 @@ pub fn commands_list<R: Runtime>(app: AppHandle<R>) -> Result<CommandsView, &'st
                 enabled: c.enabled,
                 name_vi: c.builtin.map_or("", |b| b.name_vi),
                 name_en: c.builtin.map_or("", |b| b.name_en),
+                icon: c.builtin.map_or("", |b| b.icon),
                 name: c.name,
                 emoji: c.emoji,
                 instruction: c.instruction,

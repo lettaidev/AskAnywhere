@@ -135,17 +135,17 @@ async fn command_regenerate_and_follow_up() {
     let Some(live) = live() else { return };
     let provider = live.provider();
 
-    // Vietnamese typed without diacritics: the fix adds multi-byte characters, which must
+    // Vietnamese typed without diacritics: the rewrite adds multi-byte characters, which must
     // survive being split across network chunks.
     let selection = SensitiveText::new("toi di hoc muon vi troi mua to, toi xin loi co giao");
-    let fix = command("fix-grammar");
+    let rewrite = command("rewrite");
     let request = prompt_builder::build(
-        Task::Command(&fix),
+        Task::Command(&rewrite),
         Some(&selection),
         Some("Notepad"),
         DEFAULT_RULES,
     );
-    println!("fix-grammar:");
+    println!("rewrite:");
     let first = answer(&provider, &request).await.unwrap();
     println!("  -> {first}");
     println!("regenerate:");

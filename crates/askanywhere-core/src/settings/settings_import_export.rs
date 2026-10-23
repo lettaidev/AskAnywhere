@@ -101,6 +101,7 @@ pub fn merge(current: &mut Settings, imported: Settings) -> ImportSummary {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::builtin_commands::BUILTIN_COMMANDS;
     use crate::command_catalog::{self, CommandInput};
     use crate::providers::ApiFormat;
     use crate::settings::{CommandModelRef, UiTheme};
@@ -199,13 +200,13 @@ mod tests {
         let mut current = Settings::default();
         current.upsert_provider(provider("shared-id", "https://api.example.com/v1"));
         let summary = merge(&mut current, parse(&export(&exported())).unwrap());
-        // The 9 built-ins (as listed in the file) and the custom command; the http:// provider
+        // The built-ins (as listed in the file) and the custom command; the http:// provider
         // fails the checks.
         assert_eq!(
             summary,
             ImportSummary {
                 providers: 1,
-                commands: 10,
+                commands: BUILTIN_COMMANDS.len() + 1,
                 skipped: 1
             }
         );
@@ -249,7 +250,7 @@ mod tests {
         merge(&mut current, exported());
         merge(&mut current, exported());
         let commands = command_catalog::commands(&current);
-        assert_eq!(commands.len(), 11);
+        assert_eq!(commands.len(), BUILTIN_COMMANDS.len() + 2);
         assert_eq!(commands.iter().filter(|c| c.id == "explain").count(), 1);
     }
 

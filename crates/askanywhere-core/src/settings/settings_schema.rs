@@ -269,7 +269,7 @@ mod tests {
             Some(("b".into(), "model-b".into()))
         );
         assert_eq!(
-            pick(&settings, Some("fix-grammar")),
+            pick(&settings, Some("rewrite")),
             Some(("a".into(), "model-a".into()))
         );
         assert_eq!(pick(&settings, None), Some(("a".into(), "model-a".into())));

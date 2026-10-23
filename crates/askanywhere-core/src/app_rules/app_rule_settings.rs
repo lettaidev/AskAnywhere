@@ -159,18 +159,32 @@ mod tests {
             settings.set_app_rule("zalo.exe", pin(&["no-such-command"])),
             Err("unknownCommand")
         );
-        let ten = [
-            "fix-grammar",
-            "improve-writing",
-            "make-shorter",
-            "more-professional",
-            "more-friendly",
-            "translate",
-            "summarize",
-            "explain",
-            "draft-reply",
-        ];
-        settings.set_app_rule("zalo.exe", pin(&ten)).unwrap();
+        // The shipped five plus four custom commands: the most one app may pin.
+        let custom: Vec<String> = (0..4)
+            .map(|n| {
+                settings
+                    .save_command(crate::command_catalog::CommandInput {
+                        id: None,
+                        enabled: true,
+                        name: format!("c{n}"),
+                        emoji: String::new(),
+                        instruction: "Do it.".into(),
+                        default_action: crate::builtin_commands::DefaultAction::Copy,
+                        answer_language: String::new(),
+                        hotkey: String::new(),
+                        provider_id: None,
+                        model: String::new(),
+                    })
+                    .unwrap()
+            })
+            .collect();
+        let mut nine: Vec<&str> = crate::builtin_commands::BUILTIN_COMMANDS
+            .iter()
+            .map(|c| c.id)
+            .collect();
+        nine.extend(custom.iter().map(String::as_str));
+        assert_eq!(nine.len(), MAX_PINNED);
+        settings.set_app_rule("zalo.exe", pin(&nine)).unwrap();
         // Repeats are dropped before counting.
         settings
             .set_app_rule("zalo.exe", pin(&["translate", "translate"]))
@@ -179,7 +193,7 @@ mod tests {
             settings.app_rules["zalo.exe"].pinned_commands.as_deref(),
             Some(&["translate".to_owned()][..])
         );
-        let mut too_many = ten.to_vec();
+        let mut too_many = nine.clone();
         too_many.push("custom-unknown");
         assert!(settings.set_app_rule("zalo.exe", pin(&too_many)).is_err());
     }
@@ -209,7 +223,7 @@ mod tests {
         let mut settings = Settings::default();
         let mut outlook = preset_rule("OUTLOOK.EXE");
         settings
-            .save_app_rule("OUTLOOK.EXE", outlook, vec!["draft-reply".into()])
+            .save_app_rule("OUTLOOK.EXE", outlook, vec!["rewrite".into()])
             .unwrap();
         assert!(
             settings.app_rules.is_empty(),
@@ -217,7 +231,7 @@ mod tests {
         );
         outlook.blocked = true;
         settings
-            .save_app_rule("OUTLOOK.EXE", outlook, vec!["draft-reply".into()])
+            .save_app_rule("OUTLOOK.EXE", outlook, vec!["rewrite".into()])
             .unwrap();
         assert_eq!(
             settings.app_rules["outlook.exe"],

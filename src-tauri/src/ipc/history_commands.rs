@@ -42,7 +42,9 @@ pub struct HistoryItemView {
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct CommandLabel {
+    /// The user's emoji; empty: the built-in's `icon`.
     emoji: String,
+    icon: &'static str,
     name: Option<String>,
     name_vi: Option<&'static str>,
     name_en: Option<&'static str>,
@@ -92,10 +94,8 @@ fn list<R: Runtime>(app: &AppHandle<R>, query: &str) -> Result<HistoryListView, 
         let builtin = builtin_commands::find(id);
         let own = commands.iter().find(|c| c.id == id);
         CommandLabel {
-            emoji: own.map_or_else(
-                || builtin.map_or_else(String::new, |c| c.emoji.to_owned()),
-                |c| c.emoji.clone(),
-            ),
+            emoji: own.map_or_else(String::new, |c| c.emoji.clone()),
+            icon: builtin.map_or("", |c| c.icon),
             name: own.and_then(|c| c.name.clone()),
             name_vi: builtin.map(|c| c.name_vi),
             name_en: builtin.map(|c| c.name_en),

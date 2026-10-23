@@ -70,8 +70,8 @@ const fn preset(exe: &'static str, rule: AppRule) -> AppPreset {
     }
 }
 
-const EMAIL: &[&str] = &["draft-reply"];
-const CODE: &[&str] = &["explain", "fix-grammar"];
+const EMAIL: &[&str] = &["rewrite"];
+const CODE: &[&str] = &["explain"];
 
 pub const PRESETS: &[AppPreset] = &[
     preset("WindowsTerminal.exe", TERMINAL),
@@ -138,4 +138,22 @@ pub fn is_spreadsheet(exe: &str) -> bool {
 /// Preset for `exe` (any case).
 pub fn find(exe: &str) -> Option<&'static AppPreset> {
     BY_NAME.get(&exe.to_ascii_lowercase()).copied()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn pinned_commands_are_shipped_commands() {
+        for preset in PRESETS {
+            for id in preset.pinned {
+                assert!(
+                    crate::builtin_commands::find(id).is_some(),
+                    "{} pins unknown command {id}",
+                    preset.exe
+                );
+            }
+        }
+    }
 }

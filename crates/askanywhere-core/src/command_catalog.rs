@@ -51,6 +51,7 @@ pub struct CatalogCommand {
     pub enabled: bool,
     /// The user's name. `None`: the built-in's name in the interface language.
     pub name: Option<String>,
+    /// The user's emoji (empty: none; a built-in then shows its icon).
     pub emoji: String,
     pub instruction: String,
     pub default_action: DefaultAction,
@@ -148,11 +149,7 @@ fn resolve(entry: &CommandEntry) -> CatalogCommand {
         builtin,
         enabled: entry.enabled,
         name: entry.name.clone(),
-        emoji: entry
-            .emoji
-            .clone()
-            .or_else(|| builtin.map(|b| b.emoji.to_owned()))
-            .unwrap_or_default(),
+        emoji: entry.emoji.clone().unwrap_or_default(),
         instruction: entry
             .instruction
             .clone()
@@ -437,7 +434,7 @@ pub fn entry_of(
             id: String::new(),
             enabled: input.enabled,
             name: (!name.is_empty() && name != b.name_vi && name != b.name_en).then_some(name),
-            emoji: unless(emoji, b.emoji),
+            emoji: Some(emoji).filter(|e| !e.is_empty()),
             instruction: unless(instruction, b.instruction),
             default_action: (input.default_action != b.default_action)
                 .then_some(input.default_action),
@@ -600,31 +597,50 @@ mod tests {
     #[test]
     fn builtin_edits_keep_only_what_differs_and_restore_resets_them() {
         let mut settings = Settings::default();
-        let fix = builtin_commands::find("fix-grammar").unwrap();
-        let mut edit = input(Some("fix-grammar"), fix.name_en, fix.instruction);
-        edit.default_action = fix.default_action;
-        edit.emoji = fix.emoji.into();
+        let rewrite = builtin_commands::find("rewrite").unwrap();
+        let mut edit = input(Some("rewrite"), rewrite.name_en, rewrite.instruction);
+        edit.default_action = rewrite.default_action;
         settings.save_command(edit.clone()).unwrap();
         // Nothing differs: the stored entry stays "as shipped".
         let stored = settings
             .commands
             .iter()
-            .find(|e| e.id == "fix-grammar")
+            .find(|e| e.id == "rewrite")
             .unwrap();
-        assert_eq!(*stored, CommandEntry::shipped("fix-grammar"));
+        assert_eq!(*stored, CommandEntry::shipped("rewrite"));
 
-        edit.instruction = "Fix only spelling.".into();
+        edit.instruction = "Rewrite it as a haiku.".into();
         edit.answer_language = "Japanese".into();
+        edit.emoji = "🌸".into();
         settings.save_command(edit).unwrap();
-        let command = find_enabled(&settings, "fix-grammar").unwrap();
-        assert_eq!(command.instruction, "Fix only spelling.");
+        let command = find_enabled(&settings, "rewrite").unwrap();
+        assert_eq!(command.instruction, "Rewrite it as a haiku.");
         assert_eq!(command.answer_language.as_deref(), Some("Japanese"));
+        assert_eq!(command.emoji, "🌸");
         assert_eq!(command.name, None);
 
         settings.restore_commands(false);
-        let command = find_enabled(&settings, "fix-grammar").unwrap();
-        assert_eq!(command.instruction, fix.instruction);
+        let command = find_enabled(&settings, "rewrite").unwrap();
+        assert_eq!(command.instruction, rewrite.instruction);
         assert_eq!(command.answer_language, None);
+        // Back to the shipped icon: no emoji of its own.
+        assert_eq!(command.emoji, "");
+    }
+
+    #[test]
+    fn commands_removed_from_the_shipped_list_are_dropped_with_their_edits() {
+        let json = r#"{"commands":[
+            {"id":"fix-grammar","instruction":"Mine.","hotkey":"Ctrl+Alt+F"},
+            {"id":"translate","enabled":false},
+            {"id":"draft-reply"}
+        ]}"#;
+        let settings: Settings = serde_json::from_str(json).unwrap();
+        assert_eq!(
+            ids(&settings),
+            ["translate", "ask", "explain", "summarize", "rewrite"]
+        );
+        assert!(find_enabled(&settings, "translate").is_none());
+        assert!(command_hotkeys(&settings).is_empty());
     }
 
     #[test]
@@ -682,8 +698,12 @@ mod tests {
 
         settings.restore_commands(false);
         let restored = ids(&settings);
-        assert_eq!(restored[..9], BUILTIN_COMMANDS.map(|b| b.id.to_owned()));
-        assert_eq!(restored[9], custom);
+        let shipped = BUILTIN_COMMANDS.len();
+        assert_eq!(
+            restored[..shipped],
+            BUILTIN_COMMANDS.map(|b| b.id.to_owned())
+        );
+        assert_eq!(restored[shipped], custom);
         assert!(settings.command_models.contains_key(&custom));
         assert!(!settings.command_models.contains_key("summarize"));
 

@@ -85,7 +85,7 @@ mod tests {
     }
 
     #[test]
-    fn office_pastes_rich_and_email_pins_the_reply() {
+    fn office_pastes_rich_and_email_pins_rewrite() {
         let rule = |exe| resolve(exe, false, &none()).paste_format;
         assert_eq!(rule("WINWORD.EXE"), PasteFormat::Rich);
         assert_eq!(rule("OUTLOOK.EXE"), PasteFormat::Rich);
@@ -93,11 +93,8 @@ mod tests {
         // Chat editors would keep formatting nobody asked for.
         assert_eq!(rule("Zalo.exe"), PasteFormat::Plain);
         assert_eq!(rule("chrome.exe"), PasteFormat::Plain);
-        assert_eq!(pinned_commands("outlook.exe", &none()), ["draft-reply"]);
-        assert_eq!(
-            pinned_commands("Code.exe", &none()),
-            ["explain", "fix-grammar"]
-        );
+        assert_eq!(pinned_commands("outlook.exe", &none()), ["rewrite"]);
+        assert_eq!(pinned_commands("Code.exe", &none()), ["explain"]);
     }
 
     #[test]

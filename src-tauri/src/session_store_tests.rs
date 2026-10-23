@@ -73,9 +73,7 @@ fn generated(store: &SessionStore, text: &str) {
 }
 
 fn answer(store: &SessionStore, text: &str) -> u64 {
-    let (run, _) = store
-        .start_run(1, command("fix-grammar"), &options())
-        .unwrap();
+    let (run, _) = store.start_run(1, command("rewrite"), &options()).unwrap();
     assert!(store.append(1, run, &SensitiveText::new(text)));
     assert!(store.finish(1, run));
     run
@@ -88,9 +86,7 @@ fn stale_session_ids_and_runs_are_dropped() {
     assert!(store.start_run(2, RunKind::Regenerate, &options()).is_err());
     assert_eq!(store.event(2, SessionEvent::Close, false), None);
 
-    let (first, _) = store
-        .start_run(1, command("fix-grammar"), &options())
-        .unwrap();
+    let (first, _) = store.start_run(1, command("rewrite"), &options()).unwrap();
     // A run can only start once the answer is finished, so a second start is refused...
     let again = RunKind::Prompt(SensitiveText::new("again"));
     assert!(store.start_run(1, again, &options()).is_err());
@@ -121,11 +117,7 @@ fn password_managers_and_fields_never_start_a_request() {
 #[test]
 fn empty_selection_allows_prompts_but_not_commands() {
     let store = ready("Notepad.exe", CaptureResult::Empty);
-    assert!(
-        store
-            .start_run(1, command("fix-grammar"), &options())
-            .is_err()
-    );
+    assert!(store.start_run(1, command("rewrite"), &options()).is_err());
     assert!(
         store
             .start_run(
@@ -161,7 +153,7 @@ fn apply_claims_the_answer_once() {
 
 #[test]
 fn rewrites_paste_as_written_and_generated_answers_as_plain_text() {
-    // Fix grammar rewrites the user's own Markdown: it must survive.
+    // Rewrite keeps the user's own Markdown: it must survive.
     let store = ready("Code.exe", selected("**toi** di hoc"));
     answer(&store, "**Tôi** đi học & <Name>\n");
     let plan = store.begin_apply(1, ApplyAction::Replace).unwrap();
@@ -217,7 +209,7 @@ fn result_comes_back_in_a_new_session() {
     assert_eq!(view["selection"], "x");
     assert_eq!(view["inputLimit"], LIMIT);
     // Regenerate and follow-ups keep the command's provider choice.
-    assert_eq!(store.run_command(2).as_deref(), Some("fix-grammar"));
+    assert_eq!(store.run_command(2).as_deref(), Some("rewrite"));
     assert!(store.begin_apply(2, ApplyAction::Replace).is_ok());
 }
 
@@ -458,33 +450,31 @@ fn rich_apps_get_sanitized_html_for_generated_answers_only() {
 #[test]
 fn prompt_names_the_app_by_its_friendly_name_only() {
     let store = ready("WINWORD.EXE", selected("x"));
-    let (_, request) = store
-        .start_run(1, command("fix-grammar"), &options())
-        .unwrap();
+    let (_, request) = store.start_run(1, command("rewrite"), &options()).unwrap();
     assert!(request.system.contains("\"WINWORD.EXE app\""));
     let off = RequestOptions {
         share_app_name: false,
         ..options()
     };
     let store = ready("WINWORD.EXE", selected("x"));
-    let (_, request) = store.start_run(1, command("fix-grammar"), &off).unwrap();
+    let (_, request) = store.start_run(1, command("rewrite"), &off).unwrap();
     assert!(!request.system.contains("WINWORD"));
 }
 
 #[test]
 fn pinned_commands_reach_the_popup_and_survive_a_restored_result() {
     let store = SessionStore::default();
-    let pinned = vec!["draft-reply".to_owned()];
+    let pinned = vec!["rewrite".to_owned()];
     store.begin(1, Some(target("OUTLOOK.EXE")), rule("OUTLOOK.EXE"), pinned);
     assert!(store.store_capture(1, selected("x"), LIMIT));
     let view = serde_json::to_value(store.view()).unwrap();
-    assert_eq!(view["pinned"], serde_json::json!(["draft-reply"]));
+    assert_eq!(view["pinned"], serde_json::json!(["rewrite"]));
     answer(&store, "y");
     let plan = store.begin_apply(1, ApplyAction::Copy).unwrap();
     store.clear();
     store.restore_result(2, Some(target("OUTLOOK.EXE")), plan.result);
     let view = serde_json::to_value(store.view()).unwrap();
-    assert_eq!(view["pinned"], serde_json::json!(["draft-reply"]));
+    assert_eq!(view["pinned"], serde_json::json!(["rewrite"]));
 }
 
 #[test]
@@ -493,10 +483,10 @@ fn regenerate_keeps_the_command_and_a_prompt_clears_it() {
     let store = ready("Notepad.exe", selected("toi di hoc"));
     assert_eq!(store.run_command(1), None);
     answer(&store, "Tôi đi học");
-    assert_eq!(store.run_command(1).as_deref(), Some("fix-grammar"));
+    assert_eq!(store.run_command(1).as_deref(), Some("rewrite"));
     let (run, _) = store.start_run(1, RunKind::Regenerate, &options()).unwrap();
     assert!(store.finish(1, run));
-    assert_eq!(store.run_command(1).as_deref(), Some("fix-grammar"));
+    assert_eq!(store.run_command(1).as_deref(), Some("rewrite"));
     let prompt = RunKind::Prompt(SensitiveText::new("other"));
     assert!(store.start_run(1, prompt, &options()).is_ok());
     assert_eq!(store.run_command(1), None);
@@ -509,7 +499,7 @@ fn history_entry_holds_the_question_and_answer_now_shown() {
     answer(&store, "Tôi đi học");
     let entry = store.history_entry(1).unwrap();
     assert_eq!(entry.app, "Notepad.exe app");
-    assert_eq!(entry.command.as_deref(), Some("fix-grammar"));
+    assert_eq!(entry.command.as_deref(), Some("rewrite"));
     assert!(entry.prompt.is_none());
     assert_eq!(entry.input.unwrap().expose(), "toi di hoc");
     assert_eq!(entry.output.expose(), "Tôi đi học");
@@ -524,7 +514,7 @@ fn history_entry_holds_the_question_and_answer_now_shown() {
     // Regenerate answers the same follow-up again; the conversation keeps its command.
     let entry = store.history_entry(1).unwrap();
     assert_eq!(entry.prompt.unwrap().expose(), "shorter?");
-    assert_eq!(entry.command.as_deref(), Some("fix-grammar"));
+    assert_eq!(entry.command.as_deref(), Some("rewrite"));
     assert_eq!(entry.output.expose(), "Học");
     assert!(store.history_entry(2).is_none());
 }
