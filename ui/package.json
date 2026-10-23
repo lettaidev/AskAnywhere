@@ -10,7 +10,7 @@
   },
   "dependencies": {
     "@tauri-apps/api": "2.12.4",
-    "dompurify": "3.4.16",
+    "dompurify": "3.4.17",
     "marked": "18.1.0"
   },
   "devDependencies": {

@@ -183,7 +183,7 @@
  {
   "license": "Apache-2.0",
   "packages": [
-   "dompurify 3.4.16",
+   "dompurify 3.4.17",
    "secrecy 0.10.3",
    "serialize-to-javascript 0.1.2",
    "serialize-to-javascript-impl 0.1.2",
