@@ -2,8 +2,8 @@
 
 Status: hotkey → capture → popup → AI answer (any number of providers in OpenAI- or
 Anthropic-compatible format, set up in the settings window) → Replace / Insert below / Copy
-works end to end, with per-app rules, command hotkeys, privacy settings, a tray menu (pause,
-Quit), a first-run guide, an opt-in encrypted history, signed auto-update and an installer
+works end to end, plus screen-area capture (drag an area; needs a vision model), with per-app
+rules, command hotkeys, privacy settings, a tray menu (pause, Quit), a first-run guide, an opt-in encrypted history, signed auto-update and an installer
 with full uninstall cleanup. Sections marked _(planned)_
 describe the target design from the v1
 plan and are not implemented yet.
@@ -21,9 +21,26 @@ ui/ (Svelte, in WebView2) ──IPC (per-window capabilities)──► src-tauri
 
 | Crate | Owns | Must not |
 |---|---|---|
-| `askanywhere-core` | redaction (`SensitiveText`), logging, settings store + export/import, app rules (presets + user overrides), built-in commands + user command catalog, prompt builder, providers (OpenAI Chat + Anthropic Messages protocols over one stream driver, HTTP policy, SSE), session state table, Markdown → plain text and → sanitized HTML, answer history store (encryption injected) | depend on `windows` or `tauri` (CI-enforced) |
-| `askanywhere-platform` | `ffi_guard!`, DLL hardening, target window identity + friendly app name, running apps, capture orchestrator (UIA worker pool, grid-cell detection, clipboard capture), DPAPI, Windows display language, clipboard snapshot/restore + owner window (delayed rendering), paste, keyboard input + capture key guard, caret, credential store, durable file replace, foreground watch, browser launcher, WebView2 crash watch, Windows Error Reporting opt-out | contain product logic |
-| `src-tauri` | windows, plugins, IPC commands + capabilities, navigation guard, hotkey manager (busy/stuck rules, hotkey change, command hotkeys), capture/paste flows, session store + answer stream, provider setup/admin, settings admin + window, popup recovery, tray menu + pause + Quit, history and first-run windows, answer history recording, updater, uninstall cleanup | contain Win32 calls |
+| `askanywhere-core` | redaction (`SensitiveText`, `SensitiveImage`), logging, settings store + export/import, app rules (presets + user overrides), built-in commands + user command catalog, prompt builder + image prompt builder, providers (OpenAI Chat + Anthropic Messages protocols over one stream driver, HTTP policy, SSE), session state table, Markdown → plain text and → sanitized HTML, answer history store (encryption injected) | depend on `windows` or `tauri` (CI-enforced) |
+| `askanywhere-platform` | `ffi_guard!`, DLL hardening, target window identity + friendly app name, running apps, capture orchestrator (UIA worker pool, grid-cell detection, clipboard capture), screen-area grab + overlay + WIC encode, DPAPI, Windows display language, clipboard snapshot/restore + owner window (delayed rendering), paste, keyboard input + capture key guard, caret, credential store, durable file replace, foreground watch, browser launcher, WebView2 crash watch, Windows Error Reporting opt-out | contain product logic |
+| `src-tauri` | windows, plugins, IPC commands + capabilities, navigation guard, hotkey manager (busy/stuck rules, hotkey change, command hotkeys, screen-area hotkey) + hotkey registration, capture/paste flows, screen-area flow, session store + answer stream, provider setup/admin, settings admin + window, popup recovery, tray menu + pause + Quit, history and first-run windows, answer history recording, updater, uninstall cleanup | contain Win32 calls |
+
+Screen-area modules:
+
+| File | Crate / folder | Role |
+|---|---|---|
+| `sensitive_image.rs` | core | `SensitiveImage`: screen picture, redacted `Debug`, zeroed on drop |
+| `image_prompt_builder.rs` | core | prompt for the first screen-area request (image is data, no app name) |
+| `windows/gdi_dib_canvas.rs` | platform | 32-bit DIB pixel buffer (`Canvas`) for grab and overlay; zeroed before free |
+| `windows/screen_grab.rs` | platform | freeze-frame of every monitor, taken before the overlay exists |
+| `windows/screen_region_geometry.rs` | platform | pure drag, minimum-size and crop maths (no Win32) |
+| `windows/screen_region_overlay.rs` | platform | topmost overlay over the virtual screen; one per process |
+| `windows/screen_region_overlay_paint.rs` | platform | dimmed frame, undimmed selection, accent border |
+| `windows/screen_region_overlay_wndproc.rs` | platform | overlay messages and every way it ends |
+| `windows/wic_image_encoder.rs` | platform | scale, PNG/JPEG encode, JPEG thumbnail (WIC internal buffers are not zeroed) |
+| `screen_capture_flow.rs` | src-tauri | hotkey/tray entry, blocked-app refusal, one-shot grab worker |
+| `hotkey_registration.rs` | src-tauri | registration of command and screen hotkeys, screen precedence, pause |
+| `session_store/screen.rs` | src-tauri | `Selecting` session: the area (or the reason there is none) becomes the capture |
 
 ## Windows
 
@@ -34,10 +51,11 @@ ui/ (Svelte, in WebView2) ──IPC (per-window capabilities)──► src-tauri
 | `history` | on demand (tray → History), destroyed on close | list/search (previews), full entry, copy again, delete, delete all; capability `history.json` grants only the history commands |
 | `onboarding` | at start while the guide was never finished/closed, no provider exists and settings are writable; destroyed on close (closing = done) | welcome → provider form (shared) + Gemini free-key link → hotkey → try it in Notepad (ticks on `onboarding:try-it-done`, sent after a real paste/copy, no text) → done; capability `onboarding.json` grants provider list/save/test, `settings_general`, `open_link`, closing itself |
 
-Tray (`tray_menu.rs`): Settings · Pause/Resume · History · About · Quit, left-click = Settings.
+Tray (`tray_menu.rs`): Capture screen area · Settings · Pause/Resume · History · About · Quit,
+left-click = Settings.
 Labels come from the UI's own `en.json`/`vi.json` (`tray.*`), language = setting or Windows
 display language, rebuilt by `settings_admin::applied`. Pause unregisters every hotkey
-(main + command) on a worker (registration needs the main thread) and greys the icon; it is
+(main, screen + command) on a worker (registration needs the main thread) and greys the icon; it is
 not persisted. Quit (tray, or the popup footer's Quit button via `quit_app`, granted to the
 popup only) pauses, closes the popup session, waits up to 5 s while a capture or
 paste (clipboard restore included) holds the work token, then exits. Without a tray icon the
@@ -76,8 +94,9 @@ app falls back to the default hotkey if the saved one cannot be registered.
   (`src-tauri/capabilities/<label>.json`) does not grant. The popup can never reach
   settings/secrets commands. Tests: `src-tauri/src/lib.rs`.
 - **CSP** (`tauri.conf.json`): `default-src 'self'`, `script-src 'self'`, `style-src 'self'`,
-  `connect-src ipc: http://ipc.localhost`, `form-action/base-uri/frame-src 'none'`;
-  `freezePrototype` on. Tauri injects the CSP only into assets it serves (release builds). On
+  `connect-src ipc: http://ipc.localhost`, `img-src 'self' data:` (only for the screen-area
+  thumbnail; answers never render images, the sanitizer drops `<img>`),
+  `form-action/base-uri/frame-src 'none'`; `freezePrototype` on. Tauri injects the CSP only into assets it serves (release builds). On
   desktop `pnpm tauri dev` loads the Vite server directly, so `ui/vite.config.ts` sends
   `devCsp` (read from `tauri.conf.json`; adds only `style-src 'unsafe-inline'` + HMR
   websocket) as a response header. Vite never inlines assets as `data:` URIs.
@@ -101,9 +120,10 @@ app falls back to the default hotkey if the saved one cannot be registered.
   them (Tauri could pass one via `additional_browser_args`, identical for every window), so
   none is set.
 - **Privacy canary.** `crates/askanywhere-core/tests/log_privacy_canary_test.rs` (CI) pushes
-  canary text, answer and key through the log writer, panic hook, provider errors, settings
-  and export, then scans every file (UTF-8, UTF-16, base64). `tools/privacy-canary-scan.ps1`
-  does the same over the real app folders and WER/CrashDumps after a manual run.
+  canary text, answer, a screen-area image and key through the log writer, panic hook,
+  provider errors, settings and export, then scans every file (UTF-8, UTF-16, base64).
+  `tools/privacy-canary-scan.ps1` does the same over the real app folders and WER/CrashDumps
+  after a manual run; `-Images` also flags image data URLs and PNG/JPEG base64 on disk.
 
 ## Logging
 
@@ -111,7 +131,8 @@ app falls back to the default hotkey if the saved one cannot be registered.
 stderr mirror in debug builds. Logging never blocks startup: if the file cannot be opened the
 app runs without the file layer; if rotation fails (file held open) it keeps appending to the
 current file and retries after 60 s. User text is `SensitiveText` (`Debug`/`Display` print
-`<redacted len=N>`); keys are `secrecy::SecretString`. Data/log paths come only from
+`<redacted len=N>`); screen pictures are `SensitiveImage` (`Debug` prints type, size and byte
+count); keys are `secrecy::SecretString`. Data/log paths come only from
 Tauri path APIs so the NSIS uninstaller can remove them.
 
 ## Main flow
@@ -161,7 +182,7 @@ Tauri path APIs so the NSIS uninstaller can remove them.
    The popup renders sanitized Markdown at most every 60 ms. An answer stopped by the output
    limit ends as `cutOff` (part kept), a refused one as `contentBlocked`; HTTP errors are
    classed from status + body (`invalidKey`, `quota`, `modelNotFound`, `contextTooLong`,
-   `endpointNotFound`, `server`, …) and Retry re-runs the request. Stop / close / a newer run aborts the task, which drops the HTTP request.
+   `endpointNotFound`, `imageNotSupported`, `server`, …) and Retry re-runs the request. Stop / close / a newer run aborts the task, which drops the HTTP request.
    Follow-up appends the answer and the question to the conversation; Regenerate re-runs it.
 5. **Replace / Insert below** (worker): answer → paste text (rewrite commands such as fix,
    shorter, translate: as written, so the user's own Markdown/markup survives; generated
@@ -186,13 +207,47 @@ Tauri path APIs so the NSIS uninstaller can remove them.
    Insert below is off. Built-in terminal apps stay Copy-only whatever the user's rule says.
 6. **Copy**: ordinary clipboard write (no restore), popup hides.
 
+### Screen area
+
+Started by the screen-area hotkey (default `Ctrl+Alt+Shift+Space`) or the tray item "Capture
+screen area" (works while hotkeys are paused; no target app, so Copy only). Pause turns the
+screen hotkey off too.
+
+1. **Hotkey / tray** (main thread): remember the foreground app (the Insert target), refuse
+   blocked apps (password managers, the user's blocklist) before any picture is taken, reserve
+   the popup show and start the session in `Selecting` (popup still hidden). Hotkey priority:
+   main > command hotkeys > screen; a command hotkey equal to the screen keys holds them until
+   released.
+2. **Grab** (one-shot worker, `screen_capture_flow.rs`): freeze-frame of every monitor (BitBlt,
+   per-monitor DPI v2). The busy/work token is held only during the grab. The overlay shows the
+   frame dimmed; a drag shows the area undimmed with a border.
+3. **Cancel**: Esc, right-click, a drag under 8 logical px, losing the foreground (Alt+Tab,
+   Win+L), the hotkey again, or 2 minutes end the overlay with no popup. Ending the session any
+   other way cancels the overlay through its `RegionRequest`.
+4. **Encode** (`wic_image_encoder.rs`): crop, scale to ≤ 1568 px on the long side; PNG, or JPEG
+   0.85 then 0.6 when the PNG exceeds the 5 MiB base64 upload limit; plus a ≤ 480 px JPEG
+   thumbnail.
+5. **Ready** (main thread): store the picture in the session, show and focus the popup near
+   the cursor. A grab or encode failure shows an ask-anything popup with "Couldn't capture the
+   screen".
+6. **Request**: the image goes only in the first user turn (OpenAI format: `image_url` data URL
+   content part; Anthropic: `image` block) and is kept for Regenerate and follow-ups. No app
+   name is sent. A model that cannot read images fails as `imageNotSupported`.
+7. **Actions**: Replace is never offered (refused as `replaceNotForScreen`). Enter = Copy;
+   Insert (Ctrl+Enter) pastes at the caret where paste is allowed (not terminals, admin apps,
+   password fields or with no target; a multi-line answer is refused into a selected spreadsheet
+   cell).
+8. **History**: an entry carries `screen_area: true` (field omitted otherwise) with the question
+   and answer. The picture is never stored.
+
 ## Session state machine
 
-`askanywhere_core::session_state_table` is authoritative: Capturing → Ready → Streaming →
-Done / Failed / Stopped → Applying → closed. Every IPC call and event carries the session id
+`askanywhere_core::session_state_table` is authoritative: Capturing (text) or Selecting (screen
+area, overlay up) → Ready → Streaming → Done / Failed / Stopped → Applying → closed. Every IPC
+call and event carries the session id
 (the popup's show sequence) and stale ids or runs are dropped, in Rust and in the UI.
-Capturing and Applying ignore Esc/close/hotkey; blur closes only Ready, and only when
-`close_on_blur` is on. Every hide path clears the session and cancels its request, so a warm
+Capturing and Applying ignore Esc/close/hotkey; Selecting ends only on a finished region or a
+close/hotkey (cancel); blur closes only Ready, and only when `close_on_blur` is on. Every hide path clears the session and cancels its request, so a warm
 popup never shows previous content.
 
 ## Settings and secrets
@@ -237,16 +292,19 @@ popup never shows previous content.
 - `onboarding_done` (never imported): the first-run guide was finished or closed.
 - History (`history.jsonl` in the non-roaming local app data folder): one line per answer,
   `<random id>:<base64(DPAPI user scope + app entropy (JSON entry))>`; entry = time, friendly
-  app name, command id, typed prompt/follow-up, selection, answer. Written after an answer
+  app name, command id, typed prompt/follow-up, selection, answer; a screen-area entry adds
+  `screen_area: true` (omitted otherwise) and never holds a picture. Written after an answer
   finishes, only while enabled; at 1 100 lines the newest 1 000 are rewritten through a temp
   file + atomic replace; unreadable lines are skipped; Delete all removes the file; turning
   history off offers to delete it.
 - Preferences: `ai_rules` (`None` = shipped), `hotkey` (`None` = default; Ctrl or Alt
-  required), `language` (system/vi/en), `theme` (system/light/dark, `data-theme` on both
+  required), `screen_hotkey` (`None` = `Ctrl+Alt+Shift+Space`; Settings → General "Screen area
+  hotkey"), `language` (system/vi/en), `theme` (system/light/dark, `data-theme` on both
   windows), `max_input_chars`, `close_on_blur`. Every settings-window change emits
   `settings:changed` to the warm popup, which reloads commands and preferences.
 - Hotkey change: the new hotkey is registered before the old one is released (taken by
-  another app → old one stays, "already used"); while paused it is only stored.
+  another app → old one stays, "already used"); while paused it is only stored. The screen-area
+  hotkey follows the same rules.
 - Export/import (Advanced; Rust file dialogs via `tauri-plugin-dialog`, no JS permissions):
   export = settings JSON (keys never in it). Import (≤ 1 MB, newer schema refused) merges:
   providers get new ids and no key (a file can never route a saved key elsewhere), built-ins

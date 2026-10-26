@@ -14,6 +14,11 @@
 - User-authored text (selection, prompt, AI output) is always `SensitiveText`. Read it only
   via `.expose()` at the point of use; never pass that to `tracing`, `format!` for errors,
   or panic messages.
+- Screen pixels and pictures of a screen area are `SensitiveImage` (`askanywhere-core`):
+  `Debug` prints only media type, size and byte count; the bytes are zeroed on drop; never
+  logged, never written to disk, never sent except as the request's image part. Platform pixel
+  buffers (`Canvas`, GDI DIB) are zeroed before they are freed. WIC's internal bitmaps are not
+  zeroed (no API for it): keep the picture in memory only and never add a copy to disk.
 - API keys are `secrecy::SecretString` (no `Display`, redacted `Debug`).
 - Log metadata only (lengths, enum variants, durations, URL scheme). Never log URLs, argv,
   window titles or clipboard contents. Log `reqwest` errors via `.without_url()`.

@@ -1,9 +1,10 @@
-//! Privacy canary: user text, answers and an API key go through the real log file writer,
+//! Privacy canary: user text, answers, a screen-area image and an API key go through the real log file writer,
 //! the panic hook, provider errors (a local server echoes them back), the settings file, a
 //! damaged settings file and an export; afterwards no file under the test folder may contain them, in UTF-8, UTF-16
 //! or base64. Its own test binary, because it installs the global log subscriber.
 
 use std::path::Path;
+use std::sync::Arc;
 
 use askanywhere_core::SensitiveText;
 use askanywhere_core::logging;
@@ -11,6 +12,7 @@ use askanywhere_core::providers::http_client_policy::build_client;
 use askanywhere_core::providers::{
     ApiFormat, ChatMessage, ChatRequest, Provider, ProviderSpec, Role, Timeouts,
 };
+use askanywhere_core::sensitive_image::{ImageMediaType, SensitiveImage};
 use askanywhere_core::settings::SettingsStore;
 use askanywhere_core::settings::settings_import_export;
 use base64::Engine;
@@ -23,6 +25,8 @@ use tokio::net::TcpListener;
 const TEXT: &str = "CanaryUserText-q8Zt3";
 const ANSWER: &str = "CanaryAnswer-Lm4Vx";
 const KEY: &str = "sk-canarykey-Rw7Pj";
+/// The bytes of a screen-area image; requests send them as base64.
+const IMAGE: &str = "CanaryImageBytes-Hd5Wq";
 
 /// Serves each response to one connection, in order.
 async fn server(responses: Vec<String>) -> String {
@@ -54,8 +58,14 @@ fn response(status: &str, content_type: &str, body: &str) -> String {
     )
 }
 
-/// Streams one request the way the app does and logs every event and error.
-async fn run(base_url: &str) {
+fn canary_image() -> Arc<SensitiveImage> {
+    let bytes = IMAGE.as_bytes().to_vec();
+    Arc::new(SensitiveImage::new(ImageMediaType::Png, 1, 1, bytes))
+}
+
+/// Streams one request the way the app does (with a screen-area image when `image`) and logs
+/// every event and error.
+async fn run(base_url: &str, image: bool) {
     let spec = ProviderSpec {
         format: ApiFormat::OpenAiChat,
         base_url: base_url.to_owned(),
@@ -68,7 +78,10 @@ async fn run(base_url: &str) {
     let provider = Provider::new(build_client(true).unwrap(), spec).unwrap();
     let request = ChatRequest {
         system: "rules".into(),
-        messages: vec![ChatMessage::text(Role::User, SensitiveText::new(TEXT))],
+        messages: vec![ChatMessage {
+            image: image.then(canary_image),
+            ..ChatMessage::text(Role::User, SensitiveText::new(TEXT))
+        }],
     };
     tracing::info!(?request, "request");
     let mut stream = provider.stream(&request);
@@ -130,17 +143,23 @@ async fn no_user_text_answer_or_key_reaches_any_file() {
     tracing::info!(?text, %text, "selection");
     let key = SecretString::from(KEY.to_owned());
     tracing::info!(?key, "key");
+    let image = canary_image();
+    tracing::info!(?image, "screen area");
 
     // A panic whose message holds user text.
     let panicked = std::panic::catch_unwind(|| panic!("failed on {TEXT}"));
     assert!(panicked.is_err());
 
-    // A provider answering, refusing (echoing the input and key), and sending garbage.
+    // A provider answering, refusing (echoing the input, the image and the key), and sending
+    // garbage: each once for a text request and once for a request with an image.
     let sse = format!(
         "data: {{\"choices\":[{{\"delta\":{{\"content\":\"{ANSWER}\"}}}}]}}\n\ndata: [DONE]\n\n"
     );
-    let echo = format!("{{\"error\":{{\"message\":\"bad request: {TEXT} with key {KEY}\"}}}}");
-    let base_url = server(vec![
+    let echo = format!(
+        "{{\"error\":{{\"message\":\"bad request: {TEXT} {} with key {KEY}\"}}}}",
+        image.data_url().as_str()
+    );
+    let responses = [
         response("200 OK", "text/event-stream", &sse),
         response("400 Bad Request", "application/json", &echo),
         response("500 Internal Server Error", "text/plain", &echo),
@@ -149,10 +168,12 @@ async fn no_user_text_answer_or_key_reaches_any_file() {
             "text/event-stream",
             &format!("data: {{{TEXT}\n\n"),
         ),
-    ])
-    .await;
-    for _ in 0..4 {
-        run(&base_url).await;
+    ];
+    let base_url = server(responses.iter().chain(&responses).cloned().collect()).await;
+    for image in [false, true] {
+        for _ in 0..4 {
+            run(&base_url, image).await;
+        }
     }
 
     // Settings and an export (keys live in Credential Manager, never here).
@@ -175,7 +196,7 @@ async fn no_user_text_answer_or_key_reaches_any_file() {
     assert!(log.contains("provider error"), "the log saw the errors");
     assert!(log.contains("panic"), "the log saw the panic");
     assert!(log.contains("not usable"), "the log saw the damaged file");
-    let found = leaks(root.path(), &[TEXT, ANSWER, KEY]);
+    let found = leaks(root.path(), &[TEXT, ANSWER, KEY, IMAGE]);
     assert!(
         found.is_empty(),
         "sensitive text written to disk: {found:#?}"

@@ -71,7 +71,7 @@ Ctrl+Alt+Shift+Space / tray ─► HotkeyManager.on_press → Open(token)   [mai
 | 2 | [Platform: screen grab, region overlay, WIC encode](phase-02-platform-screen-grab-overlay-encode.md) | 2d | done (review fixes applied) | 1 (`SensitiveImage` only) |
 | 3 | [Shell: hotkey slot, tray, capture flow, session, apply, history](phase-03-shell-hotkey-flow-session.md) | 1.5d | done (review fixes applied) | 1, 2 |
 | 4 | [UI: thumbnail, actions, settings hotkey, i18n, CSP](phase-04-ui-thumbnail-settings-i18n-csp.md) | 1d | done (review fixes applied) | 3 (view + IPC contract) |
-| 5 | [Verification + docs](phase-05-verification-and-docs.md) | 1d | pending | 1–4 |
+| 5 | [Verification + docs](phase-05-verification-and-docs.md) | 1d | automated + docs done; manual checklist pending | 1–4 |
 
 Phase 2 may start once `sensitive_image.rs` (phase 1 step 2) is merged; it is the only
 parallel pair (core vs platform files, disjoint). File ownership is per crate/folder (1 = core
@@ -116,6 +116,20 @@ command hotkeys, multiple images per session.
 2. Tray item keeps working while paused.
 3. Default screen hotkey = Ctrl+Alt+Shift+Space (was Ctrl+Alt+S: AltGr+S clash on e.g. Polish layout).
 4. No app name in screen-session system prompts (captured region may be another app).
+5. Image error: Provider settings button only when one model is set up (with several, picker + Retry keep the area).
 
 ## Unresolved questions
 1. Exact Ollama/DeepSeek non-vision error wording unverified — confirm in phase 5 real-app check.
+
+## Result (2026-10-26)
+Commits: 34c1bd8 core, 5c56b5b platform, faa5f6f shell, c7f29fa UI; phase 5 tests + docs pending commit.
+
+Automated (all green):
+- `cargo fmt --check`, `cargo clippy --workspace --all-targets -D warnings`, `cargo deny check`.
+- `cargo test --workspace`: core 146, platform 32 (+4 interactive ignored), shell 76, privacy canary 1 (now with an image: raw + base64 never on disk).
+- `pnpm -C ui check` 0/0, `pnpm -C ui test` 41.
+- `pnpm tauri build`: release + NSIS installer 4.4 MB (< 15 MB).
+- `tools/privacy-canary-scan.ps1 -Images`: flags image data URLs / PNG/JPEG base64 (checked on a planted file).
+- Interactive overlay test run by hand: drag returns the area, Esc cancels.
+
+Not run yet (manual checklist in phase-05): release-build thumbnail under release CSP, multi-monitor / mixed DPI, Win+L, pause, password manager, Settings hotkey conflicts + import, vision model end to end, non-vision error wording (Ollama/DeepSeek), Insert in Notepad/Excel, canary scan after a real capture, no new temp files.

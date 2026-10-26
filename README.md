@@ -26,13 +26,21 @@ selected you can still ask anything. With several models set up, the model menu 
 picks one for this popup (Auto: the command's own model, else the default). Esc closes the
 popup; Quit (next to Settings at the bottom) exits AskAnywhere.
 
+**Screen area.** Press **Ctrl+Alt+Shift+Space** (or tray → **Capture screen area**), then drag
+over any part of the screen. Esc or right-click cancels. The popup shows a thumbnail: pick a
+command or type a question → **Copy** (Enter) or **Insert** (Ctrl+Enter, at the caret; not in
+terminals, admin apps or password fields). Replace is not offered for a screen area. It needs a
+model that can read images (vision). With another model the popup says "This model can't read
+images"; with several models, pick a vision model in the popup's model menu and Retry (the area
+is kept). The picture is never saved. The hotkey can be changed in Settings → General.
+
 **Tray icon** (near the clock; Windows 11 may hide it under ^ — drag it onto the taskbar to
-keep it visible): left click opens Settings; the menu has Pause/Resume, History, About,
-Quit and, when a new version is out, "Install update … and restart".
+keep it visible): left click opens Settings; the menu has Capture screen area, Pause/Resume,
+History, About, Quit and, when a new version is out, "Install update … and restart".
 
 **Settings:** AI providers and their models (several per provider, one default), commands
 (edit, reorder, your own, own hotkeys), per-app rules, privacy, history (off by default,
-encrypted), hotkey, language, theme, export/import, updates. What is sent where: [privacy statement](docs/privacy-statement.md).
+encrypted), hotkeys (main and screen area), language, theme, export/import, updates. What is sent where: [privacy statement](docs/privacy-statement.md).
 
 **Uninstall:** Windows Settings → Apps → AskAnywhere. Tick "Delete the application data" to
 also remove settings, history, logs and the saved API keys.
@@ -49,9 +57,17 @@ tên + Enter, hoặc Alt+1…9) hoặc gõ câu hỏi → **Thay thế**, **Chè
 chép**. Không chọn gì vẫn hỏi được. Có nhiều model thì menu model ở trên cùng chọn model
 cho cửa sổ này (Tự động: model riêng của lệnh, nếu không có thì model mặc định). Esc để đóng.
 
+**Chụp vùng màn hình.** Nhấn **Ctrl+Alt+Shift+Space** (hoặc khay → **Chụp vùng màn hình**), rồi
+kéo chọn một phần màn hình. Esc hoặc nhấp chuột phải để hủy. Cửa sổ hiện ảnh thu nhỏ: chọn lệnh
+hoặc gõ câu hỏi → **Sao chép** (Enter) hoặc **Chèn** (Ctrl+Enter, tại con trỏ; không chèn vào
+terminal, ứng dụng quản trị hay ô mật khẩu). Không có **Thay thế** với vùng màn hình. Cần model
+đọc được hình ảnh (vision). Với model khác, cửa sổ báo "Model này không đọc được hình ảnh"; khi
+có nhiều model, chọn model vision trong menu model của cửa sổ rồi bấm Thử lại (vùng chụp được
+giữ lại). Ảnh không bao giờ được lưu. Phím tắt đổi được trong Cài đặt → Chung.
+
 **Biểu tượng khay** (gần đồng hồ; Windows 11 có thể ẩn dưới ^ — kéo ra thanh tác vụ để luôn
-thấy): nhấp trái mở Cài đặt; menu có Tạm dừng/Tiếp tục, Lịch sử, Giới thiệu, Thoát và, khi
-có phiên bản mới, "Cài bản cập nhật … và khởi động lại".
+thấy): nhấp trái mở Cài đặt; menu có Chụp vùng màn hình, Tạm dừng/Tiếp tục, Lịch sử, Giới
+thiệu, Thoát và, khi có phiên bản mới, "Cài bản cập nhật … và khởi động lại".
 
 **Gỡ cài đặt:** Cài đặt Windows → Ứng dụng → AskAnywhere. Chọn "Delete the application data"
 để xóa luôn cài đặt, lịch sử, nhật ký và khóa API đã lưu.

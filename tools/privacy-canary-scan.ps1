@@ -9,12 +9,18 @@
   settings (+ .bak/.tmp), logs, history, WebView2 user data, crash dumps and WER queues.
   Matches UTF-8, UTF-16LE and base64. History is DPAPI-encrypted, so a hit there is a
   failure too. Exit code 1 when anything is found, 2 when a file or folder could not be read.
+  After a screen-area capture, add -Images (and use text visible in the captured area as a
+  canary): screen areas live in memory only, so a base64 PNG/JPEG or an image data URL on
+  disk is a hit too (check the file: it may be an unrelated image the WebView cached).
 .EXAMPLE
   ./tools/privacy-canary-scan.ps1 -Canary 'CanaryText-41f7', 'sk-canary-9c2e'
+.EXAMPLE
+  ./tools/privacy-canary-scan.ps1 -Canary 'CanaryText-41f7' -Images
 #>
 param(
   [Parameter(Mandatory)][string[]]$Canary,
-  [string]$BundleId = 'com.askanywhere.app'
+  [string]$BundleId = 'com.askanywhere.app',
+  [switch]$Images
 )
 $ErrorActionPreference = 'Stop'
 
@@ -36,6 +42,12 @@ $patterns = foreach ($c in $Canary) {
     $b64 = [Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes($pad + $c))
     $core = $b64.Substring(4, $b64.Length - 8)
     [pscustomobject]@{ Name = "$c (base64)"; Bytes = [Text.Encoding]::ASCII.GetBytes($core) }
+  }
+}
+if ($Images) {
+  # Image data URLs, and the base64 start of a PNG / JPEG file.
+  $patterns += foreach ($marker in 'data:image/png;base64,', 'data:image/jpeg;base64,', 'iVBORw0KGgo', '/9j/4') {
+    [pscustomobject]@{ Name = "image ($marker)"; Bytes = [Text.Encoding]::ASCII.GetBytes($marker) }
   }
 }
 

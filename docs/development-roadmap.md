@@ -34,3 +34,7 @@ incl. buffer, no hard deadline). macOS follows as a separate plan.
 - 2026-10-22 — Gate 2b: UIA + clipboard capture (key guard, whitelisted snapshot/restore,
   history/cloud exclusion tags), delayed-render paste with verified foreground and restore
   after the target's read, clipboard-watcher settle wait, Copy-only terminals, app matrix pass.
+- 2026-10-26 — Screen area capture: Ctrl+Alt+Shift+Space or tray "Capture screen area", drag
+  an area, popup with thumbnail → Copy / Insert; needs a vision model; picture kept in memory
+  only. Plan `plans/261026-1545-screen-area-capture/`: phases 1–4 done, phase 5 (verification)
+  pending.
