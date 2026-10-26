@@ -52,7 +52,7 @@ Ctrl+Alt+Shift+Space / tray ─► HotkeyManager.on_press → Open(token)   [mai
      blocked → popup with Blocked notice (no grab)                                  [main]
      popup_window::reserve(seq, previous=target) ; SessionStore.begin(Selecting)
   ─► worker "screen-capture": SetThreadDpiAwareness(PMv2) → screen_grab (BitBlt)  → end_work(token)
-     → screen_region_overlay::select_region(&frame) (own msg loop) → Option<ScreenRect>
+     → screen_region_overlay::select_region(frame, &request) (own msg loop) → cropped area | cancelled | error
      None → main: close_session(seq, Close)  → hide path, focus back to target
      Some → crop → wic_image_encoder: upload (≤1568, PNG|JPEG ≤ 3.75 MiB raw) + thumb (≤480, JPEG)
             frame zeroized/dropped
@@ -68,7 +68,7 @@ Ctrl+Alt+Shift+Space / tray ─► HotkeyManager.on_press → Open(token)   [mai
 | # | Phase | Effort | Status | Depends on |
 |---|---|---|---|---|
 | 1 | [Core: image type, bodies, image prompt, error class, state, history marker, settings field](phase-01-core-image-request-path.md) | 1d | done (review fixes applied) | — |
-| 2 | [Platform: screen grab, region overlay, WIC encode](phase-02-platform-screen-grab-overlay-encode.md) | 2d | pending | 1 (`SensitiveImage` only) |
+| 2 | [Platform: screen grab, region overlay, WIC encode](phase-02-platform-screen-grab-overlay-encode.md) | 2d | done (review fixes applied) | 1 (`SensitiveImage` only) |
 | 3 | [Shell: hotkey slot, tray, capture flow, session, apply, history](phase-03-shell-hotkey-flow-session.md) | 1.5d | pending | 1, 2 |
 | 4 | [UI: thumbnail, actions, settings hotkey, i18n, CSP](phase-04-ui-thumbnail-settings-i18n-csp.md) | 1d | pending | 3 (view + IPC contract) |
 | 5 | [Verification + docs](phase-05-verification-and-docs.md) | 1d | pending | 1–4 |
@@ -85,7 +85,7 @@ change in the canary test; phase 5 may add observed error fixtures to `provider_
   `ChatMessage.image: Option<Arc<SensitiveImage>>` (+ `ChatMessage::text`); `HttpErrorClass::ImageNotSupported` →
   `"imageNotSupported"`; `SessionState::Selecting`; `HistoryEntry.screen_area` (serde default, skipped when false).
 - Platform: `CaptureResult::ScreenArea(ScreenImage { upload, thumbnail })`;
-  `UnsupportedReason::ScreenUnavailable`; `screen_grab`, `screen_region_overlay::{select_region, cancel}`, `wic_image_encoder`.
+  `UnsupportedReason::ScreenUnavailable`; `screen_grab`, `screen_region_overlay::{select_region, RegionRequest}` (per-session cancel), `wic_image_encoder::encode_area` (upload + thumbnail).
 - Settings: `screen_hotkey: Option<String>` (None = Ctrl+Alt+Shift+Space), no schema bump.
 - IPC (additive): `SessionView.image: string|null`, `capture: "screen"`, `state: "selecting"`,
   `replaceBlocked: "screenArea"`; `GeneralView.screenHotkey/screenHotkeyDefault/screenHotkeyActive`;

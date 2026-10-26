@@ -20,16 +20,23 @@ pub mod error_reporting;
 pub mod foreground_watch;
 pub mod foreground_window;
 pub mod frameless_window;
+mod gdi_dib_canvas;
 pub mod keyboard_input;
 pub mod message_only_window;
 pub mod process_info;
 pub mod running_apps;
+pub mod screen_grab;
+pub mod screen_region_geometry;
+pub mod screen_region_overlay;
+mod screen_region_overlay_paint;
+mod screen_region_overlay_wndproc;
 pub mod target_window_info;
 pub mod ui_language;
 pub mod uia_capture;
 pub mod uia_worker_pool;
 pub mod webview_process_watch;
 pub mod webview_visibility;
+pub mod wic_image_encoder;
 
 use std::time::{Duration, Instant};
 

@@ -73,15 +73,18 @@ field `screen_hotkey` + import/export merge are core (phase 1 step 9).
      tray → sleep 250 ms; COM MTA scope; `grab_virtual_screen()` in `catch_unwind`;
      `end_work(token)`; grab error → main: `store_screen_failure(seq)` → show + activate (status
      `screenUnavailable`, prompt still usable like no-target).
-     `select_region(&frame)`: `None` → main: `popup_window::close_session(app, seq, Close)`.
-     `Some(rect)` → `frame.crop` → `encode_upload` + `encode_thumbnail` → drop frame → main `finish`.
-     Encode error → `store_screen_failure` (log `imageTooLarge`/`encode`).
+     Fresh `Arc<RegionRequest>` per session (stored in the session; Hotkey/Close/every hide path
+     calls `request.cancel()`, safe before the overlay exists). `select_region(frame, &request)`
+     (takes the frame, returns the cropped area): `Ok(None)` → main: `close_session(app, seq, Close)`;
+     `Err(_)` → `store_screen_failure` (`screenUnavailable`); `Ok(Some(area))` → `encode_area(&area)`
+     (upload + thumbnail, one pass) → drop area → main `finish`.
+     Encode error → `store_screen_failure` (log `imageTooLarge`/`encode`). Thread is one-shot per overlay.
    - `finish` (main, inside `ffi_guard!` like `capture_flow.rs:99-101`): `store_screen_capture(seq, image)`;
      false (session closed meanwhile) → drop; true → `show_reserved(seq, None)` (near cursor = end of drag) + `activate(seq)`.
      Log `seq, width, height, bytes, format, grab_ms, encode_ms` ("screen area captured") — metadata only.
    - `start_from_tray(app)`: `on_press()`; `Close` → `popup_window::hide` then `on_press()` once more;
      `Open(t)` → `start(app, t, Trigger::Tray)`; `Ignore`/`ForceClose` as the hotkey.
-   - `cancel_overlay()` → `screen_region_overlay::cancel()`.
+   - Cancel = the session's `RegionRequest::cancel()` (no global cancel: a late cancel never hits a newer overlay).
 5. **Session** (`session_store/screen.rs`): `begin_selecting` = `begin` + state `Selecting`;
    `store_screen_capture(id, ScreenImage) -> bool` (sets `capture = ScreenArea`, `grid_cell` =
    spreadsheet guess as `session_store.rs:157-163`, transition `CaptureFinished`);
