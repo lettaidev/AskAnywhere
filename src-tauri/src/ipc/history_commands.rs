@@ -35,6 +35,8 @@ pub struct HistoryItemView {
     prompt: Option<String>,
     input: Option<String>,
     output: String,
+    /// The answer was about a screen area (the image is never stored).
+    screen_area: bool,
 }
 
 /// How the window names the command (the popup's naming: the user's name, or the built-in's
@@ -56,6 +58,7 @@ pub struct HistoryEntryView {
     prompt: Option<String>,
     input: Option<String>,
     output: String,
+    screen_area: bool,
 }
 
 fn store(services: &AppServices) -> Result<&HistoryStore, &'static str> {
@@ -111,6 +114,7 @@ fn list<R: Runtime>(app: &AppHandle<R>, query: &str) -> Result<HistoryListView, 
             prompt: entry.prompt.map(|t| preview(t.expose())),
             input: entry.input.map(|t| preview(t.expose())),
             output: preview(entry.output.expose()),
+            screen_area: entry.screen_area,
             id: entry.id,
             ts: entry.ts,
             app: entry.app,
@@ -134,6 +138,7 @@ pub fn history_entry<R: Runtime>(
         prompt: entry.prompt.map(|t| t.into_exposed()),
         input: entry.input.map(|t| t.into_exposed()),
         output: entry.output.into_exposed(),
+        screen_area: entry.screen_area,
     })
 }
 

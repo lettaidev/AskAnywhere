@@ -55,17 +55,55 @@ pub fn show_inactive<R: Runtime>(
     previous: Option<WindowHandle>,
     anchor: Option<(i32, i32)>,
 ) -> Option<u64> {
-    let Some((window, handle)) = popup(app) else {
+    let seq = reserve(app, hotkey_at, previous)?;
+    show_reserved(app, seq, anchor).then_some(seq)
+}
+
+/// Starts show `seq` without showing anything yet (the screen-area overlay comes first);
+/// `previous` gets the foreground back on hide. `None` if there is no popup window (the
+/// session ends).
+pub fn reserve<R: Runtime>(
+    app: &AppHandle<R>,
+    hotkey_at: Instant,
+    previous: Option<WindowHandle>,
+) -> Option<u64> {
+    let Some((_, handle)) = popup(app) else {
         app.state::<HotkeyManager>().end_session();
         return None;
     };
     let state = app.state::<PopupState>();
-    let seq = {
-        let mut session = state.inner.lock();
-        session.seq += 1;
-        session.hotkey_at = Some(hotkey_at);
-        session.previous_foreground = previous.filter(|&fg| fg != handle);
-        session.seq
+    let mut session = state.inner.lock();
+    session.seq += 1;
+    session.hotkey_at = Some(hotkey_at);
+    session.previous_foreground = previous.filter(|&fg| fg != handle);
+    Some(session.seq)
+}
+
+/// Show `seq`'s latency is measured from now (the screen area was just chosen: the drag
+/// before it is the user's time, not ours).
+pub fn restart_clock<R: Runtime>(app: &AppHandle<R>, seq: u64) {
+    let state = app.state::<PopupState>();
+    let mut session = state.inner.lock();
+    if session.seq == seq {
+        session.hotkey_at = Some(Instant::now());
+    }
+}
+
+/// Shows reserved show `seq` at `anchor` (else near the cursor) without activating it.
+/// False if it was hidden or re-shown meanwhile, or could not be shown (then everything is
+/// undone and the session ends).
+pub fn show_reserved<R: Runtime>(app: &AppHandle<R>, seq: u64, anchor: Option<(i32, i32)>) -> bool {
+    let Some((window, handle)) = popup(app) else {
+        hide(app);
+        return false;
+    };
+    let state = app.state::<PopupState>();
+    let hotkey_at = {
+        let session = state.inner.lock();
+        if session.seq != seq {
+            return false;
+        }
+        session.hotkey_at
     };
     set_webview_hidden(&window, false);
     let _step = watchdog::enter(Step::ShowWindow);
@@ -73,14 +111,15 @@ pub fn show_inactive<R: Runtime>(
     if let Err(e) = foreground_window::show_without_activation(handle, position) {
         tracing::warn!(error = %e, "popup show failed");
         hide(app);
-        return None;
+        return false;
     }
-    tracing::info!(seq, visible_ms = elapsed_ms(hotkey_at), "popup visible");
+    let visible_ms = hotkey_at.map(elapsed_ms);
+    tracing::info!(seq, visible_ms, "popup visible");
     let _step = watchdog::enter(Step::Emit);
     if let Err(e) = app.emit_to(POPUP_LABEL, "popup-capturing", PopupCapturing { seq }) {
         tracing::warn!(error = %e, "popup-capturing emit failed");
     }
-    Some(seq)
+    true
 }
 
 /// Gives show `seq` keyboard focus (after the capture) and tells the UI it is ready.

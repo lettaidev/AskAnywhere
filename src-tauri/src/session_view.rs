@@ -66,13 +66,16 @@ impl From<&SessionError> for ErrorView {
 #[serde(rename_all = "camelCase")]
 pub struct SessionView {
     session_id: u64,
-    /// `none`, `capturing`, `ready`, `streaming`, `done`, `failed`, `stopped`, `applying`.
+    /// `none`, `capturing`, `selecting`, `ready`, `streaming`, `done`, `failed`, `stopped`,
+    /// `applying`.
     state: &'static str,
-    /// `capturing`, `selected`, `empty` or `unsupported`.
+    /// `capturing`, `selected`, `empty`, `screen` (a screen area) or `unsupported`.
     capture: &'static str,
     /// Capture method (`uia`/`clipboard`) or unsupported reason.
     capture_detail: Option<&'static str>,
     selection: Option<String>,
+    /// Preview of the screen area (`data:image/jpeg;base64,…`), only for screen sessions.
+    image: Option<String>,
     /// The selection was longer than the input limit and was cut.
     truncated: bool,
     /// That limit, in characters.
@@ -83,7 +86,8 @@ pub struct SessionView {
     paste_allowed: bool,
     /// The user went back to the app: Replace will copy instead.
     interacted: bool,
-    /// Why Replace is off for this answer (`objectInSelection`, `multiLineInCell`).
+    /// Why Replace is off for this answer (`objectInSelection`, `multiLineInCell`,
+    /// `screenArea`).
     replace_blocked: Option<&'static str>,
     /// Why Insert below is off (`insertInCell`).
     insert_blocked: Option<&'static str>,
@@ -105,6 +109,7 @@ impl SessionView {
                 capture: "capturing",
                 capture_detail: None,
                 selection: None,
+                image: None,
                 truncated: false,
                 input_limit: 0,
                 locked: true,
@@ -124,11 +129,18 @@ impl SessionView {
         // A failed answer is partial: Enter copies it; pasting it takes an explicit click.
         let failed = s.state == SessionState::Failed;
         let (replace_blocked, insert_blocked) = if paste_allowed {
-            (s.replace_refusal(), s.insert_refusal())
+            if s.is_screen() {
+                // Insert pastes at the caret, so the caret paste's rules apply to it.
+                (Some("screenArea"), s.replace_refusal())
+            } else {
+                (s.replace_refusal(), s.insert_refusal())
+            }
         } else {
             (None, None)
         };
-        let pastes = paste_allowed && !failed;
+        // A screen area: Enter copies; Insert (at the caret) takes an explicit choice, since
+        // nothing was selected in the app.
+        let pastes = paste_allowed && !failed && !s.is_screen();
         let default_action = match s.default_action {
             DefaultAction::Replace if pastes && replace_blocked.is_none() => "replace",
             DefaultAction::InsertBelow if pastes && insert_blocked.is_none() => "insertBelow",
@@ -140,6 +152,9 @@ impl SessionView {
             capture,
             capture_detail,
             selection: s.selection.as_ref().map(|t| t.expose().to_owned()),
+            image: s
+                .screen_image()
+                .map(|image| image.thumbnail.data_url().as_str().to_owned()),
             truncated: s.truncated,
             input_limit: s.input_limit,
             locked: s.locked(),
@@ -180,6 +195,7 @@ pub fn describe(result: &CaptureResult) -> (&'static str, Option<&'static str>) 
             }),
         ),
         CaptureResult::Empty => ("empty", None),
+        CaptureResult::ScreenArea(_) => ("screen", None),
         CaptureResult::Unsupported(reason) => (
             "unsupported",
             Some(match reason {
@@ -188,6 +204,7 @@ pub fn describe(result: &CaptureResult) -> (&'static str, Option<&'static str>) 
                 UnsupportedReason::Elevated => "elevated",
                 UnsupportedReason::PasswordField => "passwordField",
                 UnsupportedReason::ClipboardUnsafe => "clipboardUnsafe",
+                UnsupportedReason::ScreenUnavailable => "screenUnavailable",
             }),
         ),
     }

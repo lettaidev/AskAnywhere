@@ -11,7 +11,7 @@ use tauri::{AppHandle, Emitter, Manager, Runtime};
 use tauri_plugin_global_shortcut::{GlobalShortcutExt, Shortcut};
 
 use crate::app_state::AppServices;
-use crate::hotkey_manager::{HotkeyManager, main_hotkey};
+use crate::hotkey_manager::{HotkeyManager, HotkeySlot, main_hotkey, screen_hotkey};
 use crate::popup_window::POPUP_LABEL;
 use crate::{hotkey_text, tray_menu};
 
@@ -79,7 +79,9 @@ pub fn sync_command_hotkeys<R: Runtime>(app: &AppHandle<R>) {
 }
 
 /// Saves a command. Its hotkey must be a valid combination, not the main hotkey, not used
-/// by another command (checked by the catalog) and not owned by another app.
+/// by another command (checked by the catalog) and not owned by another app. It may not take
+/// the screen hotkey's keys either, unless this command already has them (it predates the
+/// screen hotkey, which gives way to it).
 pub fn save_command<R: Runtime>(
     app: &AppHandle<R>,
     mut input: CommandInput,
@@ -87,7 +89,12 @@ pub fn save_command<R: Runtime>(
     if !input.hotkey.trim().is_empty() {
         let shortcut = hotkey_text::parse(&input.hotkey)?;
         let hotkeys = app.state::<HotkeyManager>();
-        if shortcut == hotkeys.main() {
+        let settings = store(app)?.get();
+        let kept = input
+            .id
+            .as_deref()
+            .is_some_and(|id| command_holds(&settings, shortcut, Some(id)));
+        if shortcut == hotkeys.main() || (shortcut == hotkeys.screen() && !kept) {
             return Err("hotkeyTaken");
         }
         input.hotkey = hotkey_text::format(&shortcut);
@@ -111,63 +118,121 @@ pub fn notify_popup<R: Runtime>(app: &AppHandle<R>) {
     }
 }
 
-/// Makes `text` the main hotkey and saves it; returns its display form. The old hotkey
-/// keeps working if the new one is taken or cannot be saved.
-pub fn set_hotkey<R: Runtime>(app: &AppHandle<R>, text: &str) -> Result<String, &'static str> {
+/// Makes `text` `slot`'s hotkey (main or screen area) and saves it; returns its display
+/// form. It must differ from the other slot and every command hotkey. The old hotkey keeps
+/// working if the new one is taken or cannot be saved.
+pub fn set_hotkey<R: Runtime>(
+    app: &AppHandle<R>,
+    text: &str,
+    slot: HotkeySlot,
+) -> Result<String, &'static str> {
     let shortcut = hotkey_text::parse(text)?;
     if store(app)?.read_only().is_some() {
         return Err("readOnly");
     }
-    let used_by_command = command_catalog::command_hotkeys(&store(app)?.get())
-        .iter()
-        .any(|(hotkey, _)| hotkey_text::parse(hotkey) == Ok(shortcut));
-    if used_by_command {
+    let used_by_command = command_holds(&store(app)?.get(), shortcut, None);
+    let hotkeys = app.state::<HotkeyManager>();
+    if used_by_command || shortcut == hotkeys.shortcut(other(slot)) {
         return Err("hotkeyTaken");
     }
-    let old = app.state::<HotkeyManager>().main();
-    if !apply_hotkey(app, shortcut) {
+    let old = hotkeys.shortcut(slot);
+    if !apply_hotkey(app, slot, shortcut) {
         return Err("hotkeyInUse");
     }
-    let stored = (shortcut != main_hotkey()).then(|| hotkey_text::format(&shortcut));
+    let stored = (shortcut != default_hotkey(slot)).then(|| hotkey_text::format(&shortcut));
     if let Err(code) = change(app, |s| {
-        s.hotkey = stored;
+        *saved_hotkey_mut(s, slot) = stored;
         Ok(())
     }) {
-        apply_hotkey(app, old);
+        apply_hotkey(app, slot, old);
         return Err(code);
     }
-    tracing::info!("main hotkey changed");
+    tracing::info!(?slot, "hotkey changed");
     Ok(hotkey_text::format(&shortcut))
+}
+
+/// A command that is on has `shortcut` as its hotkey (command `id` only, when given).
+fn command_holds(settings: &Settings, shortcut: Shortcut, id: Option<&str>) -> bool {
+    command_catalog::command_hotkeys(settings)
+        .iter()
+        .any(|(hotkey, command)| {
+            hotkey_text::parse(hotkey) == Ok(shortcut) && id.is_none_or(|id| id == command)
+        })
+}
+
+fn other(slot: HotkeySlot) -> HotkeySlot {
+    match slot {
+        HotkeySlot::Main => HotkeySlot::Screen,
+        HotkeySlot::Screen => HotkeySlot::Main,
+    }
+}
+
+pub fn default_hotkey(slot: HotkeySlot) -> Shortcut {
+    match slot {
+        HotkeySlot::Main => main_hotkey(),
+        HotkeySlot::Screen => screen_hotkey(),
+    }
+}
+
+/// The settings field holding `slot`'s hotkey (`None`: the default).
+fn saved_hotkey(settings: &Settings, slot: HotkeySlot) -> &Option<String> {
+    match slot {
+        HotkeySlot::Main => &settings.hotkey,
+        HotkeySlot::Screen => &settings.screen_hotkey,
+    }
+}
+
+fn saved_hotkey_mut(settings: &mut Settings, slot: HotkeySlot) -> &mut Option<String> {
+    match slot {
+        HotkeySlot::Main => &mut settings.hotkey,
+        HotkeySlot::Screen => &mut settings.screen_hotkey,
+    }
 }
 
 /// Merges an exported settings file. Imported providers get new ids and no key.
 pub fn import<R: Runtime>(app: &AppHandle<R>, bytes: &[u8]) -> Result<ImportView, &'static str> {
     let imported = settings_import_export::parse(bytes)?;
-    let old_hotkey = store(app)?.get().hotkey.clone();
-    let main = app.state::<HotkeyManager>().main();
+    let before = store(app)?.get();
+    let hotkeys = app.state::<HotkeyManager>();
+    let (main, screen) = (hotkeys.main(), hotkeys.screen());
+    // A command that already has the screen hotkey's keys keeps them (the screen hotkey
+    // gives way); otherwise a command may not take them.
+    let screen_held = command_holds(&before, screen, None);
     let summary: ImportSummary = change(app, |s| {
         let summary = settings_import_export::merge(s, imported);
         // The file's command hotkeys were never checked here: same rules as an edit.
         s.normalize_command_hotkeys(|text| {
-            let shortcut = hotkey_text::parse(text).ok().filter(|s| *s != main)?;
+            let shortcut = hotkey_text::parse(text)
+                .ok()
+                .filter(|s| *s != main && (*s != screen || screen_held))?;
             Some(hotkey_text::format(&shortcut))
         });
         Ok(summary)
     })?;
-    let new_hotkey = store(app)?.get().hotkey.clone();
     let mut hotkey_kept = false;
-    if new_hotkey != old_hotkey {
-        let shortcut = new_hotkey
+    for slot in [HotkeySlot::Main, HotkeySlot::Screen] {
+        let old = saved_hotkey(&before, slot).clone();
+        let new = saved_hotkey(&store(app)?.get(), slot).clone();
+        if new == old {
+            continue;
+        }
+        let shortcut = new
             .as_deref()
-            .map_or(Ok(main_hotkey()), hotkey_text::parse);
-        if !shortcut.is_ok_and(|s| apply_hotkey(app, s)) {
+            .map_or(Ok(default_hotkey(slot)), hotkey_text::parse);
+        // Kept as it was unless it registers and is not the other slot's hotkey.
+        let other_slot = hotkeys.shortcut(other(slot));
+        let applied = shortcut.is_ok_and(|s| s != other_slot && apply_hotkey(app, slot, s));
+        if !applied {
             hotkey_kept = true;
             change(app, |s| {
-                s.hotkey = old_hotkey;
+                *saved_hotkey_mut(s, slot) = old;
                 Ok(())
             })?;
         }
     }
+    // Hotkeys moved after the merge's sync: a screen hotkey left out because the old main or
+    // a command hotkey had its keys gets them now.
+    sync_command_hotkeys(app);
     tracing::info!(
         providers = summary.providers,
         commands = summary.commands,
@@ -183,10 +248,11 @@ pub fn import<R: Runtime>(app: &AppHandle<R>, bytes: &[u8]) -> Result<ImportView
     })
 }
 
-/// Registers `shortcut` as the main hotkey (or remembers it while paused).
-fn apply_hotkey<R: Runtime>(app: &AppHandle<R>, shortcut: Shortcut) -> bool {
+/// Registers `shortcut` as `slot`'s hotkey (or remembers it while paused).
+fn apply_hotkey<R: Runtime>(app: &AppHandle<R>, slot: HotkeySlot, shortcut: Shortcut) -> bool {
     let shortcuts = app.global_shortcut();
-    app.state::<HotkeyManager>().change_main(
+    app.state::<HotkeyManager>().change(
+        slot,
         shortcut,
         |new| match shortcuts.register(new) {
             Ok(()) => true,

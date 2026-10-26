@@ -20,9 +20,10 @@ use crate::app_state::AppServices;
 use crate::app_updater::{self, UpdateState};
 use crate::hotkey_manager::HotkeyManager;
 use crate::tool_window::spawn_open;
-use crate::{app_quit, history_window, settings_window};
+use crate::{app_quit, history_window, screen_capture_flow, settings_window};
 
 const TRAY_ID: &str = "main";
+const CAPTURE: &str = "captureScreen";
 const SETTINGS: &str = "settings";
 const PAUSE: &str = "pause";
 const HISTORY: &str = "history";
@@ -139,6 +140,8 @@ fn menu<R: Runtime>(
     let menu = Menu::with_items(
         app,
         &[
+            &item(CAPTURE, label("tray.captureScreen"))?,
+            &PredefinedMenuItem::separator(app)?,
             &item(SETTINGS, label("tray.settings"))?,
             &item(PAUSE, label(pause))?,
             &item(HISTORY, label("tray.history"))?,
@@ -180,6 +183,7 @@ fn dim(rgba: &mut [u8]) {
 
 fn on_menu<R: Runtime>(app: &AppHandle<R>, id: &str) {
     match id {
+        CAPTURE => screen_capture_flow::start_from_tray(app),
         SETTINGS => spawn_open(app, settings_window::open),
         PAUSE => toggle_pause(app),
         HISTORY => spawn_open(app, history_window::open),
@@ -228,6 +232,8 @@ mod tests {
         assert_eq!(text(false, "tray.quit"), "Quit");
         assert_ne!(text(true, "tray.quit"), "Quit");
         assert_eq!(text(true, "no.such.key"), "no.such.key");
+        assert_eq!(text(false, "tray.captureScreen"), "Capture screen area");
+        assert_ne!(text(true, "tray.captureScreen"), "tray.captureScreen");
     }
 
     #[test]

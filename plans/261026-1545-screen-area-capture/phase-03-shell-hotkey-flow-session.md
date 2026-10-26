@@ -52,9 +52,10 @@ field `screen_hotkey` + import/export merge are core (phase 1 step 9).
      body as `:194-218`); keep `main()`, add `screen()`, `is_registered(slot)`, `set_initial(slot, s)`.
    - `screen_hotkey()` default `Ctrl+Alt+Shift+Space` (`Modifiers::CONTROL | ALT | SHIFT`, `Code::Space`).
    - `register_all` (`:293-323`): main, then commands, then screen only if `!= main` and not a
-     command shortcut. `set_commands` (`:254-289`): never register `== main` (existing) or
-     `== screen` *if the screen slot is registered*; at the end retry the screen slot when it is
-     unregistered and no longer conflicts.
+     command shortcut. `set_commands` (`:254-289`): never register `== main` (existing); a command hotkey
+     `== screen` wins (screen released, waits); at the end retry a waiting screen slot when it
+     no longer conflicts. save_command/import refuse the screen keys unless a command already
+     holds them.
    - `apply_pause` (`:343-356`): also clear screen `registered`. `unregister_all` already releases it.
    - `on_shortcut` (`:369-398`): dispatch `Main | Screen | Command(id)`; `Screen` + `Open(token)`
      → `screen_capture_flow::start(app, token, Trigger::Hotkey)`; Close/ForceClose/Ignore as today.
@@ -118,7 +119,7 @@ field `screen_hotkey` + import/export merge are core (phase 1 step 9).
 
 ## Tests (`cargo test -p askanywhere`)
 - hotkey_manager_tests: screen change keeps old until new registers; paused ⇒ stored only;
-  command hotkeys never take main or a registered screen; screen not registered when it
+  command hotkeys never take main and win over the screen hotkey; screen not registered when it
   equals main or a command hotkey, registered after that command hotkey is removed; screen
   press while popup open → `Close`; while busy → `Ignore`; existing tests moved unchanged.
 - session_store_tests: `begin_selecting` + Hotkey/Close → closed, Esc-like events otherwise

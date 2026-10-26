@@ -1,4 +1,5 @@
-//! Settings window commands: General/Advanced/Privacy preferences, the main hotkey, the
+//! Settings window commands: General/Advanced/Privacy preferences, the main and screen-area
+//! hotkeys, the
 //! command list (with command hotkeys), export and import. Granted to the `settings` window only (`ui_prefs` also to the
 //! popup). All async: settings-file I/O and hotkey registration stay off the main thread.
 
@@ -13,7 +14,7 @@ use tauri_plugin_autostart::AutoLaunchManager;
 use tauri_plugin_dialog::Dialog;
 
 use crate::app_state::AppServices;
-use crate::hotkey_manager::{HotkeyManager, main_hotkey};
+use crate::hotkey_manager::{HotkeyManager, HotkeySlot, main_hotkey, screen_hotkey};
 use crate::hotkey_text;
 use crate::settings_admin::{self, ImportView};
 use crate::settings_window::SETTINGS_LABEL;
@@ -32,6 +33,11 @@ pub struct GeneralView {
     hotkey_default: String,
     /// The hotkey is registered (false: another app owns it, or hotkeys are paused).
     hotkey_active: bool,
+    /// The screen-area hotkey, its default, and whether it is registered (false also when
+    /// the main or a command hotkey has the same keys).
+    screen_hotkey: String,
+    screen_hotkey_default: String,
+    screen_hotkey_active: bool,
     /// Hotkeys are paused from the tray (inactive for that reason, not another app).
     paused: bool,
     language: UiLanguage,
@@ -121,6 +127,9 @@ pub fn settings_general<R: Runtime>(app: AppHandle<R>) -> Result<GeneralView, &'
         hotkey: hotkey_text::format(&hotkeys.main()),
         hotkey_default: hotkey_text::format(&main_hotkey()),
         hotkey_active: hotkeys.is_registered(),
+        screen_hotkey: hotkey_text::format(&hotkeys.screen()),
+        screen_hotkey_default: hotkey_text::format(&screen_hotkey()),
+        screen_hotkey_active: hotkeys.is_active(HotkeySlot::Screen),
         paused: hotkeys.is_paused(),
         language: settings.language,
         theme: settings.theme,
@@ -175,10 +184,15 @@ pub fn setting_set<R: Runtime>(
     })
 }
 
-/// Returns the hotkey as shown ("Ctrl+Alt+K").
+/// Sets the main hotkey, or the screen-area one with `slot: "screen"` (the first-run guide
+/// sends no slot). Returns the hotkey as shown ("Ctrl+Alt+K").
 #[tauri::command(async)]
-pub fn hotkey_set<R: Runtime>(app: AppHandle<R>, hotkey: String) -> Result<String, &'static str> {
-    settings_admin::set_hotkey(&app, &hotkey)
+pub fn hotkey_set<R: Runtime>(
+    app: AppHandle<R>,
+    hotkey: String,
+    slot: Option<HotkeySlot>,
+) -> Result<String, &'static str> {
+    settings_admin::set_hotkey(&app, &hotkey, slot.unwrap_or(HotkeySlot::Main))
 }
 
 #[tauri::command(async)]

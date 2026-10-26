@@ -22,6 +22,7 @@ mod popup_recovery;
 mod popup_window;
 mod provider_admin;
 mod provider_setup;
+mod screen_capture_flow;
 mod session_store;
 mod session_view;
 mod settings_admin;
@@ -36,7 +37,7 @@ use askanywhere_core::session_state_table::SessionEvent;
 use tauri::{AppHandle, Manager, Runtime};
 
 use app_state::AppServices;
-use hotkey_manager::HotkeyManager;
+use hotkey_manager::{HotkeyManager, HotkeySlot};
 use ipc::{
     app_rule_commands, history_commands, provider_commands, session_commands, settings_commands,
 };
@@ -266,6 +267,18 @@ pub fn run() {
                 match hotkey_text::parse(&text) {
                     Ok(shortcut) => app.state::<HotkeyManager>().set_initial(shortcut),
                     Err(code) => tracing::warn!(code, "saved hotkey unusable; default used"),
+                }
+            }
+            let saved_screen_hotkey = app
+                .state::<AppServices>()
+                .settings()
+                .and_then(|s| s.get().screen_hotkey.clone());
+            if let Some(text) = saved_screen_hotkey {
+                match hotkey_text::parse(&text) {
+                    Ok(shortcut) => app
+                        .state::<HotkeyManager>()
+                        .set_initial_slot(HotkeySlot::Screen, shortcut),
+                    Err(code) => tracing::warn!(code, "saved screen hotkey unusable; default used"),
                 }
             }
             let hotkeys = app.state::<HotkeyManager>();

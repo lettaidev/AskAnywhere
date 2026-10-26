@@ -288,6 +288,7 @@
   "settings.error.tooManyPinned": "Pin 9 commands at most.",
   "settings.error.tooManyAppRules": "200 app rules at most.",
   "refused.formulaInCell": "This answer starts like a formula (=, +, -, @): pasting it into a selected cell would make Excel run it. Copy it, or press F2 to edit the cell first.",
+  "tray.captureScreen": "Capture screen area",
   "tray.settings": "Settings",
   "tray.pause": "Pause hotkeys",
   "tray.resume": "Resume hotkeys",

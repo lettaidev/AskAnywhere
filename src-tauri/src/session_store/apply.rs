@@ -78,10 +78,15 @@ impl SessionStore {
         if text.is_empty() {
             return Err("noAnswer");
         }
-        let nothing_selected = matches!(s.capture, Some(CaptureResult::Empty));
+        let nothing_selected = matches!(
+            s.capture,
+            Some(CaptureResult::Empty | CaptureResult::ScreenArea(_))
+        );
         let (kind, downgraded) = match action {
             ApplyAction::Copy => (ApplyKind::Copy, false),
             _ if !s.paste_allowed() => return Err("pasteNotAllowed"),
+            // A screen area is not text in the app: there is nothing to replace.
+            ApplyAction::Replace if s.is_screen() => return Err("replaceNotForScreen"),
             ApplyAction::Replace if s.interacted => (ApplyKind::Copy, true),
             // Nothing selected: "below" has no anchor, so paste at the caret.
             ApplyAction::Replace | ApplyAction::InsertBelow if nothing_selected => {

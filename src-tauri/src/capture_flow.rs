@@ -116,6 +116,27 @@ pub fn start<R: Runtime>(app: &AppHandle<R>, token: WorkToken, command: Option<S
     }
 }
 
+/// Shows the popup with only a notice for `reason` (e.g. a blocked app): nothing is read and
+/// no key is sent. Ends work run `token`.
+pub(crate) fn show_refusal<R: Runtime>(
+    app: &AppHandle<R>,
+    token: WorkToken,
+    hotkey_at: Instant,
+    target: Option<TargetWindow>,
+    rule: AppRule,
+    reason: UnsupportedReason,
+) {
+    let previous = target.as_ref().map(|t| t.hwnd);
+    let Some(seq) = popup_window::show_inactive(app, hotkey_at, previous, None) else {
+        app.state::<HotkeyManager>().end_work(token);
+        return;
+    };
+    app.state::<SessionStore>()
+        .begin(seq, target, rule, Vec::new());
+    let refused = CaptureResult::Unsupported(reason);
+    finish(app, seq, token, refused.into(), hotkey_at, None);
+}
+
 /// Rule for the app `target` belongs to: the built-in preset with the user's changes.
 pub fn app_rule(target: &TargetWindow, settings: &Settings) -> AppRule {
     app_rules::resolve(&target.exe_name, target.is_terminal, &settings.app_rules)

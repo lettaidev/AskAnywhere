@@ -43,11 +43,14 @@ pub fn start<R: Runtime>(
     let provider = provider_setup::provider(&services, command.as_deref(), pick);
     // A model id from the settings, never user text.
     let model = provider.as_ref().ok().map(|(_, model)| model.as_str());
+    // Whether a screen area goes with it (never the image itself).
+    let image = request.messages.iter().any(|m| m.image.is_some());
     tracing::info!(
         session = id,
         run,
         kind = kind_name,
         ?model,
+        image,
         "request started"
     );
     let provider = provider.map(|(provider, _)| provider);

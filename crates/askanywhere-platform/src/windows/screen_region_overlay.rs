@@ -76,6 +76,11 @@ impl fmt::Display for OverlayError {
     }
 }
 
+/// Waits up to `timeout` for an open overlay (of any session) to close; true when none is.
+pub fn wait_closed(timeout: Duration) -> bool {
+    super::wait_until(timeout, || !OPEN.load(SeqCst))
+}
+
 /// Shows the overlay over `frame` and waits for the user. `Ok(Some)`: the chosen part of the
 /// frame (its bounds are virtual-screen coordinates); `Ok(None)`: cancelled. The frame is
 /// dropped as soon as the overlay holds its own copy.

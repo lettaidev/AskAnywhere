@@ -1,10 +1,13 @@
 //! Request runs of the open session: start (command, prompt, regenerate, follow-up), the
 //! streamed pieces, and the end of a run. Pieces of older runs are dropped.
 
+use std::sync::Arc;
+
 use askanywhere_core::SensitiveText;
 use askanywhere_core::builtin_commands::DefaultAction;
 use askanywhere_core::command_catalog::CatalogCommand;
 use askanywhere_core::history::HistoryEntry;
+use askanywhere_core::image_prompt_builder;
 use askanywhere_core::prompt_builder::{self, Task};
 use askanywhere_core::providers::ChatRequest;
 use askanywhere_core::session_state_table::{Effect, SessionEvent, SessionState};
@@ -40,11 +43,14 @@ impl SessionStore {
         if s.locked() {
             return Err("notAvailable");
         }
-        // The friendly name only: never the window title or URL.
+        // The friendly name only: never the window title or URL. Never for the screen hotkey:
+        // the app in front may not be what the area (or the question) is about.
         let app_name = s
             .target
             .as_ref()
-            .filter(|t| options.share_app_name && !t.app_name.is_empty())
+            .filter(|t| {
+                options.share_app_name && !t.app_name.is_empty() && !s.opened_by_screen_capture()
+            })
             .map(|t| t.app_name.as_str());
         let rules = options.rules.as_str();
         // Regenerate and follow-ups keep the conversation's command.
@@ -59,8 +65,25 @@ impl SessionStore {
             RunKind::Prompt(text) | RunKind::FollowUp(text) => Some(Some(text.clone())),
             RunKind::Regenerate => None,
         };
-        let (request, default_action, rewrite) = match kind {
-            RunKind::Command(command) => {
+        if let RunKind::Prompt(prompt) = &kind
+            && prompt.expose().trim().is_empty()
+        {
+            return Err("emptyPrompt");
+        }
+        let image = s.screen_image().map(|image| Arc::clone(&image.upload));
+        let (request, default_action, rewrite) = match (kind, image) {
+            // A screen area: the image is the input; the answer is never a rewrite of text
+            // in the app (Replace is off), and no app name is sent (the area may show
+            // another app).
+            (RunKind::Command(command), Some(image)) => {
+                let request = image_prompt_builder::build(Task::Command(&command), &image, rules);
+                (request, command.default_action, false)
+            }
+            (RunKind::Prompt(prompt), Some(image)) => {
+                let request = image_prompt_builder::build(Task::Prompt(&prompt), &image, rules);
+                (request, DefaultAction::Replace, false)
+            }
+            (RunKind::Command(command), None) => {
                 let selection = s.selection.as_ref().ok_or("needsSelection")?;
                 let request = prompt_builder::build(
                     Task::Command(&command),
@@ -72,20 +95,17 @@ impl SessionStore {
                 let rewrite = command.default_action == DefaultAction::Replace;
                 (request, command.default_action, rewrite)
             }
-            RunKind::Prompt(prompt) => {
-                if prompt.expose().trim().is_empty() {
-                    return Err("emptyPrompt");
-                }
+            (RunKind::Prompt(prompt), None) => {
                 let selection = s.selection.as_ref();
                 let request =
                     prompt_builder::build(Task::Prompt(&prompt), selection, app_name, rules);
                 (request, DefaultAction::Replace, false)
             }
-            RunKind::Regenerate => {
+            (RunKind::Regenerate, _) => {
                 let request = s.request.clone().ok_or("nothingToRegenerate")?;
                 (request, s.default_action, s.rewrite)
             }
-            RunKind::FollowUp(text) => {
+            (RunKind::FollowUp(text), _) => {
                 let mut request = s.request.clone().ok_or("nothingToFollowUp")?;
                 if s.answer.is_empty() || text.expose().trim().is_empty() {
                     return Err("nothingToFollowUp");
@@ -121,13 +141,16 @@ impl SessionStore {
                 .as_ref()
                 .map(|t| t.app_name.clone())
                 .unwrap_or_default();
-            HistoryEntry::new(
+            let mut entry = HistoryEntry::new(
                 app,
                 s.command.clone(),
                 s.prompt.clone(),
                 s.selection.clone(),
                 s.answer.clone(),
-            )
+            );
+            // Marked, never stored: the image stays out of history.
+            entry.screen_area = s.is_screen();
+            entry
         })
     }
 

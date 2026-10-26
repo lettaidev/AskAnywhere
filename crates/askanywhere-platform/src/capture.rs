@@ -1,7 +1,10 @@
-//! Selection capture: what to read from the target app and what came back.
+//! Selection capture: what to read from the target app and what came back (text, or a
+//! screen area the user selected).
 
-use askanywhere_core::SensitiveText;
+use std::sync::Arc;
+
 pub use askanywhere_core::app_rules::CaptureStrategy;
+use askanywhere_core::{SensitiveImage, SensitiveText};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum CaptureMethod {
@@ -23,6 +26,8 @@ pub enum UnsupportedReason {
     /// The clipboard could not be saved safely (owner hung, too large, too slow), so
     /// sending Ctrl+C could lose the user's clipboard.
     ClipboardUnsafe,
+    /// The screen could not be grabbed or the area not encoded (no screen-area image).
+    ScreenUnavailable,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -32,7 +37,17 @@ pub enum CaptureResult {
         method: CaptureMethod,
     },
     Empty,
+    /// A screen area the user selected instead of text.
+    ScreenArea(ScreenImage),
     Unsupported(UnsupportedReason),
+}
+
+/// A selected screen area: the image sent to the provider and the popup's preview. Shared, so
+/// sessions, requests and retries hold it without copying the bytes. `Debug` shows sizes only.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ScreenImage {
+    pub upload: Arc<SensitiveImage>,
+    pub thumbnail: Arc<SensitiveImage>,
 }
 
 /// A capture and what pasting needs to know about the focused control.

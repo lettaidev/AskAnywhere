@@ -6,6 +6,7 @@
 
 mod apply;
 mod runs;
+mod screen;
 
 use askanywhere_core::SensitiveText;
 use askanywhere_core::app_rules::{self, AppRule};
@@ -13,10 +14,13 @@ use askanywhere_core::builtin_commands::DefaultAction;
 use askanywhere_core::providers::ChatRequest;
 use askanywhere_core::session_state_table::{self as table, Effect, SessionEvent, SessionState};
 use askanywhere_core::text_limits;
+use std::sync::Arc;
+
 use askanywhere_platform::capture::{CaptureResult, CaptureStrategy, Captured, UnsupportedReason};
 use askanywhere_platform::platform_types::WindowHandle;
 use askanywhere_platform::target_window::TargetWindow;
 use askanywhere_platform::windows::capture_orchestrator::CaptureOrchestrator;
+use askanywhere_platform::windows::screen_region_overlay::RegionRequest;
 use parking_lot::Mutex;
 use tauri::async_runtime::JoinHandle;
 
@@ -68,6 +72,9 @@ pub(crate) struct Session {
     task: Option<JoinHandle<()>>,
     /// The user went back to the target app since the popup opened.
     pub interacted: bool,
+    /// The screen-area overlay of this session (while it may be up): ending the session
+    /// cancels it, so no overlay outlives its session.
+    region: Option<Arc<RegionRequest>>,
 }
 
 impl Session {
@@ -95,6 +102,7 @@ impl Session {
             run: 0,
             task: None,
             interacted: false,
+            region: None,
         }
     }
 
@@ -108,19 +116,36 @@ impl Session {
         )
     }
 
-    /// Replace / Insert below may paste into the target app.
+    /// Replace / Insert below may paste into the target app (a screen area: never into a
+    /// password field, which the capture did not check).
     pub fn paste_allowed(&self) -> bool {
-        self.target.as_ref().is_some_and(|t| !t.elevated)
+        self.target
+            .as_ref()
+            .is_some_and(|t| !(t.elevated || (self.is_screen() && t.password_edit)))
             && !self.rule.copy_only()
             && matches!(
                 self.capture,
-                Some(CaptureResult::Selected { .. } | CaptureResult::Empty)
+                Some(
+                    CaptureResult::Selected { .. }
+                        | CaptureResult::Empty
+                        | CaptureResult::ScreenArea(_)
+                )
             )
+    }
+
+    /// The target app is a spreadsheet (Excel and the like).
+    fn in_spreadsheet(&self) -> bool {
+        self.target
+            .as_ref()
+            .is_some_and(|t| app_rules::builtin_app_presets::is_spreadsheet(&t.exe_name))
     }
 
     fn cancel_request(&mut self) {
         if let Some(task) = self.task.take() {
             task.abort();
+        }
+        if let Some(region) = &self.region {
+            region.cancel();
         }
     }
 }
@@ -154,11 +179,7 @@ impl SessionStore {
         self.with(id, |s| {
             // Unknown (UI Automation did not answer): in a spreadsheet, assume a selected
             // cell, so a multi-line paste can never fill the neighbouring cells.
-            let spreadsheet = s
-                .target
-                .as_ref()
-                .is_some_and(|t| app_rules::builtin_app_presets::is_spreadsheet(&t.exe_name));
-            s.grid_cell = grid_cell.unwrap_or(spreadsheet);
+            s.grid_cell = grid_cell.unwrap_or_else(|| s.in_spreadsheet());
             if let CaptureResult::Selected { text, .. } = &result {
                 // Checked on the whole selection: the part cut off is still replaced.
                 s.has_object = text.expose().contains(apply::OBJECT_MARK);

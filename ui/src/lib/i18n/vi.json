@@ -288,6 +288,7 @@
   "settings.error.tooManyPinned": "Ghim tối đa 9 lệnh.",
   "settings.error.tooManyAppRules": "Tối đa 200 quy tắc ứng dụng.",
   "refused.formulaInCell": "Câu trả lời bắt đầu giống công thức (=, +, -, @): dán vào ô đang chọn sẽ khiến Excel chạy nó. Hãy sao chép, hoặc nhấn F2 để sửa ô trước.",
+  "tray.captureScreen": "Chụp vùng màn hình",
   "tray.settings": "Cài đặt",
   "tray.pause": "Tạm dừng phím tắt",
   "tray.resume": "Bật lại phím tắt",
