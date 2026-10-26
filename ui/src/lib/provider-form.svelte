@@ -1,6 +1,7 @@
 <script lang="ts">
   import { untrack } from "svelte";
   import { errorText } from "./error-text";
+  import Icon from "./icon.svelte";
   import { dictionaries, messageKey, t } from "./i18n";
   import { PRESETS, endpointPreview, isLocalUrl } from "./provider-presets";
   import {
@@ -13,9 +14,9 @@
     providerUpsert,
   } from "./settings-client";
 
-  // Provider form shared by the settings window (and later onboarding). One shape for every
-  // server: API format, name, base URL, model, optional key. The key field is write-only:
-  // a saved key is never shown, only kept, replaced or removed.
+  // Provider form shared by the settings window and the first-run guide. One shape for every
+  // server: API format, name, base URL, its models (one is the default), optional key. The
+  // key field is write-only: a saved key is never shown, only kept, replaced or removed.
 
   let {
     initial,
@@ -36,13 +37,18 @@
   let name = $state(start?.name ?? "");
   let apiFormat = $state<ApiFormat>(start?.apiFormat ?? "openai");
   let baseUrl = $state(start?.baseUrl ?? "");
+  /** The default model, one of `models`. */
   let model = $state(start?.model ?? "");
+  let models = $state<string[]>(start ? [...start.models] : []);
+  /** Typed into the add field, not added yet. */
+  let newModel = $state("");
   let streaming = $state(start?.streaming ?? true);
   let firstTokenTimeoutSecs = $state(start?.firstTokenTimeoutSecs ?? 30);
   let maxTokens = $state(start?.maxTokens ?? 4096);
   let apiKey = $state("");
   let clearKey = $state(false);
-  let models = $state<string[]>([]);
+  /** Models the server listed on Test connection (suggestions for the add field). */
+  let serverModels = $state<string[]>([]);
   let testResult = $state<{ ok: boolean; text: string; detail?: string } | null>(null);
   let error = $state("");
   let busy = $state(false);
@@ -67,18 +73,36 @@
     apiFormat = preset.apiFormat;
     baseUrl = preset.baseUrl;
     model = preset.model;
+    models = preset.model ? [preset.model] : [];
     firstTokenTimeoutSecs = preset.firstTokenTimeoutSecs;
-    models = [];
+    serverModels = [];
     testResult = null;
   }
 
+  /** Adds the typed model; the first one becomes the default. */
+  function addModel() {
+    const name = newModel.trim();
+    if (!name) return;
+    if (!models.includes(name)) models.push(name);
+    if (!model) model = name;
+    newModel = "";
+  }
+
+  function removeModel(name: string) {
+    models = models.filter((m) => m !== name);
+    if (model === name) model = models[0] ?? "";
+  }
+
   function input(): ProviderInput {
+    // A name still in the add field counts too (typed, then Save or Test).
+    addModel();
     return {
       id: start?.id ?? null,
       name,
       apiFormat,
       baseUrl,
       model,
+      models: [...models],
       streaming,
       firstTokenTimeoutSecs: Number(firstTokenTimeoutSecs),
       maxTokens: Number(maxTokens),
@@ -96,7 +120,7 @@
     providerTest(input(), key()).then(
       (result) => {
         busy = false;
-        models = result.models ?? [];
+        serverModels = result.models ?? [];
         if (result.models === null) {
           testResult = { ok: true, text: t("form.testOkNoList") };
         } else if (model.trim() && !result.models.includes(model.trim())) {
@@ -175,15 +199,56 @@
   {#if endpoint}
     <p class="hint">{t("form.endpoint")} <code>{endpoint}</code></p>
   {/if}
-  <label>
-    {t("form.model")}
-    <input bind:value={model} required list="model-list" spellcheck="false" autocomplete="off" />
+  <fieldset class="models">
+    <legend>{t("form.models")}</legend>
+    {#if models.length}
+      <ul>
+        {#each models as name (name)}
+          <li>
+            <label class="inline" title={t("form.modelDefault")}>
+              <input type="radio" bind:group={model} value={name} />
+              <code>{name}</code>
+              {#if name === model}<span class="tag">{t("form.modelDefault")}</span>{/if}
+            </label>
+            <button
+              type="button"
+              class="remove"
+              title={t("form.modelRemove", { model: name })}
+              aria-label={t("form.modelRemove", { model: name })}
+              onclick={() => removeModel(name)}
+            >
+              <Icon name="x" size={14} />
+            </button>
+          </li>
+        {/each}
+      </ul>
+    {/if}
+    <div class="add">
+      <input
+        bind:value={newModel}
+        list="model-list"
+        required={models.length === 0}
+        spellcheck="false"
+        autocomplete="off"
+        placeholder={t("form.modelAddPlaceholder")}
+        aria-label={t("form.modelAddPlaceholder")}
+        onkeydown={(e) => {
+          // Enter adds the model instead of saving the form.
+          if (e.key === "Enter") {
+            e.preventDefault();
+            addModel();
+          }
+        }}
+      />
+      <button type="button" disabled={!newModel.trim()} onclick={addModel}>{t("form.modelAdd")}</button>
+    </div>
     <datalist id="model-list">
-      {#each models as name (name)}
+      {#each serverModels.filter((m) => !models.includes(m)) as name (name)}
         <option value={name}></option>
       {/each}
     </datalist>
-  </label>
+    <p class="hint">{t("form.modelsHint")}</p>
+  </fieldset>
   <label>
     {t(local ? "form.apiKeyOptional" : "form.apiKey")}
     <input
@@ -264,6 +329,54 @@
 
   legend {
     padding: 0 4px;
+  }
+
+  .models {
+    flex-direction: column;
+    gap: 6px;
+  }
+
+  .models ul {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+
+  .models li {
+    display: flex;
+    gap: 8px;
+    align-items: center;
+    justify-content: space-between;
+  }
+
+  .models code {
+    overflow-wrap: anywhere;
+  }
+
+  .tag {
+    padding: 0 6px;
+    font-size: 11px;
+    color: var(--accent-text);
+    background: var(--accent-soft);
+    border-radius: 8px;
+  }
+
+  .remove {
+    display: flex;
+    padding: 2px;
+  }
+
+  .add {
+    display: flex;
+    gap: 6px;
+  }
+
+  .add input {
+    flex: 1;
+    min-width: 0;
   }
 
   .inline {

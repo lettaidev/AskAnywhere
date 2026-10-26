@@ -8,6 +8,7 @@ use std::panic::AssertUnwindSafe;
 use std::time::Instant;
 
 use askanywhere_core::providers::{ChatRequest, Provider, StreamEvent};
+use askanywhere_core::settings::ModelPick;
 use futures_util::{FutureExt, StreamExt};
 use tauri::{AppHandle, Manager, Runtime};
 
@@ -19,8 +20,14 @@ use crate::provider_setup;
 use crate::session_store::{RunKind, SessionStore};
 use crate::session_view::SessionError;
 
-/// Starts run `kind` for session `id`. Errors name why nothing started.
-pub fn start<R: Runtime>(app: &AppHandle<R>, id: u64, kind: RunKind) -> Result<(), &'static str> {
+/// Starts run `kind` for session `id`, with the model picked in the popup if any. Errors
+/// name why nothing started.
+pub fn start<R: Runtime>(
+    app: &AppHandle<R>,
+    id: u64,
+    kind: RunKind,
+    pick: Option<&ModelPick>,
+) -> Result<(), &'static str> {
     let services = app.state::<AppServices>();
     let store = app.state::<SessionStore>();
     // Command ids are built-in names or random custom ids: never user text.
@@ -31,10 +38,19 @@ pub fn start<R: Runtime>(app: &AppHandle<R>, id: u64, kind: RunKind) -> Result<(
         RunKind::FollowUp(_) => "followUp".into(),
     };
     let (run, request) = store.start_run(id, kind, &services.request_options())?;
-    tracing::info!(session = id, run, kind = kind_name, "request started");
     // Regenerate and follow-ups keep the provider of the session's command.
     let command = store.run_command(id);
-    let provider = provider_setup::provider(&services, command.as_deref());
+    let provider = provider_setup::provider(&services, command.as_deref(), pick);
+    // A model id from the settings, never user text.
+    let model = provider.as_ref().ok().map(|(_, model)| model.as_str());
+    tracing::info!(
+        session = id,
+        run,
+        kind = kind_name,
+        ?model,
+        "request started"
+    );
+    let provider = provider.map(|(provider, _)| provider);
     let task_app = app.clone();
     let task = tauri::async_runtime::spawn(async move {
         let answer = stream(&task_app, id, run, provider, request);

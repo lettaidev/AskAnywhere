@@ -76,24 +76,39 @@ export interface CommandView {
   defaultAction: ApplyAction | "view";
 }
 
+/** One model of one provider, as the popup's model picker lists it. */
+export interface ModelChoice {
+  providerId: string;
+  providerName: string;
+  model: string;
+}
+
+/** A model picked in the popup; null: Auto (the command's own or the default model). */
+export type ModelPick = Pick<ModelChoice, "providerId" | "model"> | null;
+
 /** The provider for typed prompts, for the popup (no URL, no key). */
 export interface ProviderStatus {
   configured: boolean;
   name: string | null;
+  /** The default provider's default model (what Auto uses for a typed prompt). */
   model: string | null;
+  /** Every model of every provider, in Settings order. */
+  choices: ModelChoice[];
   /** Settings file unusable until reset in the settings window. */
   readOnly: boolean;
 }
 
 export const sessionView = () => invoke<SessionView>("session_view");
 export const sessionCommands = () => invoke<CommandView[]>("session_commands");
-export const runCommand = (sessionId: number, commandId: string) =>
-  invoke<void>("run_command", { sessionId, commandId });
-export const sendPrompt = (sessionId: number, text: string) =>
-  invoke<void>("send_prompt", { sessionId, text });
-export const followUp = (sessionId: number, text: string) =>
-  invoke<void>("follow_up", { sessionId, text });
-export const regenerate = (sessionId: number) => invoke<void>("regenerate", { sessionId });
+// Every run takes the popup's model pick (null: Auto).
+export const runCommand = (sessionId: number, commandId: string, model: ModelPick) =>
+  invoke<void>("run_command", { sessionId, commandId, model });
+export const sendPrompt = (sessionId: number, text: string, model: ModelPick) =>
+  invoke<void>("send_prompt", { sessionId, text, model });
+export const followUp = (sessionId: number, text: string, model: ModelPick) =>
+  invoke<void>("follow_up", { sessionId, text, model });
+export const regenerate = (sessionId: number, model: ModelPick) =>
+  invoke<void>("regenerate", { sessionId, model });
 export const stop = (sessionId: number) => invoke<void>("stop", { sessionId });
 export const apply = (sessionId: number, action: ApplyAction) =>
   invoke<void>("apply", { sessionId, action });

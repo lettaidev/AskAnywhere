@@ -23,7 +23,11 @@ pub struct ProviderInput {
     name: String,
     api_format: ApiFormat,
     base_url: String,
+    /// The default model, one of `models`.
     model: String,
+    /// Every model of the provider (absent: the default alone).
+    #[serde(default)]
+    models: Vec<String>,
     streaming: bool,
     first_token_timeout_secs: u32,
     max_tokens: u32,
@@ -49,6 +53,7 @@ pub struct ProviderView {
     api_format: ApiFormat,
     base_url: String,
     model: String,
+    models: Vec<String>,
     streaming: bool,
     first_token_timeout_secs: u32,
     max_tokens: u32,
@@ -89,6 +94,7 @@ pub fn list(services: &AppServices, keys: &KeyStore) -> ProvidersView {
             api_format: p.api_format,
             base_url: p.base_url.clone(),
             model: p.model.clone(),
+            models: p.models.clone(),
             streaming: p.streaming,
             first_token_timeout_secs: p.first_token_timeout_secs,
             max_tokens: p.max_tokens,
@@ -254,6 +260,7 @@ fn test_key(
 /// ids: they are part of credential names).
 fn config_of(input: ProviderInput, id: Option<String>) -> Result<ProviderConfig, &'static str> {
     ProviderConfig {
+        models: input.models,
         streaming: input.streaming,
         first_token_timeout_secs: input.first_token_timeout_secs,
         max_tokens: input.max_tokens,

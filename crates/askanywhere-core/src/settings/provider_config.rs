@@ -12,6 +12,8 @@ use crate::providers::{ApiFormat, Timeouts};
 
 pub const MAX_NAME_CHARS: usize = 60;
 const MAX_MODEL_CHARS: usize = 200;
+/// Most models one provider lists.
+pub const MAX_MODELS: usize = 50;
 pub const FIRST_TOKEN_SECS: std::ops::RangeInclusive<u32> = 5..=600;
 pub const MAX_TOKENS: std::ops::RangeInclusive<u32> = 16..=200_000;
 const IDLE_TIMEOUT: Duration = Duration::from_secs(60);
@@ -26,7 +28,13 @@ pub struct ProviderConfig {
     /// API root: `https://api.openai.com/v1` (OpenAI format, version included) or
     /// `https://api.anthropic.com` (Anthropic format, version not included).
     pub base_url: String,
+    /// The default model: used unless a command or the popup picks another one of `models`.
+    /// Kept as its own field so builds before model lists still read the file.
     pub model: String,
+    /// Every model the user set up for this provider, `model` among them (files of earlier
+    /// builds have none: [`ProviderConfig::fill_models`] adds `model`).
+    #[serde(default)]
+    pub models: Vec<String>,
     /// Stream answers as they are written (off: one reply at the end, for servers that do
     /// not stream well).
     #[serde(default = "streaming_default")]
@@ -43,9 +51,17 @@ pub struct ProviderConfig {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct CommandModelRef {
     pub provider_id: String,
-    /// `None`: the provider's own model.
+    /// `None`: the provider's default model. Else one of the provider's `models`.
     #[serde(default)]
     pub model: Option<String>,
+}
+
+/// The model picked in the popup for its requests (overrides every other choice).
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ModelPick {
+    pub provider_id: String,
+    pub model: String,
 }
 
 fn streaming_default() -> bool {
@@ -74,6 +90,7 @@ impl ProviderConfig {
             name,
             api_format,
             base_url,
+            models: vec![model.clone()],
             model,
             streaming: streaming_default(),
             first_token_timeout_secs: first_token_default(),
@@ -88,19 +105,68 @@ impl ProviderConfig {
         }
     }
 
+    /// The provider offers `model` (its default or one of its list).
+    pub fn has_model(&self, model: &str) -> bool {
+        self.model == model || self.models.iter().any(|m| m == model)
+    }
+
+    /// Makes `models` hold the default model (first when missing), each name once, none
+    /// empty. Untrimmed or overlong names are left to [`ProviderConfig::normalized`].
+    pub fn fill_models(&mut self) {
+        let mut models = Vec::with_capacity(self.models.len() + 1);
+        if !self.models.contains(&self.model) {
+            models.push(self.model.clone());
+        }
+        for model in self.models.drain(..) {
+            if !model.is_empty() && !models.contains(&model) {
+                models.push(model);
+            }
+        }
+        self.models = models;
+    }
+
+    /// Lists `model` (trimmed) when it passes the checks and fits; returns the listed name.
+    pub fn list_model(&mut self, model: &str) -> Option<String> {
+        let model = model.trim();
+        if model.is_empty() || model.chars().count() > MAX_MODEL_CHARS {
+            return None;
+        }
+        if !self.has_model(model) {
+            if self.models.len() >= MAX_MODELS {
+                return None;
+            }
+            self.models.push(model.to_owned());
+        }
+        Some(model.to_owned())
+    }
+
     /// Trims the text fields (base URL without trailing `/`) and checks every field.
     /// Errors are codes the UI translates.
     pub fn normalized(mut self) -> Result<Self, &'static str> {
         self.name = self.name.trim().to_owned();
         self.model = self.model.trim().to_owned();
+        for model in &mut self.models {
+            *model = model.trim().to_owned();
+        }
         if self.name.is_empty() {
             return Err("nameMissing");
         }
         if self.name.chars().count() > MAX_NAME_CHARS {
             return Err("nameTooLong");
         }
-        if self.model.is_empty() || self.model.chars().count() > MAX_MODEL_CHARS {
+        if self.model.is_empty() {
             return Err("modelMissing");
+        }
+        self.fill_models();
+        if self
+            .models
+            .iter()
+            .any(|m| m.chars().count() > MAX_MODEL_CHARS)
+        {
+            return Err("modelTooLong");
+        }
+        if self.models.len() > MAX_MODELS {
+            return Err("tooManyModels");
         }
         let url = check_base_url(&self.base_url).map_err(|e| match e {
             UrlError::InsecureRemote => "insecureUrl",
@@ -185,6 +251,44 @@ mod tests {
     }
 
     #[test]
+    fn model_list_holds_the_default_once_each() {
+        let listed = ProviderConfig {
+            model: " pro ".into(),
+            models: vec![
+                " flash".into(),
+                "pro".into(),
+                String::new(),
+                "flash ".into(),
+            ],
+            ..config("https://x.com")
+        }
+        .normalized()
+        .unwrap();
+        assert_eq!(listed.model, "pro");
+        assert_eq!(listed.models, ["flash", "pro"]);
+        assert!(listed.has_model("flash") && !listed.has_model("other"));
+
+        let unlisted = ProviderConfig {
+            models: vec!["flash".into()],
+            ..config("https://x.com")
+        }
+        .normalized()
+        .unwrap();
+        assert_eq!(unlisted.models, ["deepseek-flash", "flash"]);
+
+        let long = ProviderConfig {
+            models: vec!["x".repeat(201)],
+            ..config("https://x.com")
+        };
+        assert_eq!(long.normalized(), Err("modelTooLong"));
+        let many = ProviderConfig {
+            models: (0..MAX_MODELS).map(|i| format!("m{i}")).collect(),
+            ..config("https://x.com")
+        };
+        assert_eq!(many.normalized(), Err("tooManyModels"));
+    }
+
+    #[test]
     fn optional_fields_default_when_missing() {
         let json = r#"{"id":"a","name":"Ollama","api_format":"openai","base_url":"http://localhost:11434/v1","model":"llama3.2"}"#;
         let config: ProviderConfig = serde_json::from_str(json).unwrap();
@@ -192,6 +296,11 @@ mod tests {
         assert_eq!(config.first_token_timeout_secs, 30);
         assert_eq!(config.max_tokens, 4096);
         assert_eq!(config.api_format, ApiFormat::OpenAiChat);
+        // Files of builds before model lists: the default model alone.
+        let mut config = config;
+        assert!(config.models.is_empty());
+        config.fill_models();
+        assert_eq!(config.models, ["llama3.2"]);
     }
 
     #[test]

@@ -35,7 +35,7 @@ export interface KeyContext {
   hasInput: boolean;
   /** Keyboard focus is inside the command list. */
   inCommandList: boolean;
-  /** Keyboard focus is on a button or link: Enter/Space activate it natively. */
+  /** Keyboard focus is on a button, link or select: Enter/Space are its own. */
   onButton: boolean;
 }
 

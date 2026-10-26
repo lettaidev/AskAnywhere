@@ -148,8 +148,12 @@ Tauri path APIs so the NSIS uninstaller can remove them.
    rule + command instruction + optional answer language + the app's friendly name, never a
    window title or URL, unless turned off in Privacy; user text inside
    `<text-{nonce}>` markers) →
-   provider of the command (per-command choice, else the default provider; regenerate and
-   follow-ups keep it) → `Provider::stream` in its API format: OpenAI Chat
+   provider and model (`Settings::resolve_with_pick`): the model picked in the popup header
+   (sent with every run of that popup; a new popup starts on Auto), else the command's own
+   choice, else the default provider's default model; regenerate and follow-ups keep the
+   command; a pick whose model was removed meanwhile fails as `modelUnavailable`. The model
+   name (never user text) is logged with "request started" → `Provider::stream` in its API
+   format: OpenAI Chat
    (`{base}/chat/completions`, Bearer) or Anthropic Messages (`{base}/v1/messages`,
    `x-api-key`, `max_tokens`), streaming SSE or one non-streamed reply. Pieces go to the
    session and to the popup as `session:chunk` events (session id + run); reasoning before
@@ -198,9 +202,17 @@ popup never shows previous content.
   write-through replace with retries. Unreadable or newer-version files are never
   overwritten: the store runs read-only until the user resets.
 - Providers (`settings.providers`): id, name, API format (`openai` | `anthropic`), base URL,
-  model, streaming, first-token timeout, max output tokens; `default_provider`;
-  `command_models` (command id → provider + optional model). Same shape for cloud and local
-  servers. The earlier single `provider` field is converted once on load (same id).
+  `model` (the default model; kept as its own field so older builds still read the file),
+  `models` (every model, the default among them, ≤ 50, each once), streaming, first-token
+  timeout, max output tokens; `default_provider`; `command_models` (command id → provider +
+  optional model, which must be in that provider's `models`; removing a model from the list
+  sends its commands to the provider's default). Same shape for cloud and local servers.
+  On every load and import, each provider's `models` gets its default model plus every model
+  a command names for it (old free-text choices; one that fails the checks falls back to the
+  default); the earlier single `provider` field is converted once (same id).
+- Popup model picker: `provider_status` lists every provider's models (names only, no URL
+  or key); with two or more the header badge becomes a native select (Auto + models grouped
+  by provider), off while an answer streams or pastes, reloaded on `settings:changed`.
 - API keys: Windows Credential Manager, generic credential `AskAnywhere/api-key/{provider id}/{origin}`,
   saved for this machine only (no roaming); optional (local servers). Bound to the base URL's
   origin, so a changed URL never receives the old key; changing the origin or deleting the
@@ -250,8 +262,10 @@ popup never shows previous content.
   destroyed on close; opens on the AI tab while no provider exists. AI tab: providers list,
   shared provider form with presets (OpenAI, Anthropic, DeepSeek in both formats,
   OpenRouter, Gemini via its OpenAI-compatible endpoint, Ollama, LM Studio, Custom), endpoint
-  preview, Test connection (model list; servers without one get a small non-streaming
-  request), global rules.
+  preview, model list (add, remove, pick the default), Test connection (tests the default
+  model; the server's model list becomes suggestions for adding; servers without one get a
+  small non-streaming request), global rules. The command editor picks a model from the
+  chosen provider's list.
 - HTTP: reqwest with OS TLS (schannel: Windows certificate store), system proxy, no
   redirects, `http://` only to loopback (never through a proxy), no `user:pass@` URLs,
   connect 10 s, first stream event 30 s (per provider), idle 60 s; keep-alive pings never

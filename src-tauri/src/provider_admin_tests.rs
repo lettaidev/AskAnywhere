@@ -48,6 +48,7 @@ fn input(id: Option<&str>, base_url: &str, model: &str) -> ProviderInput {
         api_format: ApiFormat::OpenAiChat,
         base_url: base_url.into(),
         model: model.into(),
+        models: Vec::new(),
         streaming: true,
         first_token_timeout_secs: 30,
         max_tokens: 4096,
@@ -196,6 +197,37 @@ fn ids_come_from_the_app_and_input_is_checked() {
         Some("keyMissing")
     );
     assert_eq!(list(&services, &KEYS).providers.len(), 1);
+}
+
+#[test]
+fn the_model_list_is_saved_with_its_default() {
+    let dir = tempfile::tempdir().unwrap();
+    let services = services(&dir);
+    let listed = ProviderInput {
+        models: vec!["flash".into(), " pro ".into(), "flash".into()],
+        ..input(None, "https://api.deepseek.com", "pro")
+    };
+    upsert(&services, &KEYS, listed, KeyInput::Keep).unwrap();
+    let view = list(&services, &KEYS);
+    assert_eq!(view.providers[0].model, "pro");
+    assert_eq!(view.providers[0].models, ["flash", "pro"]);
+    // The form of earlier builds sends no list: the default alone.
+    upsert(
+        &services,
+        &KEYS,
+        input(None, "https://api.deepseek.com", "m"),
+        KeyInput::Keep,
+    )
+    .unwrap();
+    assert_eq!(list(&services, &KEYS).providers[1].models, ["m"]);
+    let crowded = ProviderInput {
+        models: (0..60).map(|i| format!("m{i}")).collect(),
+        ..input(None, "https://api.deepseek.com", "m0")
+    };
+    assert_eq!(
+        upsert(&services, &KEYS, crowded, KeyInput::Keep).err(),
+        Some("tooManyModels")
+    );
 }
 
 #[test]

@@ -22,16 +22,17 @@ links to a free Gemini key.
 
 **Use.** Select text in any app → **Ctrl+Alt+Space** → pick a command (arrow keys + Enter,
 or Alt+1…9) or type a question → **Replace**, **Insert below** or **Copy**. With nothing
-selected you can still ask anything. Esc closes the popup; Quit (next to Settings at the
-bottom) exits AskAnywhere.
+selected you can still ask anything. With several models set up, the model menu at the top
+picks one for this popup (Auto: the command's own model, else the default). Esc closes the
+popup; Quit (next to Settings at the bottom) exits AskAnywhere.
 
 **Tray icon** (near the clock; Windows 11 may hide it under ^ — drag it onto the taskbar to
 keep it visible): left click opens Settings; the menu has Pause/Resume, History, About,
 Quit and, when a new version is out, "Install update … and restart".
 
-**Settings:** AI providers and models, commands (edit, reorder, your own, own hotkeys),
-per-app rules, privacy, history (off by default, encrypted), hotkey, language, theme,
-export/import, updates. What is sent where: [privacy statement](docs/privacy-statement.md).
+**Settings:** AI providers and their models (several per provider, one default), commands
+(edit, reorder, your own, own hotkeys), per-app rules, privacy, history (off by default,
+encrypted), hotkey, language, theme, export/import, updates. What is sent where: [privacy statement](docs/privacy-statement.md).
 
 **Uninstall:** Windows Settings → Apps → AskAnywhere. Tick "Delete the application data" to
 also remove settings, history, logs and the saved API keys.
@@ -45,7 +46,8 @@ Chưa có khóa? Trình hướng dẫn có liên kết lấy khóa Gemini miễn
 
 **Sử dụng.** Chọn văn bản ở bất kỳ ứng dụng nào → **Ctrl+Alt+Space** → chọn lệnh (phím mũi
 tên + Enter, hoặc Alt+1…9) hoặc gõ câu hỏi → **Thay thế**, **Chèn bên dưới** hoặc **Sao
-chép**. Không chọn gì vẫn hỏi được. Esc để đóng.
+chép**. Không chọn gì vẫn hỏi được. Có nhiều model thì menu model ở trên cùng chọn model
+cho cửa sổ này (Tự động: model riêng của lệnh, nếu không có thì model mặc định). Esc để đóng.
 
 **Biểu tượng khay** (gần đồng hồ; Windows 11 có thể ẩn dưới ^ — kéo ra thanh tác vụ để luôn
 thấy): nhấp trái mở Cài đặt; menu có Tạm dừng/Tiếp tục, Lịch sử, Giới thiệu, Thoát và, khi

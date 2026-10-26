@@ -120,7 +120,8 @@
   <CommandHotkeyField bind:value={hotkey} />
   <label class="field">
     {t("command.provider")}
-    <select bind:value={providerId}>
+    <!-- Another provider has other models: back to its default. -->
+    <select bind:value={providerId} onchange={() => (model = "")}>
       <option value="">{t("command.providerDefault")}</option>
       {#each providers as provider (provider.id)}
         <option value={provider.id}>{provider.name}</option>
@@ -130,9 +131,17 @@
   {#if chosen}
     <label class="field">
       {t("command.model")}
-      <input bind:value={model} spellcheck="false" autocomplete="off" placeholder={chosen.model} />
+      <select bind:value={model}>
+        <option value="">{t("command.modelProviderDefault", { model: chosen.model })}</option>
+        {#each chosen.models as name (name)}
+          <option value={name}>{name}</option>
+        {/each}
+        {#if model && !chosen.models.includes(model)}
+          <!-- Saved before the provider's list changed: kept until another one is picked. -->
+          <option value={model}>{model}</option>
+        {/if}
+      </select>
     </label>
-    <p class="hint">{t("command.modelHint", { model: chosen.model })}</p>
   {/if}
   <label class="inline">
     <input type="checkbox" bind:checked={enabled} />

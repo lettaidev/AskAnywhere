@@ -7,7 +7,7 @@ use askanywhere_core::providers::http_client_policy::{
     UrlError, check_base_url, is_loopback, origin,
 };
 use askanywhere_core::providers::{Provider, ProviderSpec, api_key_name};
-use askanywhere_core::settings::ProviderConfig;
+use askanywhere_core::settings::{ModelPick, ProviderConfig};
 use askanywhere_platform::windows::credential_store;
 use secrecy::SecretString;
 use serde::Serialize;
@@ -21,10 +21,21 @@ use crate::session_view::SessionError;
 #[serde(rename_all = "camelCase")]
 pub struct ProviderStatus {
     configured: bool,
+    /// The default provider and its default model (what "Auto" uses for a typed prompt).
     name: Option<String>,
     model: Option<String>,
+    /// Every model of every provider, in Settings order: the popup's model picker.
+    choices: Vec<ModelChoice>,
     /// Settings file unusable: nothing can be saved until it is reset (settings window).
     read_only: bool,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ModelChoice {
+    provider_id: String,
+    provider_name: String,
+    model: String,
 }
 
 pub fn status(services: &AppServices) -> ProviderStatus {
@@ -34,29 +45,49 @@ pub fn status(services: &AppServices) -> ProviderStatus {
         .as_ref()
         .and_then(|s| s.resolve(None))
         .map(|(p, model)| (p.name.clone(), model.to_owned()));
+    let choices = current
+        .iter()
+        .flat_map(|s| &s.providers)
+        .flat_map(|p| {
+            p.models.iter().map(|model| ModelChoice {
+                provider_id: p.id.clone(),
+                provider_name: p.name.clone(),
+                model: model.clone(),
+            })
+        })
+        .collect();
     ProviderStatus {
         configured: provider.is_some(),
         name: provider.as_ref().map(|(name, _)| name.clone()),
         model: provider.map(|(_, model)| model),
+        choices,
         read_only: settings.is_none_or(|s| s.read_only().is_some()),
     }
 }
 
 /// The provider for a request of `command` (`None`: typed prompt), from the current
-/// settings: a change applies to the next request without restart.
-pub fn provider(services: &AppServices, command: Option<&str>) -> Result<Provider, SessionError> {
+/// settings: a change applies to the next request without restart. The popup's `pick`
+/// wins over the command's and the default choice. Also returns the model's name.
+pub fn provider(
+    services: &AppServices,
+    command: Option<&str>,
+    pick: Option<&ModelPick>,
+) -> Result<(Provider, String), SessionError> {
     let settings = services
         .settings()
         .ok_or(SessionError::app("noProvider"))?
         .get();
     let (config, model) = settings
-        .resolve(command)
+        .resolve_with_pick(command, pick)
+        .map_err(SessionError::app)?
         .ok_or(SessionError::app("noProvider"))?;
     let api_key = saved_key(&CREDENTIAL_MANAGER, config).map_err(|e| {
         tracing::warn!(kind = ?e.kind(), "API key could not be read");
         SessionError::app("keyUnavailable")
     })?;
-    build(services, config, model, api_key).map_err(|_| SessionError::app("invalidUrl"))
+    build(services, config, model, api_key)
+        .map(|provider| (provider, model.to_owned()))
+        .map_err(|_| SessionError::app("invalidUrl"))
 }
 
 /// A provider for `config` with `model` and `api_key` (also used by Test connection on

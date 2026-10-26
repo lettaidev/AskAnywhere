@@ -175,6 +175,7 @@ fn finish<R: Runtime>(
 }
 
 /// A command hotkey's command starts streaming at once; Enter is still needed to apply it.
+/// A fresh popup has no model picked: the command's own or the default model.
 fn run_command<R: Runtime>(app: &AppHandle<R>, seq: u64, id: &str) {
     let settings = app
         .state::<AppServices>()
@@ -184,7 +185,7 @@ fn run_command<R: Runtime>(app: &AppHandle<R>, seq: u64, id: &str) {
     let Some(command) = command_catalog::find_enabled(&settings, id) else {
         return;
     };
-    if let Err(code) = answer_stream::start(app, seq, RunKind::Command(command)) {
+    if let Err(code) = answer_stream::start(app, seq, RunKind::Command(command), None) {
         // e.g. nothing selected: the popup stays ready for a prompt.
         tracing::info!(seq, code, "command hotkey: command not started");
     }

@@ -5,7 +5,7 @@ use std::collections::BTreeMap;
 
 use serde::{Deserialize, Serialize};
 
-use super::provider_config::{CommandModelRef, ProviderConfig};
+use super::provider_config::{CommandModelRef, ModelPick, ProviderConfig};
 use crate::app_rules::AppRuleOverrides;
 use crate::builtin_commands::DEFAULT_RULES;
 use crate::command_catalog::CommandEntry;
@@ -139,6 +139,29 @@ impl Settings {
     /// and drops per-app rules that fail the checks.
     pub fn upgrade(&mut self) {
         self.clean_app_rules();
+        self.upgrade_legacy_provider();
+        self.fill_model_lists();
+    }
+
+    /// Every provider lists its default model, plus each model a command names for it (a
+    /// free-text choice of builds before model lists stays valid and shows in Settings). A
+    /// named model that fails the checks or does not fit means the provider's default.
+    fn fill_model_lists(&mut self) {
+        for provider in &mut self.providers {
+            provider.fill_models();
+        }
+        for choice in self.command_models.values_mut() {
+            let provider = self
+                .providers
+                .iter_mut()
+                .find(|p| p.id == choice.provider_id);
+            if let (Some(provider), Some(model)) = (provider, choice.model.take()) {
+                choice.model = provider.list_model(&model);
+            }
+        }
+    }
+
+    fn upgrade_legacy_provider(&mut self) {
         let Some(old) = self.provider.take() else {
             return;
         };
@@ -183,11 +206,38 @@ impl Settings {
         chosen.or_else(|| self.default_provider().map(|p| (p, p.model.as_str())))
     }
 
+    /// Like [`Settings::resolve`], but the popup's `pick` wins over every other choice.
+    /// `Err` when the pick's provider or model is gone (settings changed meanwhile).
+    pub fn resolve_with_pick<'a>(
+        &'a self,
+        command: Option<&str>,
+        pick: Option<&'a ModelPick>,
+    ) -> Result<Option<(&'a ProviderConfig, &'a str)>, &'static str> {
+        let Some(pick) = pick else {
+            return Ok(self.resolve(command));
+        };
+        let provider = self
+            .provider(&pick.provider_id)
+            .filter(|p| p.has_model(&pick.model))
+            .ok_or("modelUnavailable")?;
+        Ok(Some((provider, pick.model.as_str())))
+    }
+
     /// Adds `config`, or replaces the provider with its id. The first provider becomes the
-    /// default.
+    /// default. Commands that named a model the provider no longer lists use its default.
     pub fn upsert_provider(&mut self, config: ProviderConfig) {
         if self.default_provider().is_none() {
             self.default_provider = Some(config.id.clone());
+        }
+        for choice in self.command_models.values_mut() {
+            let dropped = choice.provider_id == config.id
+                && choice
+                    .model
+                    .as_deref()
+                    .is_some_and(|m| !config.has_model(m));
+            if dropped {
+                choice.model = None;
+            }
         }
         match self.providers.iter_mut().find(|p| p.id == config.id) {
             Some(existing) => *existing = config,
@@ -283,6 +333,94 @@ mod tests {
         settings.remove_provider("a");
         assert_eq!(settings.default_provider, None);
         assert!(settings.resolve(None).is_none());
+    }
+
+    #[test]
+    fn files_before_model_lists_keep_their_models() {
+        let json = r#"{"schema_version":1,
+            "providers":[{"id":"a","name":"A","api_format":"openai","base_url":"https://x.com/v1","model":"flash"}],
+            "command_models":{"translate":{"provider_id":"a","model":"pro"},"explain":{"provider_id":"a"},
+                "rewrite":{"provider_id":"a","model":" mini "},"summarize":{"provider_id":"a","model":"LONG"}}}"#;
+        let json = json.replace("LONG", &"x".repeat(201));
+        let mut settings: Settings = serde_json::from_str(&json).unwrap();
+        settings.upgrade();
+        assert_eq!(settings.providers[0].models, ["flash", "mini", "pro"]);
+        assert_eq!(
+            settings.command_models["rewrite"].model.as_deref(),
+            Some("mini")
+        );
+        // Too long to list: the provider's default.
+        assert_eq!(settings.command_models["summarize"].model, None);
+        assert_eq!(settings.command_models["explain"].model, None);
+        let (_, model) = settings.resolve(Some("translate")).unwrap();
+        assert_eq!(model, "pro");
+        // Older builds still find the default model.
+        let saved = serde_json::to_value(&settings).unwrap();
+        assert_eq!(saved["providers"][0]["model"], "flash");
+    }
+
+    #[test]
+    fn the_popup_pick_wins_while_its_model_is_listed() {
+        let mut settings = Settings::default();
+        settings.upsert_provider(provider("a", "model-a"));
+        let mut b = provider("b", "model-b");
+        b.models.push("big".into());
+        settings.upsert_provider(b);
+        settings.command_models.insert(
+            "translate".into(),
+            CommandModelRef {
+                provider_id: "a".into(),
+                model: None,
+            },
+        );
+        let pick = |provider: &str, model: &str| ModelPick {
+            provider_id: provider.into(),
+            model: model.into(),
+        };
+        let used = |s: &Settings, c: Option<&str>, p: Option<&ModelPick>| {
+            s.resolve_with_pick(c, p)
+                .map(|r| r.map(|(p, m)| (p.id.clone(), m.to_owned())))
+        };
+        assert_eq!(
+            used(&settings, Some("translate"), Some(&pick("b", "big"))),
+            Ok(Some(("b".into(), "big".into())))
+        );
+        assert_eq!(
+            used(&settings, Some("translate"), None),
+            Ok(Some(("a".into(), "model-a".into())))
+        );
+        assert_eq!(
+            used(&settings, None, Some(&pick("b", "other"))),
+            Err("modelUnavailable")
+        );
+        assert_eq!(
+            used(&settings, None, Some(&pick("gone", "big"))),
+            Err("modelUnavailable")
+        );
+    }
+
+    #[test]
+    fn removing_a_model_sends_its_commands_to_the_default() {
+        let mut settings = Settings::default();
+        let mut a = provider("a", "flash");
+        a.models.push("pro".into());
+        settings.upsert_provider(a);
+        for (command, model) in [("translate", "pro"), ("explain", "flash")] {
+            settings.command_models.insert(
+                command.into(),
+                CommandModelRef {
+                    provider_id: "a".into(),
+                    model: Some(model.into()),
+                },
+            );
+        }
+        settings.upsert_provider(provider("a", "flash"));
+        assert_eq!(settings.command_models["translate"].model, None);
+        assert_eq!(
+            settings.command_models["explain"].model.as_deref(),
+            Some("flash")
+        );
+        assert_eq!(settings.resolve(Some("translate")).unwrap().1, "flash");
     }
 
     #[test]

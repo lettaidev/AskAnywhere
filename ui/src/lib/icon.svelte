@@ -93,6 +93,7 @@
     check: ["M20 6 9 17l-5-5"],
     chevronRight: ["m9 18 6-6-6-6"],
     chevronLeft: ["m15 18-6-6 6-6"],
+    chevronDown: ["m6 9 6 6 6-6"],
     // The built-in commands' icons, as in the design's command row.
     messageCircleQuestion: [
       "M2.992 16.342a2 2 0 0 1 .094 1.167l-1.065 3.29a1 1 0 0 0 1.236 1.168l3.413-.998a2 2 0 0 1 1.099.092 10 10 0 1 0-4.777-4.719",

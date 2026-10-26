@@ -9,6 +9,7 @@
   import ClickToFocusHint from "./click-to-focus-hint.svelte";
 
   import CommandList from "./command-list.svelte";
+  import ModelPicker from "./model-picker.svelte";
   import { reportFirstFrame } from "./popup-frame-report";
   import { PopupSession } from "./popup-session.svelte";
   import PromptInput from "./prompt-input.svelte";
@@ -51,7 +52,8 @@
       state: session.state,
       hasInput: prompt.trim() !== "",
       inCommandList: !!focus?.closest("[data-command-list]"),
-      onButton: !!focus?.closest("button, a"),
+      // Enter on the model picker is its own (never send or apply), like on a button.
+      onButton: !!focus?.closest("button, a, select"),
     });
     if (!action) return;
     event.preventDefault();
@@ -93,10 +95,11 @@
 
   // The prompt exists only once the selection is read (after `popup-shown`) and is disabled
   // while an answer streams, which drops its focus. Focus it whenever it appears or is
-  // enabled again, unless the user moved focus to a button or the command list.
+  // enabled again, unless the user moved focus to a button, the model picker or the command
+  // list.
   $effect(() => {
     if (!input || !promptEnabled || !session.focused || !document.hasFocus()) return;
-    if (document.activeElement?.closest("button, a, [data-command-list]")) return;
+    if (document.activeElement?.closest("button, a, select, [data-command-list]")) return;
     input.focus();
   });
 
@@ -129,9 +132,12 @@
     ipc.popupFramePresented(0, document.hasFocus()).catch((e: unknown) =>
       console.error("popup_frame_presented failed", e),
     );
-    // The popup stays loaded while hidden: commands, language and theme are reloaded
-    // whenever the settings window changes them.
+    // The popup stays loaded while hidden: commands, models, language and theme are
+    // reloaded whenever the settings window changes them.
     const loadSettings = () => {
+      if (session.provider) {
+        session.loadProvider().catch((e: unknown) => console.error("provider_status failed", e));
+      }
       ipc.sessionCommands().then(
         (commands) => (session.commands = commands),
         (e: unknown) => console.error("session_commands failed", e),
@@ -215,7 +221,17 @@
     </div>
     <div class="side">
       {#if session.provider?.model && !session.showSetup}
-        <span class="model" title={t("popup.model")}>{session.provider.model}</span>
+        {#if session.provider.choices.length > 1}
+          <ModelPicker
+            choices={session.provider.choices}
+            defaultModel={session.provider.model}
+            bind:pick={session.pick}
+            disabled={!promptEnabled}
+            onpicked={() => input?.focus()}
+          />
+        {:else}
+          <span class="model" title={t("popup.model")}>{session.provider.model}</span>
+        {/if}
       {/if}
       <button
         type="button"

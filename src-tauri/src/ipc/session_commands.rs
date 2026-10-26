@@ -8,6 +8,7 @@ use askanywhere_core::SensitiveText;
 use askanywhere_core::builtin_commands::DefaultAction;
 use askanywhere_core::command_catalog;
 use askanywhere_core::session_state_table::{Effect, SessionEvent};
+use askanywhere_core::settings::ModelPick;
 use serde::Serialize;
 use tauri::{AppHandle, Manager, Runtime};
 
@@ -63,11 +64,15 @@ pub fn session_commands<R: Runtime>(app: AppHandle<R>) -> Vec<CommandView> {
         .collect()
 }
 
+// The run commands take the model picked in the popup (`None`: Auto, the command's own or
+// the default model). It is checked against the settings when the provider is built.
+
 #[tauri::command]
 pub fn run_command<R: Runtime>(
     app: AppHandle<R>,
     session_id: u64,
     command_id: String,
+    model: Option<ModelPick>,
 ) -> Result<(), &'static str> {
     let settings = app
         .state::<AppServices>()
@@ -75,7 +80,7 @@ pub fn run_command<R: Runtime>(
         .map(|s| s.get())
         .unwrap_or_default();
     let command = command_catalog::find_enabled(&settings, &command_id).ok_or("unknownCommand")?;
-    answer_stream::start(&app, session_id, RunKind::Command(command))
+    answer_stream::start(&app, session_id, RunKind::Command(command), model.as_ref())
 }
 
 #[tauri::command]
@@ -83,8 +88,14 @@ pub fn send_prompt<R: Runtime>(
     app: AppHandle<R>,
     session_id: u64,
     text: String,
+    model: Option<ModelPick>,
 ) -> Result<(), &'static str> {
-    answer_stream::start(&app, session_id, RunKind::Prompt(SensitiveText::new(text)))
+    answer_stream::start(
+        &app,
+        session_id,
+        RunKind::Prompt(SensitiveText::new(text)),
+        model.as_ref(),
+    )
 }
 
 #[tauri::command]
@@ -92,17 +103,23 @@ pub fn follow_up<R: Runtime>(
     app: AppHandle<R>,
     session_id: u64,
     text: String,
+    model: Option<ModelPick>,
 ) -> Result<(), &'static str> {
     answer_stream::start(
         &app,
         session_id,
         RunKind::FollowUp(SensitiveText::new(text)),
+        model.as_ref(),
     )
 }
 
 #[tauri::command]
-pub fn regenerate<R: Runtime>(app: AppHandle<R>, session_id: u64) -> Result<(), &'static str> {
-    answer_stream::start(&app, session_id, RunKind::Regenerate)
+pub fn regenerate<R: Runtime>(
+    app: AppHandle<R>,
+    session_id: u64,
+    model: Option<ModelPick>,
+) -> Result<(), &'static str> {
+    answer_stream::start(&app, session_id, RunKind::Regenerate, model.as_ref())
 }
 
 /// Stops the answer; the partial answer stays.

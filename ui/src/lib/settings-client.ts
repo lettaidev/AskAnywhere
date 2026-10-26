@@ -15,7 +15,10 @@ export interface ProviderInput {
   name: string;
   apiFormat: ApiFormat;
   baseUrl: string;
+  /** The default model, one of `models`. */
   model: string;
+  /** Every model set up for this provider. */
+  models: string[];
   streaming: boolean;
   firstTokenTimeoutSecs: number;
   maxTokens: number;

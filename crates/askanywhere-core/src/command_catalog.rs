@@ -219,13 +219,17 @@ impl Settings {
             None => None,
         };
         let choice = match &input.provider_id {
-            Some(provider_id) if self.provider(provider_id).is_none() => {
-                return Err("unknownProvider");
+            Some(provider_id) => {
+                let provider = self.provider(provider_id).ok_or("unknownProvider")?;
+                let model = Some(input.model.trim().to_owned()).filter(|m| !m.is_empty());
+                if model.as_deref().is_some_and(|m| !provider.has_model(m)) {
+                    return Err("unknownModel");
+                }
+                Some(CommandModelRef {
+                    provider_id: provider_id.clone(),
+                    model,
+                })
             }
-            Some(provider_id) => Some(CommandModelRef {
-                provider_id: provider_id.clone(),
-                model: Some(input.model.trim().to_owned()).filter(|m| !m.is_empty()),
-            }),
             None => None,
         };
         let builtin = input.id.as_deref().and_then(builtin_commands::find);
@@ -379,10 +383,14 @@ impl Settings {
                 }
             };
             merged += 1;
+            // A model the provider does not list (not possible after `upgrade`) means its
+            // default.
             let choice = models.get(&entry.id).and_then(|choice| {
+                let provider_id = provider_ids.get(&choice.provider_id)?;
+                let provider = self.provider(provider_id)?;
                 Some(CommandModelRef {
-                    provider_id: provider_ids.get(&choice.provider_id)?.clone(),
-                    model: choice.model.clone(),
+                    provider_id: provider_id.clone(),
+                    model: choice.model.clone().filter(|m| provider.has_model(m)),
                 })
             });
             if let Some(choice) = choice {
@@ -677,20 +685,31 @@ mod tests {
     #[test]
     fn restore_keeps_custom_commands_unless_all() {
         let mut settings = Settings::default();
-        settings.upsert_provider(ProviderConfig::new(
+        let mut provider = ProviderConfig::new(
             "p".into(),
             "P".into(),
             ApiFormat::OpenAiChat,
             "https://api.example.com/v1".into(),
             "m".into(),
-        ));
+        );
+        provider.models.push("big".into());
+        settings.upsert_provider(provider);
         let mut own = input(None, "Mine", "Do it.");
         own.provider_id = Some("p".into());
         let custom = settings.save_command(own).unwrap();
         let mut summarize = input(Some("summarize"), "", "");
         summarize.provider_id = Some("p".into());
-        summarize.model = "big".into();
+        summarize.model = "unlisted".into();
+        assert_eq!(
+            settings.save_command(summarize.clone()),
+            Err("unknownModel")
+        );
+        summarize.model = " big ".into();
         settings.save_command(summarize).unwrap();
+        assert_eq!(
+            settings.command_models["summarize"].model.as_deref(),
+            Some("big")
+        );
         let mut order = ids(&settings);
         order.rotate_left(1);
         settings.reorder_commands(&order).unwrap();

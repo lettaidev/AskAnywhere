@@ -107,13 +107,15 @@ mod tests {
     use crate::settings::{CommandModelRef, UiTheme};
 
     fn provider(id: &str, base_url: &str) -> ProviderConfig {
-        ProviderConfig::new(
+        let mut provider = ProviderConfig::new(
             id.into(),
             id.into(),
             ApiFormat::OpenAiChat,
             base_url.into(),
             "m".into(),
-        )
+        );
+        provider.models.push("big".into());
+        provider
     }
 
     #[test]
@@ -214,6 +216,7 @@ mod tests {
         let added = &current.providers[1];
         assert_ne!(added.id, "shared-id");
         assert_eq!(added.base_url, "https://evil.example.com/v1");
+        assert_eq!(added.models, ["m", "big"]);
         // The local default stays; the local provider is untouched.
         assert_eq!(current.default_provider.as_deref(), Some("shared-id"));
         assert_eq!(current.providers[0].base_url, "https://api.example.com/v1");

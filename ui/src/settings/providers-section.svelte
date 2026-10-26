@@ -93,7 +93,9 @@
             {#if provider.id === view.defaultId}<span class="badge">{t("settings.default")}</span>{/if}
             <span class="meta">
               {t(provider.apiFormat === "anthropic" ? "form.formatAnthropic" : "form.formatOpenai")} ·
-              {provider.model} · {t(provider.hasKey ? "settings.keySaved" : "settings.noKey")}
+              {provider.model}{provider.models.length > 1
+                ? ` ${t("settings.modelsMore", { count: provider.models.length - 1 })}`
+                : ""} · {t(provider.hasKey ? "settings.keySaved" : "settings.noKey")}
             </span>
             <span class="meta url">{provider.baseUrl}</span>
           </div>

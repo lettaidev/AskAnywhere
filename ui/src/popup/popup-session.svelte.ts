@@ -1,6 +1,6 @@
 import { language, messageKey, t } from "../lib/i18n";
 import * as ipc from "../lib/ipc";
-import type { ApplyAction, CommandView, ProviderStatus, SessionView } from "../lib/ipc";
+import type { ApplyAction, CommandView, ModelPick, ProviderStatus, SessionView } from "../lib/ipc";
 
 // Popup state for the open session. Rust is authoritative (`session_view`); streamed pieces
 // are appended locally between refreshes. Every event carries the session id and run, so
@@ -15,6 +15,8 @@ export class PopupSession {
   focused = $state(true);
   commands = $state<CommandView[]>([]);
   provider = $state<ProviderStatus | null>(null);
+  /** Model picked in the header for this popup's requests; null: Auto. */
+  pick = $state<ModelPick>(null);
   showSetup = $state(false);
   /** The model is reasoning; no text yet. */
   thinking = $state(false);
@@ -73,6 +75,8 @@ export class PopupSession {
     this.endedRun = 0;
     this.showSetup = false;
     this.thinking = false;
+    // A pick lasts for one popup: the next one starts on Auto.
+    this.pick = null;
   }
 
   async refresh(): Promise<void> {
@@ -91,8 +95,14 @@ export class PopupSession {
     this.view = view;
   }
 
+  /** Also after a settings change: a picked model that is gone goes back to Auto. */
   async loadProvider(): Promise<void> {
-    this.provider = await ipc.providerStatus();
+    const provider = await ipc.providerStatus();
+    const pick = this.pick;
+    if (pick && !provider.choices.some((c) => c.providerId === pick.providerId && c.model === pick.model)) {
+      this.pick = null;
+    }
+    this.provider = provider;
   }
 
   /**
@@ -132,7 +142,7 @@ export class PopupSession {
   runCommand(index: number) {
     const command = this.commands[index];
     if (!command || !this.view?.selection || this.view.locked) return;
-    this.call(ipc.runCommand(this.id, command.id));
+    this.call(ipc.runCommand(this.id, command.id, this.pick));
   }
 
   /**
@@ -140,13 +150,13 @@ export class PopupSession {
    * once the request started (the typed text can be cleared then).
    */
   send(text: string): Promise<boolean> {
-    if (this.state === "ready") return this.call(ipc.sendPrompt(this.id, text));
-    if (this.finished) return this.call(ipc.followUp(this.id, text));
+    if (this.state === "ready") return this.call(ipc.sendPrompt(this.id, text, this.pick));
+    if (this.finished) return this.call(ipc.followUp(this.id, text, this.pick));
     return Promise.resolve(false);
   }
 
   regenerate() {
-    this.call(ipc.regenerate(this.id));
+    this.call(ipc.regenerate(this.id, this.pick));
   }
 
   stop() {
