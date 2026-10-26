@@ -31,6 +31,8 @@ pub struct Settings {
     pub ai_rules: Option<String>,
     /// Main hotkey ("Ctrl+Alt+Space"); `None`: the default.
     pub hotkey: Option<String>,
+    /// Screen-area hotkey ("Ctrl+Alt+Shift+Space"); `None`: the default.
+    pub screen_hotkey: Option<String>,
     pub language: UiLanguage,
     pub theme: UiTheme,
     /// Longest selection sent to the AI, in characters (longer ones are cut).
@@ -76,6 +78,7 @@ impl Default for Settings {
             commands: Vec::new(),
             ai_rules: None,
             hotkey: None,
+            screen_hotkey: None,
             language: UiLanguage::System,
             theme: UiTheme::System,
             max_input_chars: DEFAULT_MAX_INPUT_CHARS,
@@ -283,6 +286,8 @@ mod tests {
         assert_eq!(provider.api_format, ApiFormat::OpenAiChat);
         assert_eq!(model, "deepseek-flash");
         assert!(settings.close_on_blur);
+        // Files from before the screen-area hotkey load with the default one.
+        assert!(settings.screen_hotkey.is_none());
         let saved = serde_json::to_value(&settings).unwrap();
         assert!(saved.get("provider").is_none());
     }

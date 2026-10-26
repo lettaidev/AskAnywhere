@@ -51,6 +51,8 @@ pub struct HistoryEntry {
     /// The selection the answer was made from, if any.
     pub input: Option<SensitiveText>,
     pub output: SensitiveText,
+    /// The answer was about a screen area (the image itself is never stored).
+    pub screen_area: bool,
 }
 
 impl HistoryEntry {
@@ -73,6 +75,7 @@ impl HistoryEntry {
             prompt,
             input,
             output,
+            screen_area: false,
         }
     }
 
@@ -116,6 +119,12 @@ struct Stored {
     prompt: Option<String>,
     input: Option<String>,
     output: String,
+    #[serde(default, skip_serializing_if = "is_false")]
+    screen_area: bool,
+}
+
+fn is_false(value: &bool) -> bool {
+    !value
 }
 
 pub struct HistoryStore {
@@ -247,6 +256,7 @@ impl HistoryStore {
             prompt: entry.prompt.as_ref().map(|t| t.expose().to_owned()),
             input: entry.input.as_ref().map(|t| t.expose().to_owned()),
             output: entry.output.expose().to_owned(),
+            screen_area: entry.screen_area,
         };
         let json = Zeroizing::new(serde_json::to_vec(&stored).map_err(io::Error::other)?);
         let sealed = (self.crypto.protect)(&json)?;
@@ -266,6 +276,7 @@ impl HistoryStore {
             prompt: stored.prompt.map(SensitiveText::new),
             input: stored.input.map(SensitiveText::new),
             output: SensitiveText::new(stored.output),
+            screen_area: stored.screen_area,
         })
     }
 
@@ -366,6 +377,31 @@ mod tests {
         assert_eq!(entries[1].app, "Notepad");
         let file = fs::read_to_string(dir.path().join("history.jsonl")).unwrap();
         assert!(!file.contains("hello") && !file.contains("xin chao") && !file.contains("Notepad"));
+    }
+
+    #[test]
+    fn screen_area_marker_round_trips_and_is_absent_from_text_entries() {
+        let dir = tempfile::tempdir().unwrap();
+        let history = store(&dir);
+        let mut screen = entry("a chart");
+        screen.screen_area = true;
+        screen.input = None;
+        history.append(&screen).unwrap();
+        history.append(&entry("text")).unwrap();
+        let entries = history.entries().unwrap();
+        assert!(!entries[0].screen_area);
+        assert!(entries[1].screen_area && entries[1].input.is_none());
+        // Text entries are stored exactly as before (older builds read them unchanged).
+        let line = history.encode(&entry("text")).unwrap();
+        let (_, data) = line.trim_end().split_once(':').unwrap();
+        let json = flip(&BASE64.decode(data).unwrap()).unwrap();
+        assert!(!String::from_utf8(json).unwrap().contains("screen_area"));
+        // Lines written before the marker existed read as text entries.
+        let old: Stored = serde_json::from_str(
+            r#"{"ts":1,"app":"","command":null,"prompt":null,"input":null,"output":"x"}"#,
+        )
+        .unwrap();
+        assert!(!old.screen_area);
     }
 
     #[test]

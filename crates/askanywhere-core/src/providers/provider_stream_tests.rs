@@ -114,10 +114,10 @@ fn openai(base_url: &str, key: Option<&str>, timeouts: Timeouts) -> Provider {
 fn request() -> ChatRequest {
     ChatRequest {
         system: "rules".into(),
-        messages: vec![ChatMessage {
-            role: Role::User,
-            content: SensitiveText::new("xin chào"),
-        }],
+        messages: vec![ChatMessage::text(
+            Role::User,
+            SensitiveText::new("xin chào"),
+        )],
     }
 }
 

@@ -10,6 +10,7 @@ pub mod provider_error;
 pub mod sse_stream_parser;
 mod stream_driver;
 
+use std::sync::Arc;
 use std::time::Duration;
 
 use futures_util::stream::BoxStream;
@@ -20,7 +21,7 @@ use tokio::time::Instant;
 
 pub use provider_error::{HttpErrorClass, ProviderError};
 
-use crate::SensitiveText;
+use crate::{SensitiveImage, SensitiveText};
 use http_client_policy::{HttpClient, UrlError, check_base_url};
 use stream_driver::Exchange;
 
@@ -40,6 +41,20 @@ pub enum Role {
 pub struct ChatMessage {
     pub role: Role,
     pub content: SensitiveText,
+    /// A picture sent with the text (a screen area; only on the first user turn). Shared,
+    /// so follow-ups and regenerate clone the request without copying the bytes.
+    pub image: Option<Arc<SensitiveImage>>,
+}
+
+impl ChatMessage {
+    /// A turn of text only.
+    pub fn text(role: Role, content: SensitiveText) -> Self {
+        Self {
+            role,
+            content,
+            image: None,
+        }
+    }
 }
 
 /// One request: the system prompt and the conversation so far (ending with a user turn).
@@ -170,10 +185,7 @@ impl Provider {
             }) => {
                 let ping = ChatRequest {
                     system: String::new(),
-                    messages: vec![ChatMessage {
-                        role: Role::User,
-                        content: SensitiveText::new(PING_TEXT),
-                    }],
+                    messages: vec![ChatMessage::text(Role::User, SensitiveText::new(PING_TEXT))],
                 };
                 let http = self.chat(&ping, false, PING_MAX_TOKENS);
                 let deadline = Instant::now() + self.timeouts.first_token + self.timeouts.idle;

@@ -44,10 +44,7 @@ pub fn build(
         }
         (Task::Command(command), selection) => {
             push_rules(&mut system, rules, &command.instruction, &nonce);
-            let language = command.answer_language.as_deref().map(clean_label);
-            if let Some(language) = language.filter(|l| !l.is_empty()) {
-                let _ = write!(system, "\n\nWrite the result in {language}.");
-            }
+            push_language(&mut system, command.answer_language.as_deref());
             wrap(selection.map_or("", SensitiveText::expose), &nonce)
         }
         (Task::Prompt(prompt), Some(selection)) => {
@@ -64,23 +61,24 @@ pub fn build(
     }
     ChatRequest {
         system,
-        messages: vec![ChatMessage {
-            role: Role::User,
-            content: SensitiveText::new(content),
-        }],
+        messages: vec![ChatMessage::text(Role::User, SensitiveText::new(content))],
     }
 }
 
 /// Continues the conversation: the previous `answer`, then the user's follow-up `text`.
 pub fn follow_up(request: &mut ChatRequest, answer: SensitiveText, text: SensitiveText) {
-    request.messages.push(ChatMessage {
-        role: Role::Assistant,
-        content: answer,
-    });
-    request.messages.push(ChatMessage {
-        role: Role::User,
-        content: text,
-    });
+    request
+        .messages
+        .push(ChatMessage::text(Role::Assistant, answer));
+    request.messages.push(ChatMessage::text(Role::User, text));
+}
+
+/// Adds the answer language, cleaned (nothing if unset or empty after cleaning).
+pub(crate) fn push_language(system: &mut String, language: Option<&str>) {
+    let language = language.map(clean_label);
+    if let Some(language) = language.filter(|l| !l.is_empty()) {
+        let _ = write!(system, "\n\nWrite the result in {language}.");
+    }
 }
 
 fn prompt_of<'a>(task: &Task<'a>) -> Option<&'a SensitiveText> {

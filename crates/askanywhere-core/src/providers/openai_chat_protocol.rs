@@ -6,7 +6,7 @@ use reqwest::{RequestBuilder, Url};
 use secrecy::{ExposeSecret, SecretString};
 
 use super::stream_driver::{Chunk, End, Exchange};
-use super::{ChatRequest, ProviderError, Role, join};
+use super::{ChatMessage, ChatRequest, ProviderError, Role, join};
 use crate::SensitiveText;
 
 pub(super) const EXCHANGE: Exchange = Exchange {
@@ -36,9 +36,23 @@ fn body(model: &str, request: &ChatRequest, stream: bool, _max_tokens: u32) -> s
             Role::User => "user",
             Role::Assistant => "assistant",
         };
-        serde_json::json!({"role": role, "content": message.content.expose()})
+        serde_json::json!({"role": role, "content": content(message)})
     }));
     serde_json::json!({"model": model, "stream": stream, "messages": messages})
+}
+
+/// A text turn is a plain string (as always); a turn with an image is a part list. The JSON
+/// body and reqwest's serialized copy hold the base64 unzeroed (neither offers zeroizing);
+/// both are freed after the request, and neither is ever logged.
+fn content(message: &ChatMessage) -> serde_json::Value {
+    let text = message.content.expose();
+    match &message.image {
+        None => text.into(),
+        Some(image) => serde_json::json!([
+            {"type": "text", "text": text},
+            {"type": "image_url", "image_url": {"url": image.data_url().as_str()}},
+        ]),
+    }
 }
 
 fn authorize(http: RequestBuilder, key: Option<&SecretString>) -> RequestBuilder {
@@ -109,7 +123,6 @@ fn finish(reason: Option<&serde_json::Value>) -> Option<End> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::providers::ChatMessage;
 
     #[test]
     fn reads_text_reasoning_and_finish_reason() {
@@ -162,10 +175,10 @@ mod tests {
     fn body_has_system_then_turns_and_no_optional_params() {
         let request = ChatRequest {
             system: "rules".into(),
-            messages: vec![ChatMessage {
-                role: Role::User,
-                content: SensitiveText::new("xin chào"),
-            }],
+            messages: vec![ChatMessage::text(
+                Role::User,
+                SensitiveText::new("xin chào"),
+            )],
         };
         let body = body("m", &request, false, 4096);
         assert_eq!(body["stream"], false);
@@ -180,5 +193,48 @@ mod tests {
             super::body("m", &no_system, true, 1)["messages"][0]["role"],
             "user"
         );
+    }
+
+    #[test]
+    fn text_only_body_is_unchanged_byte_for_byte() {
+        let turn = |role, text: &str| ChatMessage::text(role, SensitiveText::new(text));
+        let request = ChatRequest {
+            system: "rules".into(),
+            messages: vec![
+                turn(Role::User, "q1"),
+                turn(Role::Assistant, "a1"),
+                turn(Role::User, "q2"),
+            ],
+        };
+        assert_eq!(
+            serde_json::to_string(&body("m", &request, true, 4096)).unwrap(),
+            r#"{"messages":[{"content":"rules","role":"system"},{"content":"q1","role":"user"},{"content":"a1","role":"assistant"},{"content":"q2","role":"user"}],"model":"m","stream":true}"#
+        );
+    }
+
+    #[test]
+    fn image_turn_is_a_text_and_image_url_part_list() {
+        use crate::sensitive_image::{ImageMediaType, SensitiveImage};
+        let image = SensitiveImage::new(ImageMediaType::Png, 1, 1, vec![1, 2, 3]);
+        let mut first = ChatMessage::text(Role::User, SensitiveText::new("what is it?"));
+        first.image = Some(std::sync::Arc::new(image));
+        let request = ChatRequest {
+            system: "rules".into(),
+            messages: vec![
+                first,
+                ChatMessage::text(Role::Assistant, SensitiveText::new("a cat")),
+                ChatMessage::text(Role::User, SensitiveText::new("sure?")),
+            ],
+        };
+        let body = body("m", &request, true, 1);
+        assert_eq!(
+            body["messages"][1]["content"],
+            serde_json::json!([
+                {"type": "text", "text": "what is it?"},
+                {"type": "image_url", "image_url": {"url": "data:image/png;base64,AQID"}},
+            ])
+        );
+        assert_eq!(body["messages"][2]["content"], "a cat");
+        assert_eq!(body["messages"][3]["content"], "sure?");
     }
 }

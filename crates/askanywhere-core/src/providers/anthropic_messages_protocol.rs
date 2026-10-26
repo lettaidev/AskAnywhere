@@ -6,7 +6,7 @@ use reqwest::{RequestBuilder, Url};
 use secrecy::{ExposeSecret, SecretString};
 
 use super::stream_driver::{Chunk, End, Exchange};
-use super::{ChatRequest, ProviderError, Role, join};
+use super::{ChatMessage, ChatRequest, ProviderError, Role, join};
 use crate::SensitiveText;
 
 const API_VERSION: &str = "2023-06-01";
@@ -48,7 +48,7 @@ fn body(model: &str, request: &ChatRequest, stream: bool, max_tokens: u32) -> se
                 Role::User => "user",
                 Role::Assistant => "assistant",
             };
-            serde_json::json!({"role": role, "content": message.content.expose()})
+            serde_json::json!({"role": role, "content": content(message)})
         })
         .collect();
     let mut body = serde_json::json!({
@@ -61,6 +61,27 @@ fn body(model: &str, request: &ChatRequest, stream: bool, max_tokens: u32) -> se
         body["system"] = request.system.clone().into();
     }
     body
+}
+
+/// A text turn is a plain string (as always); a turn with an image is an image block then a
+/// text block. The JSON body and reqwest's serialized copy hold the base64 unzeroed (neither
+/// offers zeroizing); both are freed after the request, and neither is ever logged.
+fn content(message: &ChatMessage) -> serde_json::Value {
+    let text = message.content.expose();
+    match &message.image {
+        None => text.into(),
+        Some(image) => serde_json::json!([
+            {
+                "type": "image",
+                "source": {
+                    "type": "base64",
+                    "media_type": image.media_type().mime(),
+                    "data": image.base64().as_str(),
+                },
+            },
+            {"type": "text", "text": text},
+        ]),
+    }
 }
 
 fn authorize(http: RequestBuilder, key: Option<&SecretString>) -> RequestBuilder {
@@ -136,7 +157,6 @@ fn stop(reason: Option<&str>) -> Option<End> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::providers::ChatMessage;
 
     #[test]
     fn urls_add_the_version_once() {
@@ -166,16 +186,63 @@ mod tests {
     fn body_has_top_level_system_and_max_tokens() {
         let request = ChatRequest {
             system: "rules".into(),
-            messages: vec![ChatMessage {
-                role: Role::User,
-                content: SensitiveText::new("xin chào"),
-            }],
+            messages: vec![ChatMessage::text(
+                Role::User,
+                SensitiveText::new("xin chào"),
+            )],
         };
         let body = body("deepseek-flash", &request, true, 4096);
         assert_eq!(body["system"], "rules");
         assert_eq!(body["max_tokens"], 4096);
         assert_eq!(body["messages"][0]["role"], "user");
         assert_eq!(body["messages"][0]["content"], "xin chào");
+    }
+
+    #[test]
+    fn text_only_body_is_unchanged_byte_for_byte() {
+        let turn = |role, text: &str| ChatMessage::text(role, SensitiveText::new(text));
+        let request = ChatRequest {
+            system: "rules".into(),
+            messages: vec![
+                turn(Role::User, "q1"),
+                turn(Role::Assistant, "a1"),
+                turn(Role::User, "q2"),
+            ],
+        };
+        assert_eq!(
+            serde_json::to_string(&body("m", &request, true, 4096)).unwrap(),
+            r#"{"max_tokens":4096,"messages":[{"content":"q1","role":"user"},{"content":"a1","role":"assistant"},{"content":"q2","role":"user"}],"model":"m","stream":true,"system":"rules"}"#
+        );
+    }
+
+    #[test]
+    fn image_turn_is_an_image_block_then_a_text_block() {
+        use crate::sensitive_image::{ImageMediaType, SensitiveImage};
+        let image = SensitiveImage::new(ImageMediaType::Jpeg, 1, 1, vec![1, 2, 3]);
+        let mut first = ChatMessage::text(Role::User, SensitiveText::new("what is it?"));
+        first.image = Some(std::sync::Arc::new(image));
+        let request = ChatRequest {
+            system: "rules".into(),
+            messages: vec![
+                first,
+                ChatMessage::text(Role::Assistant, SensitiveText::new("a cat")),
+                ChatMessage::text(Role::User, SensitiveText::new("sure?")),
+            ],
+        };
+        let body = body("m", &request, true, 1);
+        assert_eq!(body["system"], "rules");
+        assert_eq!(
+            body["messages"][0]["content"],
+            serde_json::json!([
+                {
+                    "type": "image",
+                    "source": {"type": "base64", "media_type": "image/jpeg", "data": "AQID"},
+                },
+                {"type": "text", "text": "what is it?"},
+            ])
+        );
+        assert_eq!(body["messages"][1]["content"], "a cat");
+        assert_eq!(body["messages"][2]["content"], "sure?");
     }
 
     #[test]

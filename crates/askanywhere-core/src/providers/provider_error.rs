@@ -44,6 +44,8 @@ pub enum HttpErrorClass {
     ModelNotFound,
     ContextTooLong,
     BadRequest,
+    /// The model cannot read images (a screen area was sent to a text-only model).
+    ImageNotSupported,
     /// 404 without a model in the message: most likely a wrong base URL.
     EndpointNotFound,
     Server,
@@ -120,6 +122,7 @@ impl HttpErrorClass {
             Self::ModelNotFound => "modelNotFound",
             Self::ContextTooLong => "contextTooLong",
             Self::BadRequest => "badRequest",
+            Self::ImageNotSupported => "imageNotSupported",
             Self::EndpointNotFound => "endpointNotFound",
             Self::Server => "server",
             Self::Other => "http",
@@ -148,6 +151,19 @@ fn classify(status: u16, kind: &str, message: &str) -> HttpErrorClass {
                     "invalid model",
                     "no such model",
                 ])));
+    // OpenAI/DeepSeek reject the `image_url` part; Groq wants string content. No bare
+    // "multimodal": model names carry it (`phi-4-multimodal`), and a message naming the model
+    // must not turn into an image error.
+    let image = says(&[
+        "image_url",
+        "image input",
+        "image content",
+        "does not support image",
+        "not support images",
+        "not a multimodal",
+        "not multimodal",
+        "content must be a string",
+    ]);
     let context = says(&[
         "context_length",
         "context length",
@@ -175,7 +191,10 @@ fn classify(status: u16, kind: &str, message: &str) -> HttpErrorClass {
         {
             HttpErrorClass::InvalidKey
         }
+        // After the model rule (a missing model's message repeats its name), before the 404
+        // rule: OpenRouter answers 404 "No endpoints found that support image input".
         _ if about_model => HttpErrorClass::ModelNotFound,
+        _ if image => HttpErrorClass::ImageNotSupported,
         _ if context => HttpErrorClass::ContextTooLong,
         404 => HttpErrorClass::EndpointNotFound,
         400 | 413 | 422 => HttpErrorClass::BadRequest,
@@ -186,78 +205,5 @@ fn classify(status: u16, kind: &str, message: &str) -> HttpErrorClass {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::{HttpErrorClass, ProviderError};
-
-    fn class_of(status: u16, body: &str) -> HttpErrorClass {
-        match ProviderError::http(status, body.as_bytes()) {
-            ProviderError::Http { class, .. } => class,
-            other => panic!("not http: {other:?}"),
-        }
-    }
-
-    #[test]
-    fn reads_the_provider_message() {
-        let error = ProviderError::http(401, br#"{"error":{"message":"Bad key","type":"auth"}}"#);
-        let ProviderError::Http { status, detail, .. } = error else {
-            panic!("not http");
-        };
-        assert_eq!(status, 401);
-        assert_eq!(detail.unwrap().expose(), "Bad key");
-        let ProviderError::Http { detail, .. } = ProviderError::http(500, b"<html>oops</html>")
-        else {
-            panic!("not http");
-        };
-        assert!(detail.is_none());
-        // Ollama: `{"error": "text"}`; DeepSeek without key: plain text.
-        let ProviderError::Http { detail, .. } =
-            ProviderError::http(404, br#"{"error":"no model"}"#)
-        else {
-            panic!("not http");
-        };
-        assert_eq!(detail.unwrap().expose(), "no model");
-        let ProviderError::Http { detail, .. } =
-            ProviderError::http(401, b"Authentication Fails (governor)")
-        else {
-            panic!("not http");
-        };
-        assert_eq!(detail.unwrap().expose(), "Authentication Fails (governor)");
-    }
-
-    #[test]
-    fn classes_from_status_and_body() {
-        assert_eq!(class_of(401, ""), HttpErrorClass::InvalidKey);
-        assert_eq!(class_of(429, "{}"), HttpErrorClass::Quota);
-        assert_eq!(
-            class_of(402, r#"{"error":{"message":"Insufficient Balance"}}"#),
-            HttpErrorClass::Quota
-        );
-        // DeepSeek: unknown model is a 400.
-        let deepseek = r#"{"error":{"message":"The supported API model names are deepseek-flash, deepseek-v4-pro, but you passed nope.","type":"invalid_request_error"}}"#;
-        assert_eq!(class_of(400, deepseek), HttpErrorClass::ModelNotFound);
-        let openai =
-            r#"{"error":{"message":"The model `x` does not exist","code":"model_not_found"}}"#;
-        assert_eq!(class_of(404, openai), HttpErrorClass::ModelNotFound);
-        let anthropic =
-            r#"{"type":"error","error":{"type":"not_found_error","message":"model: claude-x"}}"#;
-        assert_eq!(class_of(404, anthropic), HttpErrorClass::ModelNotFound);
-        let unsupported = r#"{"error":{"message":"temperature is not supported with this model"}}"#;
-        assert_eq!(class_of(400, unsupported), HttpErrorClass::BadRequest);
-        let ollama = r#"{"error":"model \"llama9\" not found, try pulling it first"}"#;
-        assert_eq!(class_of(404, ollama), HttpErrorClass::ModelNotFound);
-        assert_eq!(
-            class_of(404, "404 page not found"),
-            HttpErrorClass::EndpointNotFound
-        );
-        let context =
-            r#"{"error":{"message":"This model's maximum context length is 8192 tokens"}}"#;
-        assert_eq!(class_of(400, context), HttpErrorClass::ContextTooLong);
-        assert_eq!(class_of(400, "{}"), HttpErrorClass::BadRequest);
-        assert_eq!(class_of(503, ""), HttpErrorClass::Server);
-        let overloaded =
-            r#"{"type":"error","error":{"type":"overloaded_error","message":"Overloaded"}}"#;
-        assert_eq!(class_of(529, overloaded), HttpErrorClass::Server);
-        assert_eq!(class_of(200, overloaded), HttpErrorClass::Server);
-        assert_eq!(class_of(307, ""), HttpErrorClass::Other);
-    }
-}
+#[path = "provider_error_tests.rs"]
+mod tests;

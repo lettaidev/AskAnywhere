@@ -45,8 +45,8 @@ pub fn parse(bytes: &[u8]) -> Result<Settings, &'static str> {
     Ok(settings)
 }
 
-/// Merges `imported` into `current` (see the module docs). The hotkey is taken as is: the
-/// caller registers it and puts the old one back if that fails.
+/// Merges `imported` into `current` (see the module docs). The hotkeys are taken as is: the
+/// caller registers them and puts the old one back if that fails.
 pub fn merge(current: &mut Settings, imported: Settings) -> ImportSummary {
     let mut summary = ImportSummary::default();
     let had_providers = !current.providers.is_empty();
@@ -80,6 +80,7 @@ pub fn merge(current: &mut Settings, imported: Settings) -> ImportSummary {
         summary.skipped += 1;
     }
     current.hotkey = imported.hotkey;
+    current.screen_hotkey = imported.screen_hotkey;
     current.language = imported.language;
     current.theme = imported.theme;
     current.max_input_chars = imported.max_input_chars;
@@ -186,6 +187,7 @@ mod tests {
         other.set_command_enabled("explain", false).unwrap();
         other.theme = UiTheme::Dark;
         other.hotkey = Some("Ctrl+Alt+K".into());
+        other.screen_hotkey = Some("Ctrl+Alt+Shift+K".into());
         other.set_ai_rules(Some("Be brief.".into())).unwrap();
         other
     }
@@ -236,6 +238,7 @@ mod tests {
         assert_eq!(current.theme, UiTheme::Dark);
         assert_eq!(current.ai_rules(), "Be brief.");
         assert_eq!(current.hotkey.as_deref(), Some("Ctrl+Alt+K"));
+        assert_eq!(current.screen_hotkey.as_deref(), Some("Ctrl+Alt+Shift+K"));
     }
 
     #[test]

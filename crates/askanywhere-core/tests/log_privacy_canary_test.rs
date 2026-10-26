@@ -68,10 +68,7 @@ async fn run(base_url: &str) {
     let provider = Provider::new(build_client(true).unwrap(), spec).unwrap();
     let request = ChatRequest {
         system: "rules".into(),
-        messages: vec![ChatMessage {
-            role: Role::User,
-            content: SensitiveText::new(TEXT),
-        }],
+        messages: vec![ChatMessage::text(Role::User, SensitiveText::new(TEXT))],
     };
     tracing::info!(?request, "request");
     let mut stream = provider.stream(&request);

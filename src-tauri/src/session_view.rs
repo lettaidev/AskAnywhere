@@ -159,6 +159,7 @@ impl SessionView {
 pub fn state_name(state: SessionState) -> &'static str {
     match state {
         SessionState::Capturing => "capturing",
+        SessionState::Selecting => "selecting",
         SessionState::Ready => "ready",
         SessionState::Streaming => "streaming",
         SessionState::Done => "done",

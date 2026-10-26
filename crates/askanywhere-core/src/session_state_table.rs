@@ -5,18 +5,22 @@
 //! | State \ Event      | Hotkey/Close | Stop    | Blur             | Piece/Finished/Failed | Run    | Apply      | TargetFocused |
 //! |--------------------|--------------|---------|------------------|-----------------------|--------|------------|---------------|
 //! | Capturing          | ignore       | ignore  | ignore           | ignore                | ignore | ignore     | ignore        |
+//! | Selecting          | close        | ignore  | ignore           | ignore                | ignore | ignore     | ignore        |
 //! | Ready              | close        | ignore  | close if setting | ignore                | stream | ignore     | mark          |
 //! | Streaming          | close+cancel | stop    | keep             | append / finish       | ignore | ignore     | mark          |
 //! | Done/Failed/Stopped| close        | ignore  | keep             | ignore (stale)        | stream | → Applying | mark          |
 //! | Applying           | ignore       | ignore  | ignore           | ignore                | ignore | ignore     | ignore        |
 //!
-//! Plus: Capturing --CaptureFinished--> Ready; Applying --Applied--> closed,
+//! Plus: Capturing and Selecting --CaptureFinished--> Ready; Applying --Applied--> closed,
 //! --ApplyRefused--> Done. "mark" records that the user went back to the target app, so a
 //! later Replace is downgraded to Copy (the selection may have changed).
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum SessionState {
     Capturing,
+    /// The screen-area overlay is up: the user is choosing a region (nothing is read or
+    /// sent meanwhile, so the hotkey or Esc may cancel it at once).
+    Selecting,
     Ready,
     Streaming,
     Done,
@@ -79,7 +83,9 @@ pub fn next(
 
     let stay = (Some(state), E::Ignore);
     match (state, event) {
-        (S::Capturing, Ev::CaptureFinished) => (Some(S::Ready), E::Ignore),
+        (S::Capturing | S::Selecting, Ev::CaptureFinished) => (Some(S::Ready), E::Ignore),
+        (S::Selecting, Ev::Hotkey | Ev::Close) => (None, E::Close),
+        (S::Selecting, _) => stay,
         (S::Capturing | S::Applying, _) => match (state, event) {
             (S::Applying, Ev::Applied) => (None, E::Close),
             (S::Applying, Ev::ApplyRefused) => (Some(S::Done), E::ShowResult),
@@ -133,6 +139,12 @@ mod tests {
             if state == S::Capturing && event != Ev::CaptureFinished {
                 assert_eq!((after, effect), (Some(state), Effect::Ignore), "{event:?}");
             }
+            // The overlay only ends: a region (CaptureFinished) or a cancel (Hotkey/Close).
+            if state == S::Selecting
+                && !matches!(event, Ev::CaptureFinished | Ev::Hotkey | Ev::Close)
+            {
+                assert_eq!((after, effect), (Some(state), Effect::Ignore), "{event:?}");
+            }
             if state == S::Applying && !matches!(event, Ev::Applied | Ev::ApplyRefused) {
                 assert_eq!((after, effect), (Some(state), Effect::Ignore), "{event:?}");
             }
@@ -143,7 +155,10 @@ mod tests {
             // Only Run starts a request, only from a state with a selection/answer.
             if effect == Effect::StartRequest {
                 assert_eq!(event, Ev::Run);
-                assert!(!matches!(state, S::Capturing | S::Streaming | S::Applying));
+                assert!(!matches!(
+                    state,
+                    S::Capturing | S::Selecting | S::Streaming | S::Applying
+                ));
             }
             // Applying is entered only from a finished, stopped or failed answer.
             if after == Some(S::Applying) && state != S::Applying {
@@ -170,6 +185,7 @@ mod tests {
     fn invariants_hold_for_all_event_sequences() {
         for close_on_blur in [false, true] {
             explore(S::Capturing, 5, close_on_blur);
+            explore(S::Selecting, 5, close_on_blur);
         }
     }
 
@@ -182,6 +198,23 @@ mod tests {
         );
         for state in [S::Streaming, S::Done, S::Failed, S::Stopped] {
             assert_eq!(next(state, Ev::Blur, true), (Some(state), Effect::Ignore));
+        }
+    }
+
+    #[test]
+    fn selecting_ends_with_a_region_or_a_cancel() {
+        assert_eq!(
+            next(S::Selecting, Ev::CaptureFinished, false),
+            (Some(S::Ready), Effect::Ignore)
+        );
+        for cancel in [Ev::Hotkey, Ev::Close] {
+            assert_eq!(next(S::Selecting, cancel, true), (None, Effect::Close));
+        }
+        for event in [Ev::Blur, Ev::Run, Ev::Apply, Ev::TargetFocused, Ev::Stop] {
+            assert_eq!(
+                next(S::Selecting, event, true),
+                (Some(S::Selecting), Effect::Ignore)
+            );
         }
     }
 
