@@ -4,13 +4,14 @@
   import { t } from "../lib/i18n";
   import { type ErrorView, openLink, type SessionState } from "../lib/ipc";
   import { renderMarkdown, throttleLatest } from "../lib/markdown-renderer";
-  import { errorText, SETUP_ERRORS } from "../lib/error-text";
+  import { errorText, offersSetup } from "../lib/error-text";
 
   let {
     answer,
     sessionState,
     thinking,
     error,
+    models,
     onsetup,
   }: {
     answer: string;
@@ -18,6 +19,8 @@
     /** The model reasons before its first text. */
     thinking: boolean;
     error: ErrorView | null;
+    /** Models set up (all providers), for the image error's Settings button. */
+    models: number;
     /** Opens the settings window (provider setup). */
     onsetup: () => void;
   } = $props();
@@ -76,7 +79,7 @@
               {#if error.detail}
                 <p class="detail">{error.detail}</p>
               {/if}
-              {#if SETUP_ERRORS.includes(error.code)}
+              {#if offersSetup(error, models)}
                 <div class="card-buttons">
                   <button type="button" class="primary" onclick={onsetup}>{t("error.setUp")}</button>
                 </div>

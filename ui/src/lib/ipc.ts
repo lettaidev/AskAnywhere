@@ -13,6 +13,7 @@ export function popupFramePresented(seq: number, hasFocus: boolean): Promise<voi
 export type SessionState =
   | "none"
   | "capturing"
+  | "selecting"
   | "ready"
   | "streaming"
   | "done"
@@ -38,10 +39,12 @@ export interface ErrorView {
 export interface SessionView {
   sessionId: number;
   state: SessionState;
-  capture: "capturing" | "selected" | "empty" | "unsupported";
+  capture: "capturing" | "selected" | "screen" | "empty" | "unsupported";
   /** Capture method (`uia`/`clipboard`) or unsupported reason. */
   captureDetail: string | null;
   selection: string | null;
+  /** Preview of the screen area (`data:image/jpeg;base64,…`); only for `capture: "screen"`. */
+  image: string | null;
   truncated: boolean;
   /** The limit a long selection was cut to (characters). */
   inputLimit: number;
@@ -51,7 +54,7 @@ export interface SessionView {
   pasteAllowed: boolean;
   /** The user went back to the app: Replace will copy instead. */
   interacted: boolean;
-  /** Why Replace is off for this answer (`objectInSelection`, `multiLineInCell`). */
+  /** Why Replace is off for this answer (`objectInSelection`, `multiLineInCell`, `screenArea`). */
   replaceBlocked: string | null;
   /** Why Insert below is off (`insertInCell`). */
   insertBlocked: string | null;

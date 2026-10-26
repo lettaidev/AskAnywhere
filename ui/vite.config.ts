@@ -29,7 +29,8 @@ export default defineConfig({
     target: "es2022",
     outDir: "dist",
     emptyOutDir: true,
-    // Never inline assets as data: URIs; the release CSP (`img-src 'self'`) blocks them.
+    // Never inline assets as data: URIs: `data:` in `img-src` is there only for the popup's
+    // screen-area thumbnail (made by Rust), not for bundled files.
     assetsInlineLimit: 0,
     // One page per window: popup (index.html), settings, history, first-run guide.
     rollupOptions: {

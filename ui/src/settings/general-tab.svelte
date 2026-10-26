@@ -3,6 +3,7 @@
   import { type LanguagePref, t } from "../lib/i18n";
   import {
     type GeneralView,
+    type HotkeySlot,
     refusalText,
     type SettingChange,
     settingSet,
@@ -11,14 +12,32 @@
   import type { ThemePref, UiPrefs } from "../lib/ui-prefs";
   import HotkeyRecorder from "./hotkey-recorder.svelte";
 
-  // General tab: hotkey, interface language, theme, startup, close on click outside.
+  // General tab: hotkeys (main, screen area), interface language, theme, startup, close on
+  // click outside.
   // Each control saves on change; language and theme then apply to both windows.
 
   let { onprefs }: { onprefs: (prefs: UiPrefs) => void } = $props();
 
   let view = $state<GeneralView | null>(null);
   let error = $state("");
-  let notice = $state("");
+  /** Saved-hotkey message, shown under the hotkey it is about. */
+  let notice = $state<{ slot: HotkeySlot; text: string } | null>(null);
+
+  /** Each hotkey's texts. */
+  const TEXT = {
+    main: {
+      title: "general.hotkey",
+      hint: "general.hotkeyHint",
+      saved: "general.hotkeySaved",
+      inactive: "general.hotkeyInactive",
+    },
+    screen: {
+      title: "general.screenHotkey",
+      hint: "general.screenHotkeyHint",
+      saved: "general.screenHotkeySaved",
+      inactive: "general.screenHotkeyInactive",
+    },
+  } as const;
 
   async function load() {
     view = await settingsGeneral();
@@ -26,7 +45,7 @@
 
   async function set(change: SettingChange) {
     error = "";
-    notice = "";
+    notice = null;
     try {
       await settingSet(change);
       await load();
@@ -39,8 +58,8 @@
     }
   }
 
-  function hotkeyChanged(shown: string) {
-    notice = t("general.hotkeySaved", { hotkey: shown });
+  function hotkeyChanged(slot: HotkeySlot, shown: string) {
+    notice = { slot, text: t(TEXT[slot].saved, { hotkey: shown }) };
     load().catch((e: unknown) => (error = refusalText(e)));
   }
 
@@ -49,6 +68,31 @@
   });
 </script>
 
+{#snippet hotkeyGroup(
+  slot: HotkeySlot,
+  hotkey: string,
+  defaultHotkey: string,
+  active: boolean,
+  readOnly: boolean,
+)}
+  <section class="group" aria-labelledby="hotkey-{slot}">
+    <h2 id="hotkey-{slot}">{t(TEXT[slot].title)}</h2>
+    <p class="hint">{t(TEXT[slot].hint)}</p>
+    <HotkeyRecorder
+      {slot}
+      {hotkey}
+      {defaultHotkey}
+      disabled={readOnly}
+      onchanged={(shown) => hotkeyChanged(slot, shown)}
+    />
+    {#if notice?.slot === slot}
+      <p class="ok" role="status">{notice.text}</p>
+    {:else if !active && !view?.paused}
+      <p class="error" role="alert">{t(TEXT[slot].inactive)}</p>
+    {/if}
+  </section>
+{/snippet}
+
 {#if error}
   <p class="error" role="alert">{error}</p>
 {/if}
@@ -56,23 +100,17 @@
   {#if view.readOnly}
     <p class="error" role="alert">{t("settings.error.readOnly")}</p>
   {/if}
-  <section class="group">
-    <h2>{t("general.hotkey")}</h2>
-    <p class="hint">{t("general.hotkeyHint")}</p>
-    <HotkeyRecorder
-      hotkey={view.hotkey}
-      defaultHotkey={view.hotkeyDefault}
-      disabled={view.readOnly}
-      onchanged={hotkeyChanged}
-    />
-    {#if notice}
-      <p class="ok" role="status">{notice}</p>
-    {:else if view.paused}
-      <p class="hint" role="status">{t("general.hotkeyPaused")}</p>
-    {:else if !view.hotkeyActive}
-      <p class="error" role="alert">{t("general.hotkeyInactive")}</p>
-    {/if}
-  </section>
+  {#if view.paused}
+    <p class="hint" role="status">{t("general.hotkeyPaused")}</p>
+  {/if}
+  {@render hotkeyGroup("main", view.hotkey, view.hotkeyDefault, view.hotkeyActive, view.readOnly)}
+  {@render hotkeyGroup(
+    "screen",
+    view.screenHotkey,
+    view.screenHotkeyDefault,
+    view.screenHotkeyActive,
+    view.readOnly,
+  )}
 
   <label class="field">
     {t("general.language")}

@@ -4,9 +4,9 @@
   import { refusalText } from "../lib/settings-client";
   import { commandName, type HistoryFull, type HistoryItem, historyCopy, historyDelete, historyEntry } from "./history-client";
 
-  // One saved answer: when, where, which command, the question and the selection, and the
-  // answer. Previews first; "Show all" loads the full texts. Copy puts the answer on the
-  // clipboard; Delete asks first.
+  // One saved answer: when, where, which command, the question and the selection (or a
+  // screen-area marker), and the answer. Previews first; "Show all" loads the full texts.
+  // Copy puts the answer on the clipboard; Delete asks first.
 
   let { item, ondeleted }: { item: HistoryItem; ondeleted: () => void } = $props();
 
@@ -46,6 +46,8 @@
       {#if item.command}<CommandIcon emoji={item.command.emoji} icon={item.command.icon} size={13} />{/if}
       {label}
     </span>
+    <!-- Asked about a screen area: only this marker is saved, never the image. -->
+    {#if item.screenArea}<span class="marker">{t("history.screenArea")}</span>{/if}
     <span class="hint">{item.app ? `${item.app} · ${when}` : when}</span>
   </header>
   {#if shown.prompt}<p class="question">{shown.prompt}</p>{/if}
@@ -80,6 +82,16 @@
     align-items: center;
     font-weight: 600;
     font-size: 13px;
+  }
+
+  .marker {
+    margin-right: auto;
+    padding: 1px 6px;
+    font-size: 11px;
+    color: var(--fg-3);
+    background: var(--surface);
+    border: 1px solid var(--border-soft);
+    border-radius: 4px;
   }
 
   .question {

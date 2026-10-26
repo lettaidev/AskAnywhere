@@ -2,18 +2,20 @@
   import { tick } from "svelte";
   import { recordHotkey } from "../lib/hotkey-from-event";
   import { t } from "../lib/i18n";
-  import { hotkeySet, refusalText } from "../lib/settings-client";
+  import { type HotkeySlot, hotkeySet, refusalText } from "../lib/settings-client";
 
-  // Main hotkey: shown, recorded from a key press, or typed (for layouts where AltGr or
-  // another app's hotkey keeps the press from reaching us). Rust checks and registers it;
-  // the old hotkey keeps working until the new one is registered.
+  // The main or screen-area hotkey: shown, recorded from a key press, or typed (for layouts
+  // where AltGr or another app's hotkey keeps the press from reaching us). Rust checks and
+  // registers it; the old hotkey keeps working until the new one is registered.
 
   let {
+    slot = "main",
     hotkey,
     defaultHotkey,
     disabled,
     onchanged,
   }: {
+    slot?: HotkeySlot;
     hotkey: string;
     defaultHotkey: string;
     disabled: boolean;
@@ -32,7 +34,7 @@
     busy = true;
     error = "";
     try {
-      const shown = await hotkeySet(text);
+      const shown = await hotkeySet(text, slot);
       mode = "show";
       onchanged(shown);
     } catch (e) {
@@ -114,7 +116,12 @@
       void apply(typed);
     }}
   >
-    <input bind:value={typed} spellcheck="false" autocomplete="off" aria-label={t("general.hotkey")} />
+    <input
+      bind:value={typed}
+      spellcheck="false"
+      autocomplete="off"
+      aria-label={t(slot === "screen" ? "general.screenHotkey" : "general.hotkey")}
+    />
     <button type="submit" class="primary" disabled={busy || disabled}>{t("general.hotkeyApply")}</button>
   </form>
   <p class="hint">{t("general.hotkeyTypeHint")}</p>

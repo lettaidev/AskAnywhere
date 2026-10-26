@@ -16,3 +16,11 @@ export const SETUP_ERRORS = [
   "modelNotFound",
   "endpointNotFound",
 ];
+
+/**
+ * The error card offers Provider settings (which closes the popup). A model that can't read
+ * images only when it is the only one: with several, the popup's model picker and Retry keep
+ * the screen area.
+ */
+export const offersSetup = (error: ErrorView, models: number) =>
+  SETUP_ERRORS.includes(error.code) || (error.code === "imageNotSupported" && models <= 1);

@@ -1,10 +1,16 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import type { SessionView } from "../lib/ipc";
+import type { CommandView, SessionView } from "../lib/ipc";
 
 const sessionView = vi.fn<() => Promise<SessionView>>();
-vi.mock("../lib/ipc", () => ({ sessionView: () => sessionView() }));
+const runCommand = vi.fn<(sessionId: number, commandId: string) => Promise<void>>();
+vi.mock("../lib/ipc", () => ({
+  sessionView: () => sessionView(),
+  runCommand: (sessionId: number, commandId: string) => runCommand(sessionId, commandId),
+}));
 
 const { PopupSession } = await import("./popup-session.svelte");
+const { captureStatus } = await import("./capture-status");
+const { hasCommandInput, isScreen } = await import("./result-state");
 
 function view(overrides: Partial<SessionView>): SessionView {
   return {
@@ -13,6 +19,7 @@ function view(overrides: Partial<SessionView>): SessionView {
     capture: "selected",
     captureDetail: "uia",
     selection: "x",
+    image: null,
     truncated: false,
     inputLimit: 20000,
     locked: false,
@@ -30,7 +37,10 @@ function view(overrides: Partial<SessionView>): SessionView {
 }
 
 describe("PopupSession", () => {
-  beforeEach(() => sessionView.mockReset());
+  beforeEach(() => {
+    sessionView.mockReset();
+    runCommand.mockReset().mockResolvedValue();
+  });
 
   it("appends pieces of the current run and drops other sessions", () => {
     const session = new PopupSession();
@@ -85,4 +95,56 @@ describe("PopupSession", () => {
     session.thinkingStarted(5, 1); // late event of an ended run
     expect(session.thinking).toBe(false);
   });
+
+  it("runs a command on a screen area (no selected text)", async () => {
+    const session = new PopupSession();
+    session.capturing(5);
+    sessionView.mockResolvedValue(screen());
+    await session.refresh();
+    session.commands = [command("explain")];
+    session.runCommand(0);
+    expect(runCommand).toHaveBeenCalledWith(5, "explain");
+  });
+
+  it("runs no command without a selection or a screen area", async () => {
+    const session = new PopupSession();
+    session.capturing(5);
+    sessionView.mockResolvedValue(view({ state: "ready", capture: "empty", selection: null }));
+    await session.refresh();
+    session.commands = [command("explain")];
+    session.runCommand(0);
+    expect(runCommand).not.toHaveBeenCalled();
+  });
 });
+
+describe("screen area", () => {
+  it("counts as input, and only a screen session is one", () => {
+    expect(hasCommandInput(screen())).toBe(true);
+    expect(hasCommandInput(view({ selection: "x" }))).toBe(true);
+    expect(hasCommandInput(view({ capture: "empty", selection: null }))).toBe(false);
+    expect(hasCommandInput(null)).toBe(false);
+    expect(isScreen(screen())).toBe(true);
+    expect(isScreen(view({}))).toBe(false);
+  });
+
+  it("has its own capture status", () => {
+    expect(captureStatus(screen())).not.toBe("");
+    expect(captureStatus(screen())).not.toBe(captureStatus(view({})));
+  });
+});
+
+function screen(): SessionView {
+  return view({
+    state: "ready",
+    capture: "screen",
+    captureDetail: null,
+    selection: null,
+    image: "data:image/jpeg;base64,AAAA",
+    defaultAction: "copy",
+    replaceBlocked: "screenArea",
+  });
+}
+
+function command(id: string): CommandView {
+  return { id, emoji: "", icon: "", name: null, nameVi: id, nameEn: id, defaultAction: "view" };
+}

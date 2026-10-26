@@ -71,6 +71,10 @@ export interface GeneralView {
   hotkeyDefault: string;
   /** Registered with Windows (false: another app owns it, or paused). */
   hotkeyActive: boolean;
+  /** The screen-area hotkey, as the main one. */
+  screenHotkey: string;
+  screenHotkeyDefault: string;
+  screenHotkeyActive: boolean;
   /** Hotkeys are paused from the tray. */
   paused: boolean;
   language: LanguagePref;
@@ -99,8 +103,11 @@ export type SettingChange =
 
 export const settingsGeneral = () => invoke<GeneralView>("settings_general");
 export const settingSet = (change: SettingChange) => invoke<void>("setting_set", { change });
+export type HotkeySlot = "main" | "screen";
+
 /** Resolves with the hotkey as shown ("Ctrl+Alt+K"). */
-export const hotkeySet = (hotkey: string) => invoke<string>("hotkey_set", { hotkey });
+export const hotkeySet = (hotkey: string, slot: HotkeySlot = "main") =>
+  invoke<string>("hotkey_set", { hotkey, slot });
 
 // --- Commands ---
 

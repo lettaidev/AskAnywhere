@@ -16,6 +16,7 @@
   import ResponseView from "./response-view.svelte";
   import ResultActions from "./result-actions.svelte";
   import ResultHints from "./result-hints.svelte";
+  import { hasCommandInput, isScreen } from "./result-state";
   import SelectionPreview from "./selection-preview.svelte";
 
   const session = new PopupSession();
@@ -33,9 +34,11 @@
   const placeholder = $derived(
     session.finished
       ? t("prompt.followUp")
-      : view?.selection
-        ? t("prompt.askSelection")
-        : t("prompt.askAnything"),
+      : isScreen(view)
+        ? t("prompt.askScreen")
+        : view?.selection
+          ? t("prompt.askSelection")
+          : t("prompt.askAnything"),
   );
 
   function onkeydown(event: KeyboardEvent) {
@@ -260,11 +263,11 @@
   {:else if view}
     {#if !view.locked}
       <!-- Stays for the whole session: after an answer, a command starts a new one on the
-           same selection. Off while an answer streams or is being pasted. -->
+           same selection or screen area. Off while an answer streams or is being pasted. -->
       <CommandList
         commands={session.commands}
         pinned={view.pinned}
-        enabled={!!view.selection}
+        enabled={hasCommandInput(view)}
         busy={!promptEnabled}
         name={(c) => session.commandName(c)}
         onrun={(index) => session.runCommand(index)}
@@ -276,6 +279,7 @@
         sessionState={session.state}
         thinking={session.thinking}
         error={view.error}
+        models={session.provider?.choices.length ?? 0}
         onsetup={openSettings}
       />
     {:else}

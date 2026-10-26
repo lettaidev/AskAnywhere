@@ -2,7 +2,7 @@
   import Icon, { type IconName } from "../lib/icon.svelte";
   import { t } from "../lib/i18n";
   import type { ApplyAction, SessionView } from "../lib/ipc";
-  import { canApply, isFinished } from "./result-state";
+  import { canApply, isFinished, isScreen } from "./result-state";
 
   let {
     view,
@@ -21,6 +21,8 @@
   const finished = $derived(isFinished(view));
   const applicable = $derived(canApply(view, hasAnswer));
   const isDefault = (action: ApplyAction) => view.defaultAction === action;
+  // A screen area: nothing was selected in the app, so no Replace; Insert pastes at the caret.
+  const screen = $derived(isScreen(view));
 </script>
 
 {#snippet action(icon: IconName, label: string, key: string, onclick: () => void, disabled = false, primary = false)}
@@ -38,17 +40,19 @@
     {@render action("stop", t("actions.stop"), "Esc", onstop)}
   {:else}
     {#if view.pasteAllowed}
-      {@render action(
-        "replace",
-        t("actions.replace"),
-        isDefault("replace") ? "↵" : "",
-        () => onapply("replace"),
-        !applicable || !!view.replaceBlocked,
-        isDefault("replace"),
-      )}
+      {#if !screen}
+        {@render action(
+          "replace",
+          t("actions.replace"),
+          isDefault("replace") ? "↵" : "",
+          () => onapply("replace"),
+          !applicable || !!view.replaceBlocked,
+          isDefault("replace"),
+        )}
+      {/if}
       {@render action(
         "insertBelow",
-        t("actions.insertBelow"),
+        t(screen ? "actions.insert" : "actions.insertBelow"),
         "Ctrl ↵",
         () => onapply("insertBelow"),
         !applicable || !!view.insertBlocked,

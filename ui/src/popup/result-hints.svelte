@@ -1,16 +1,18 @@
 <script lang="ts">
   import { messageKey, t } from "../lib/i18n";
   import type { SessionView } from "../lib/ipc";
-  import { canApply, isFinished } from "./result-state";
+  import { canApply, isFinished, isScreen } from "./result-state";
 
   let { view, hasAnswer }: { view: SessionView; hasAnswer: boolean } = $props();
 
+  // A screen area never offers Replace (no button), so only Insert below can be off.
+  const screen = $derived(isScreen(view));
   /** Why Replace / Insert below are off for this answer (objects, spreadsheet cells). */
-  const blocked = $derived(view.replaceBlocked ?? view.insertBlocked);
+  const blocked = $derived((screen ? null : view.replaceBlocked) ?? view.insertBlocked);
 </script>
 
 <!-- Why an action will behave differently than its label says; shown above the footer. -->
-{#if view.interacted && view.pasteAllowed && isFinished(view)}
+{#if view.interacted && view.pasteAllowed && !screen && isFinished(view)}
   <p class="hint">{t("actions.replaceCopies")}</p>
 {/if}
 {#if blocked && view.pasteAllowed && canApply(view, hasAnswer)}

@@ -13,11 +13,15 @@
   const preview = $derived(view?.selection?.trim().split(/\r?\n/, 1)[0] ?? "");
 </script>
 
-<!-- The context line above the prompt: what was read from the app. It lies in the popup
-     header, which is the frameless window's drag area. -->
+<!-- The context line above the prompt: what was read from the app, or the screen area. It
+     lies in the popup header, which is the frameless window's drag area. -->
 <section class="context" aria-label={t("capture.context")}>
   <span class="tag">{t("capture.context")}</span>
-  {#if preview}
+  {#if view?.image}
+    <!-- No pointer events: the header stays the window's drag area. No alt text: the status
+         next to it says "Screen area". -->
+    <img class="thumb" src={view.image} alt="" draggable="false" />
+  {:else if preview}
     <span class="preview" title={view?.selection?.slice(0, TOOLTIP_MAX) ?? ""}>
       <Icon name="fileText" size={12} />
       <span class="clip">{preview}</span>
@@ -29,6 +33,8 @@
     {view?.locked ? "" : status}
     {#if view && !view.pasteAllowed && view.capture === "selected"}
       · <span class="copy-only">{t("capture.copyOnly")}</span>
+    {:else if view && !view.pasteAllowed && view.capture === "screen"}
+      · <span class="copy-only">{t("capture.copyOnlyScreen")}</span>
     {/if}
   </span>
 </section>
@@ -55,6 +61,16 @@
     background: var(--surface);
     border: 1px solid var(--border-soft);
     border-radius: 4px;
+  }
+
+  .thumb {
+    flex-shrink: 0;
+    max-width: 120px;
+    max-height: 40px;
+    object-fit: contain;
+    border: 1px solid var(--border-soft);
+    border-radius: 4px;
+    pointer-events: none;
   }
 
   .preview {

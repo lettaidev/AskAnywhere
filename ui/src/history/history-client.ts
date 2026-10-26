@@ -24,6 +24,8 @@ export interface HistoryItem {
   prompt: string | null;
   input: string | null;
   output: string;
+  /** Asked about a screen area (the image itself is never saved). */
+  screenArea: boolean;
 }
 
 export interface HistoryList {
@@ -36,6 +38,8 @@ export interface HistoryFull {
   prompt: string | null;
   input: string | null;
   output: string;
+  /** Asked about a screen area (the image itself is never saved). */
+  screenArea: boolean;
 }
 
 export const historyList = (query: string) => invoke<HistoryList>("history_list", { query });

@@ -1,6 +1,7 @@
 import { language, messageKey, t } from "../lib/i18n";
 import * as ipc from "../lib/ipc";
 import type { ApplyAction, CommandView, ModelPick, ProviderStatus, SessionView } from "../lib/ipc";
+import { hasCommandInput } from "./result-state";
 
 // Popup state for the open session. Rust is authoritative (`session_view`); streamed pieces
 // are appended locally between refreshes. Every event carries the session id and run, so
@@ -52,6 +53,7 @@ export class PopupSession {
       capture: "capturing",
       captureDetail: null,
       selection: null,
+      image: null,
       truncated: false,
       inputLimit: 0,
       locked: true,
@@ -141,7 +143,7 @@ export class PopupSession {
 
   runCommand(index: number) {
     const command = this.commands[index];
-    if (!command || !this.view?.selection || this.view.locked) return;
+    if (!command || !hasCommandInput(this.view) || this.view?.locked) return;
     this.call(ipc.runCommand(this.id, command.id, this.pick));
   }
 
@@ -166,7 +168,6 @@ export class PopupSession {
   apply(action: ApplyAction) {
     this.call(ipc.apply(this.id, action));
   }
-
 
   close() {
     void ipc.closePopup(this.id).catch((error: unknown) => console.error("close failed", error));

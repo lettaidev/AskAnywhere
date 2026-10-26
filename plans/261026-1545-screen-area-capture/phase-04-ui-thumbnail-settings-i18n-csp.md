@@ -26,7 +26,8 @@ command). Context: `docs/code-standards.md` (UI look, CSP, no inline styles), ex
 | modify | `ui/src/popup/selection-preview.svelte:13-33` | `{#if view.image}` `<img>` thumbnail; copy-only note for `screen` |
 | modify | `ui/src/popup/capture-status.ts:6-17` | case `"screen"`, `"selecting"` not needed (popup hidden) |
 | modify | `ui/src/popup/result-actions.svelte:58-74` | Replace button only when `view.capture !== "screen"` |
-| modify | `ui/src/lib/error-text.ts:10-18` | add `"imageNotSupported"` to `SETUP_ERRORS` (shows the Settings link in `response-view.svelte:79`) |
+| modify | `ui/src/popup/result-hints.svelte` | no Replace hints for a screen area (`replaceBlocked: "screenArea"`); Insert hints stay |
+| modify | `ui/src/lib/error-text.ts:10-18` | `offersSetup(error, models)`: setup errors, and `imageNotSupported` only with one model set up (with several, the popup's picker + Retry keep the area; Settings would close the popup) — user decision |
 | modify | `ui/src/settings/hotkey-recorder.svelte:11-38` | prop `slot` passed to `hotkeySet` |
 | modify | `ui/src/settings/general-tab.svelte:42-75` | screen hotkey section (same paused/inactive notes) |
 | modify | `ui/src/history/history-client.ts`, `history-entry.svelte:52`, `history-app.svelte` | `screenArea` marker (tag) in list + entry |
