@@ -15,6 +15,7 @@ use std::sync::Arc;
 
 use parking_lot::{Mutex, RwLock};
 
+use super::legacy_provider_drop::settings_from_value;
 use super::settings_schema::{SCHEMA_VERSION, Settings};
 
 /// Atomically replaces `destination` with `source` (platform-specific durability).
@@ -169,7 +170,7 @@ fn load(path: &Path) -> (Settings, Option<ReadOnlyReason>) {
         .get("schema_version")
         .and_then(serde_json::Value::as_u64)
         .is_some_and(|version| version > u64::from(SCHEMA_VERSION));
-    match (serde_json::from_value::<Settings>(value), newer) {
+    match (settings_from_value(value), newer) {
         (Ok(mut settings), false) => {
             settings.upgrade();
             (settings, None)
@@ -209,7 +210,7 @@ mod tests {
             "default".into(),
             "Example".into(),
             ApiFormat::OpenAiChat,
-            "https://api.example.com/v1".into(),
+            "https://api.example.com/v1/chat/completions".into(),
             "m".into(),
         )
     }
@@ -252,6 +253,27 @@ mod tests {
     }
 
     #[test]
+    fn base_url_providers_of_earlier_files_are_dropped_and_rewritten_away() {
+        let dir = tempfile::tempdir().unwrap();
+        let (_, path) = store_in(&dir);
+        let old = br#"{"schema_version":1,"providers":[{"id":"a","name":"A","api_format":"openai","base_url":"https://x.example.com/v1","model":"m"}],"default_provider":"a"}"#;
+        fs::write(&path, old).unwrap();
+        let store = SettingsStore::open(path.clone(), rename);
+        assert_eq!(store.read_only(), None);
+        assert!(store.get().providers.is_empty());
+        assert_eq!(store.get().default_provider, None);
+        assert_eq!(store.get().dropped_providers().len(), 1);
+
+        store.update(Settings::clear_dropped_providers).unwrap();
+        let reopened = SettingsStore::open(path.clone(), rename);
+        assert!(reopened.get().dropped_providers().is_empty());
+        let saved: serde_json::Value = serde_json::from_slice(&fs::read(&path).unwrap()).unwrap();
+        assert_eq!(saved["schema_version"], SCHEMA_VERSION);
+        assert_eq!(saved["providers"], serde_json::json!([]));
+        assert_eq!(fs::read(with_suffix(&path, ".bak")).unwrap(), old);
+    }
+
+    #[test]
     fn corrupt_file_is_read_only_until_reset() {
         let dir = tempfile::tempdir().unwrap();
         let (_, path) = store_in(&dir);
@@ -277,7 +299,7 @@ mod tests {
     fn newer_schema_keeps_known_fields_read_only() {
         let dir = tempfile::tempdir().unwrap();
         let (_, path) = store_in(&dir);
-        let newer = br#"{"schema_version":2,"close_on_blur":true,"future":{"x":1}}"#;
+        let newer = br#"{"schema_version":3,"close_on_blur":true,"future":{"x":1}}"#;
         fs::write(&path, newer).unwrap();
         let store = SettingsStore::open(path.clone(), rename);
         assert_eq!(store.read_only(), Some(ReadOnlyReason::NewerVersion));

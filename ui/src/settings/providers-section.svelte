@@ -97,7 +97,7 @@
                 ? ` ${t("settings.modelsMore", { count: provider.models.length - 1 })}`
                 : ""} · {t(provider.hasKey ? "settings.keySaved" : "settings.noKey")}
             </span>
-            <span class="meta url">{provider.baseUrl}</span>
+            <span class="meta url">{provider.endpointUrl}</span>
           </div>
           <div class="buttons">
             {#if provider.id !== view.defaultId}

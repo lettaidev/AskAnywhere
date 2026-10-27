@@ -2,29 +2,19 @@
 //! Gemini's compatible endpoint, …). Sends no optional parameters (`temperature`,
 //! `max_tokens`), so reasoning models need no special case.
 
-use reqwest::{RequestBuilder, Url};
+use reqwest::RequestBuilder;
 use secrecy::{ExposeSecret, SecretString};
 
 use super::stream_driver::{Chunk, End, Exchange};
-use super::{ChatMessage, ChatRequest, ProviderError, Role, join};
+use super::{ChatMessage, ChatRequest, ProviderError, Role};
 use crate::SensitiveText;
 
 pub(super) const EXCHANGE: Exchange = Exchange {
-    chat_url,
-    models_url,
     body,
     authorize,
     parse_event,
     parse_reply,
 };
-
-fn chat_url(base: &Url) -> Url {
-    join(base, "chat/completions")
-}
-
-fn models_url(base: &Url) -> Url {
-    join(base, "models")
-}
 
 fn body(model: &str, request: &ChatRequest, stream: bool, _max_tokens: u32) -> serde_json::Value {
     let mut messages = Vec::with_capacity(request.messages.len() + 1);

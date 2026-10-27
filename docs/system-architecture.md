@@ -49,7 +49,7 @@ Screen-area modules:
 | `popup` | at startup from `tauri.conf.json`, hidden | `visible:false`, 600×500, undecorated card (`shadow:true`, Win11 round corners, drag areas + ×), no taskbar, always-on-top, `focus:false`; pre-warmed for < 200 ms show. Layout: context line + prompt → command chips → answer → action footer |
 | `settings` | on demand (tray left-click / Settings, popup setup prompt, Ctrl+,; tray About → `#about`), destroyed on close | sidebar sections General / AI / Commands / Apps / Privacy / Advanced / About (version, updates, third-party licenses); capability `settings.json` grants provider, preference, hotkey, command-list, app-rule, privacy, export/import, `app_info`, `update_check`/`update_install` and `history_clear` (removes, never shows) commands; no session or history-reading commands |
 | `history` | on demand (tray → History), destroyed on close | list/search (previews), full entry, copy again, delete, delete all; capability `history.json` grants only the history commands |
-| `onboarding` | at start while the guide was never finished/closed, no provider exists and settings are writable; destroyed on close (closing = done) | welcome → provider form (shared) + Gemini free-key link → hotkey → try it in Notepad (ticks on `onboarding:try-it-done`, sent after a real paste/copy, no text) → done; capability `onboarding.json` grants provider list/save/test, `settings_general`, `open_link`, closing itself |
+| `onboarding` | at start while the guide was never finished/closed, no provider exists and settings are writable; destroyed on close (closing = done) | welcome → provider form (shared, all fields typed by hand, no presets) → hotkey → try it in Notepad (ticks on `onboarding:try-it-done`, sent after a real paste/copy, no text) → done; capability `onboarding.json` grants provider list/save/test, `settings_general`, closing itself (no `open_link`) |
 
 Tray (`tray_menu.rs`): Capture screen area · Settings · Pause/Resume · History · About · Quit,
 left-click = Settings.
@@ -102,8 +102,8 @@ app falls back to the default hotkey if the saved one cannot be registered.
   websocket) as a response header. Vite never inlines assets as `data:` URIs.
 - **Navigation lock.** `navigation_guard` plugin applies to every webview: only
   `http(s)://tauri.localhost` / `tauri://localhost` (plus the dev server in debug builds).
-  Links in answers open only after a confirm in the popup, via `open_link` (http/https,
-  no credentials) → system browser.
+  Links in answers open only after a confirm in the popup, via `open_link` (popup capability
+  only; http/https, no credentials) → system browser.
 - **DLL side-loading.** `SetDefaultDllDirectories(SYSTEM32 | APPLICATION_DIR)` is the first
   call in `main` (fail closed); linker `/DEPENDENTLOADFLAG:0x800` covers loader imports.
 - **App manifest** (`src-tauri/windows-app-manifest.xml`) is embedded by the linker for all
@@ -177,8 +177,9 @@ Tauri path APIs so the NSIS uninstaller can remove them.
    command; a pick whose model was removed meanwhile fails as `modelUnavailable`. The model
    name (never user text) is logged with "request started" → `Provider::stream` in its API
    format: OpenAI Chat
-   (`{base}/chat/completions`, Bearer) or Anthropic Messages (`{base}/v1/messages`,
-   `x-api-key`, `max_tokens`), streaming SSE or one non-streamed reply. Pieces go to the
+   (Bearer) or Anthropic Messages (`x-api-key`, `anthropic-version`, `max_tokens`). The request
+   goes to the saved endpoint URL exactly as typed (query string kept); the format decides body,
+   headers, stream and error parsing, never the URL. Streaming SSE or one non-streamed reply. Pieces go to the
    session and to the popup as `session:chunk` events (session id + run); reasoning before
    the first text sends one `session:thinking` ("Thinking…"), reasoning text is never shown.
    The popup renders sanitized Markdown at most every 60 ms. An answer stopped by the output
@@ -258,11 +259,13 @@ popup never shows previous content.
 
 ## Settings and secrets
 
-- `app_data_dir()/settings.json` (`schema_version` 1, serde defaults for new fields), one
+- `app_data_dir()/settings.json` (`schema_version` 2, serde defaults for new fields), one
   writer at a time: `.tmp` (synced) → previous file copied to `.bak` → `MoveFileExW`
   write-through replace with retries. Unreadable or newer-version files are never
   overwritten: the store runs read-only until the user resets.
-- Providers (`settings.providers`): id, name, API format (`openai` | `anthropic`), base URL,
+- Providers (`settings.providers`): id, name, API format (`openai` | `anthropic`, no default:
+  the form requires a pick), endpoint URL (complete, used as typed; no credentials, `#fragment`
+  or plain `http` to a non-loopback host),
   `model` (the default model; kept as its own field so older builds still read the file),
   `models` (every model, the default among them, ≤ 50, each once), streaming, first-token
   timeout, max output tokens; `default_provider`; `command_models` (command id → provider +
@@ -270,7 +273,12 @@ popup never shows previous content.
   sends its commands to the provider's default). Same shape for cloud and local servers.
   On every load and import, each provider's `models` gets its default model plus every model
   a command names for it (old free-text choices; one that fails the checks falls back to the
-  default); the earlier single `provider` field is converted once (same id).
+  default).
+- Schema 1 files (providers with `base_url`, or the single `provider` field of the earliest
+  builds) are not migrated (`legacy_provider_drop.rs`): reading drops those providers with their
+  command model choices, default and popup pick; at app start their API keys are deleted from
+  Credential Manager and `settings.json` is rewritten (previous file kept as `.bak`). Read-only
+  files (newer or unreadable) are untouched. The user re-enters providers by hand.
 - Popup model picker: `provider_status` lists every provider's models (names only, no URL
   or key); with two or more the header badge becomes a native select (Auto + models grouped
   by provider), off while an answer streams or pastes, reloaded on `settings:changed`. A pick
@@ -279,7 +287,7 @@ popup never shows previous content.
   that popup only). `ProviderStatus.savedPick` carries it, only while its provider still lists
   the model.
 - API keys: Windows Credential Manager, generic credential `AskAnywhere/api-key/{provider id}/{origin}`,
-  saved for this machine only (no roaming); optional (local servers). Bound to the base URL's
+  saved for this machine only (no roaming); optional (local servers). Bound to the endpoint URL's
   origin, so a changed URL never receives the old key; changing the origin or deleting the
   provider deletes the old key. Only the settings window can save or remove keys (keep /
   replace / clear); no command returns one (the window sees `hasKey`).
@@ -321,7 +329,8 @@ popup never shows previous content.
   hotkey follows the same rules.
 - Export/import (Advanced; Rust file dialogs via `tauri-plugin-dialog`, no JS permissions):
   export = settings JSON (keys never in it). Import (≤ 1 MB, newer schema refused) merges:
-  providers get new ids and no key (a file can never route a saved key elsewhere), built-ins
+  providers get new ids and no key (a file can never route a saved key elsewhere); providers
+  of an old (schema 1, `base_url`) export are skipped and counted, current keys untouched; built-ins
   merge by id, custom commands are added under new ids (command hotkeys checked like an
   edit; one already in use is dropped), app rules replace those of the same app (but never
   unblock a password manager or un-terminal a terminal), "UI Automation only" can only be
@@ -332,12 +341,12 @@ popup never shows previous content.
 - Settings window (`settings` label, own capability): created on open (popup setup prompt,
   Settings link, Ctrl+,; built off the main thread, which would deadlock on Windows),
   destroyed on close; opens on the AI tab while no provider exists. AI tab: providers list,
-  shared provider form with presets (OpenAI, Anthropic, DeepSeek in both formats,
-  OpenRouter, Gemini via its OpenAI-compatible endpoint, Ollama, LM Studio, Custom), endpoint
-  preview, model list (add, remove, pick the default), Test connection (tests the default
-  model; the server's model list becomes suggestions for adding; servers without one get a
-  small non-streaming request), global rules. The command editor picks a model from the
-  chosen provider's list.
+  shared provider form, typed by hand (name, API format, endpoint URL, optional key, model
+  list with one default, advanced: streaming, first-token timeout, max output tokens for
+  Anthropic); no presets, no suggestions. Test connection sends one small non-streamed chat
+  request (`max_tokens` 16 in Anthropic format) to the endpoint with the default model; no
+  `/models` listing. Global rules. The command editor picks a model from the chosen
+  provider's list.
 - HTTP: reqwest with OS TLS (schannel: Windows certificate store), system proxy, no
   redirects, `http://` only to loopback (never through a proxy), no `user:pass@` URLs,
   connect 10 s, first stream event 30 s (per provider), idle 60 s; keep-alive pings never

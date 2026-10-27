@@ -3,7 +3,7 @@
   import { errorText } from "./error-text";
   import Icon from "./icon.svelte";
   import { dictionaries, messageKey, t } from "./i18n";
-  import { PRESETS, endpointPreview, isLocalUrl } from "./provider-presets";
+  import { isLocalUrl, urlOrigin } from "./provider-url";
   import {
     type ApiFormat,
     isErrorView,
@@ -14,9 +14,11 @@
     providerUpsert,
   } from "./settings-client";
 
-  // Provider form shared by the settings window and the first-run guide. One shape for every
-  // server: API format, name, base URL, its models (one is the default), optional key. The
-  // key field is write-only: a saved key is never shown, only kept, replaced or removed.
+  // Provider form shared by the settings window and the first-run guide. Everything is typed by
+  // the user, nothing is suggested or preselected: name, API format (how requests and answers
+  // are shaped), the complete endpoint URL (used as typed), models (one is the default),
+  // optional key. The key field is write-only: a saved key is never shown, only kept,
+  // replaced or removed.
 
   let {
     initial,
@@ -33,10 +35,10 @@
 
   // Initial values only: the form is edited locally, then saved.
   const start = untrack(() => initial);
-  let presetId = $state(start ? "" : "custom");
   let name = $state(start?.name ?? "");
-  let apiFormat = $state<ApiFormat>(start?.apiFormat ?? "openai");
-  let baseUrl = $state(start?.baseUrl ?? "");
+  /** None for a new provider: the user picks one. */
+  let apiFormat = $state<ApiFormat | null>(start?.apiFormat ?? null);
+  let endpointUrl = $state(start?.endpointUrl ?? "");
   /** The default model, one of `models`. */
   let model = $state(start?.model ?? "");
   let models = $state<string[]>(start ? [...start.models] : []);
@@ -47,37 +49,15 @@
   let maxTokens = $state(start?.maxTokens ?? 4096);
   let apiKey = $state("");
   let clearKey = $state(false);
-  /** Models the server listed on Test connection (suggestions for the add field). */
-  let serverModels = $state<string[]>([]);
   let testResult = $state<{ ok: boolean; text: string; detail?: string } | null>(null);
   let error = $state("");
   let busy = $state(false);
 
-  const endpoint = $derived(endpointPreview(apiFormat, baseUrl));
-  const local = $derived(isLocalUrl(baseUrl));
+  const local = $derived(isLocalUrl(endpointUrl));
   // A saved key belongs to the saved origin; another origin needs its own key.
-  const keyKept = $derived(!!start?.hasKey && !clearKey && origin(baseUrl) === origin(start?.baseUrl ?? ""));
-
-  function origin(url: string): string {
-    try {
-      return new URL(url.trim()).origin;
-    } catch {
-      return "";
-    }
-  }
-
-  function applyPreset() {
-    const preset = PRESETS.find((p) => p.id === presetId);
-    if (!preset) return;
-    if (preset.name) name = preset.name;
-    apiFormat = preset.apiFormat;
-    baseUrl = preset.baseUrl;
-    model = preset.model;
-    models = preset.model ? [preset.model] : [];
-    firstTokenTimeoutSecs = preset.firstTokenTimeoutSecs;
-    serverModels = [];
-    testResult = null;
-  }
+  const keyKept = $derived(
+    !!start?.hasKey && !clearKey && urlOrigin(endpointUrl) === urlOrigin(start?.endpointUrl ?? ""),
+  );
 
   /** Adds the typed model; the first one becomes the default. */
   function addModel() {
@@ -93,14 +73,14 @@
     if (model === name) model = models[0] ?? "";
   }
 
-  function input(): ProviderInput {
+  function input(format: ApiFormat): ProviderInput {
     // A name still in the add field counts too (typed, then Save or Test).
     addModel();
     return {
       id: start?.id ?? null,
       name,
-      apiFormat,
-      baseUrl,
+      apiFormat: format,
+      endpointUrl,
       model,
       models: [...models],
       streaming,
@@ -115,19 +95,16 @@
   }
 
   function test() {
+    if (!apiFormat) {
+      testResult = { ok: false, text: t("form.formatMissing") };
+      return;
+    }
     busy = true;
     testResult = null;
-    providerTest(input(), key()).then(
-      (result) => {
+    providerTest(input(apiFormat), key()).then(
+      () => {
         busy = false;
-        serverModels = result.models ?? [];
-        if (result.models === null) {
-          testResult = { ok: true, text: t("form.testOkNoList") };
-        } else if (model.trim() && !result.models.includes(model.trim())) {
-          testResult = { ok: false, text: t("form.testModelMissing", { count: result.models.length }) };
-        } else {
-          testResult = { ok: true, text: t("form.testOk", { count: result.models.length }) };
-        }
+        testResult = { ok: true, text: t("form.testOk") };
       },
       (failure: unknown) => {
         busy = false;
@@ -145,9 +122,14 @@
 
   function onsubmit(event: SubmitEvent) {
     event.preventDefault();
+    // The radios are required, so the browser asks first; this covers the rest.
+    if (!apiFormat) {
+      error = t("form.formatMissing");
+      return;
+    }
     busy = true;
     error = "";
-    providerUpsert(input(), key()).then(
+    providerUpsert(input(apiFormat), key()).then(
       (id) => {
         busy = false;
         apiKey = "";
@@ -163,20 +145,6 @@
 
 <form class="provider-form" {onsubmit} aria-label={t(start ? "form.editTitle" : "form.addTitle")}>
   <h2>{t(start ? "form.editTitle" : "form.addTitle")}</h2>
-  {#if !start}
-    <label>
-      {t("form.preset")}
-      <select bind:value={presetId} onchange={applyPreset}>
-        {#each PRESETS as preset (preset.id)}
-          <option value={preset.id}>
-            {preset.name
-              ? `${preset.name}${preset.apiFormat === "anthropic" ? ` (${t("form.formatAnthropic")})` : ""}`
-              : t("form.presetCustom")}
-          </option>
-        {/each}
-      </select>
-    </label>
-  {/if}
   <label>
     {t("form.name")}
     <input bind:value={name} required maxlength="60" autocomplete="off" />
@@ -184,21 +152,19 @@
   <fieldset>
     <legend>{t("form.apiFormat")}</legend>
     <label class="inline">
-      <input type="radio" bind:group={apiFormat} value="openai" />
+      <input type="radio" bind:group={apiFormat} value="openai" required />
       {t("form.formatOpenai")}
     </label>
     <label class="inline">
-      <input type="radio" bind:group={apiFormat} value="anthropic" />
+      <input type="radio" bind:group={apiFormat} value="anthropic" required />
       {t("form.formatAnthropic")}
     </label>
   </fieldset>
   <label>
-    {t("form.baseUrl")}
-    <input bind:value={baseUrl} type="url" required spellcheck="false" autocomplete="off" />
+    {t("form.endpointUrl")}
+    <input bind:value={endpointUrl} type="url" required spellcheck="false" autocomplete="off" />
   </label>
-  {#if endpoint}
-    <p class="hint">{t("form.endpoint")} <code>{endpoint}</code></p>
-  {/if}
+  <p class="hint">{t("form.endpointUrlHint")}</p>
   <fieldset class="models">
     <legend>{t("form.models")}</legend>
     {#if models.length}
@@ -226,7 +192,6 @@
     <div class="add">
       <input
         bind:value={newModel}
-        list="model-list"
         required={models.length === 0}
         spellcheck="false"
         autocomplete="off"
@@ -242,11 +207,6 @@
       />
       <button type="button" disabled={!newModel.trim()} onclick={addModel}>{t("form.modelAdd")}</button>
     </div>
-    <datalist id="model-list">
-      {#each serverModels.filter((m) => !models.includes(m)) as name (name)}
-        <option value={name}></option>
-      {/each}
-    </datalist>
     <p class="hint">{t("form.modelsHint")}</p>
   </fieldset>
   <label>

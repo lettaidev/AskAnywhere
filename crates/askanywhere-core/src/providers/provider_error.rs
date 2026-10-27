@@ -46,7 +46,7 @@ pub enum HttpErrorClass {
     BadRequest,
     /// The model cannot read images (a screen area was sent to a text-only model).
     ImageNotSupported,
-    /// 404 without a model in the message: most likely a wrong base URL.
+    /// 404 without a model in the message: most likely a wrong endpoint URL.
     EndpointNotFound,
     Server,
     Other,

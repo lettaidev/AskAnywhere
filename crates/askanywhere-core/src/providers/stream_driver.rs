@@ -7,7 +7,7 @@ use std::collections::VecDeque;
 use std::time::Duration;
 
 use futures_util::stream::{self, BoxStream, StreamExt};
-use reqwest::{RequestBuilder, Url};
+use reqwest::RequestBuilder;
 use secrecy::SecretString;
 use tokio::time::{Instant, timeout_at};
 
@@ -18,14 +18,13 @@ use crate::SensitiveText;
 /// Longest error body read for its message, and how long we wait for it.
 const MAX_ERROR_BODY: usize = 64 * 1024;
 const ERROR_BODY_WAIT: Duration = Duration::from_secs(5);
-/// Longest non-streamed reply or model list.
+/// Longest non-streamed reply.
 const MAX_BODY: usize = 8 * 1024 * 1024;
 
-/// One API format's side of an exchange.
+/// One API format's side of an exchange (never the URL: requests go to the endpoint URL the
+/// user typed, whatever the format).
 #[derive(Clone, Copy)]
 pub(super) struct Exchange {
-    pub chat_url: fn(&Url) -> Url,
-    pub models_url: fn(&Url) -> Url,
     /// `(model, request, stream, max_tokens)` → JSON body.
     pub body: fn(&str, &ChatRequest, bool, u32) -> serde_json::Value,
     pub authorize: fn(RequestBuilder, Option<&SecretString>) -> RequestBuilder,

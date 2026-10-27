@@ -1,5 +1,6 @@
 //! `settings.json` schema. New optional fields get serde defaults (no migration framework);
-//! `schema_version` changes only for incompatible changes.
+//! `schema_version` changes only for incompatible changes (2: providers have a complete
+//! `endpoint_url`; providers of earlier files are dropped, see `legacy_provider_drop`).
 
 use std::collections::BTreeMap;
 
@@ -9,10 +10,9 @@ use super::provider_config::{CommandModelRef, ModelPick, ProviderConfig};
 use crate::app_rules::AppRuleOverrides;
 use crate::builtin_commands::DEFAULT_RULES;
 use crate::command_catalog::CommandEntry;
-use crate::providers::ApiFormat;
 use crate::text_limits::{DEFAULT_MAX_INPUT_CHARS, MAX_INPUT_CHARS_RANGE};
 
-pub const SCHEMA_VERSION: u32 = 1;
+pub const SCHEMA_VERSION: u32 = 2;
 pub const MAX_RULES_CHARS: usize = 4_000;
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -59,17 +59,16 @@ pub struct Settings {
     /// Look for a new version at start and once a day (fetches only the public update
     /// manifest). Not imported: this PC's choice.
     pub update_check: bool,
-    /// The single OpenAI-compatible provider of earlier builds: read once, moved into
-    /// `providers` by [`Settings::upgrade`], never written back.
-    #[serde(skip_serializing)]
-    provider: Option<LegacyProvider>,
+    /// Providers of earlier builds the file held: not loaded, never written back.
+    #[serde(skip)]
+    dropped_providers: Vec<DroppedProvider>,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
-struct LegacyProvider {
-    id: String,
-    base_url: String,
-    model: String,
+/// A provider of an earlier build that was not loaded (see `legacy_provider_drop`).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct DroppedProvider {
+    /// Credential name of its API key (`None`: its URL was unusable, so it never had one).
+    pub key_name: Option<String>,
 }
 
 impl Default for Settings {
@@ -94,7 +93,7 @@ impl Default for Settings {
             history_enabled: false,
             onboarding_done: false,
             update_check: true,
-            provider: None,
+            dropped_providers: Vec::new(),
         }
     }
 }
@@ -143,12 +142,25 @@ impl Settings {
         usize::try_from(chars).unwrap_or(usize::MAX)
     }
 
-    /// Converts fields of earlier builds (same provider id, so its saved key is still found)
-    /// and drops per-app rules that fail the checks.
+    /// Converts fields of earlier builds and drops per-app rules that fail the checks.
     pub fn upgrade(&mut self) {
         self.clean_app_rules();
-        self.upgrade_legacy_provider();
         self.fill_model_lists();
+    }
+
+    /// Providers of earlier builds the file held (their keys are for the app to delete).
+    pub fn dropped_providers(&self) -> &[DroppedProvider] {
+        &self.dropped_providers
+    }
+
+    /// Notes a provider of an earlier build that was not loaded.
+    pub(super) fn add_dropped_provider(&mut self, dropped: DroppedProvider) {
+        self.dropped_providers.push(dropped);
+    }
+
+    /// Forgets the dropped providers once their keys are deleted.
+    pub fn clear_dropped_providers(&mut self) {
+        self.dropped_providers.clear();
     }
 
     /// Every provider lists its default model, plus each model a command names for it (a
@@ -167,27 +179,6 @@ impl Settings {
                 choice.model = provider.list_model(&model);
             }
         }
-    }
-
-    fn upgrade_legacy_provider(&mut self) {
-        let Some(old) = self.provider.take() else {
-            return;
-        };
-        if self.providers.iter().any(|p| p.id == old.id) {
-            return;
-        }
-        let name = reqwest::Url::parse(&old.base_url)
-            .ok()
-            .and_then(|url| url.host_str().map(str::to_owned))
-            .unwrap_or_else(|| "AI".to_owned());
-        self.default_provider.get_or_insert_with(|| old.id.clone());
-        self.providers.push(ProviderConfig::new(
-            old.id,
-            name,
-            ApiFormat::OpenAiChat,
-            old.base_url,
-            old.model,
-        ));
     }
 
     pub fn provider(&self, id: &str) -> Option<&ProviderConfig> {
@@ -285,47 +276,48 @@ impl Settings {
     pub fn remove_provider(&mut self, id: &str) -> Option<ProviderConfig> {
         let index = self.providers.iter().position(|p| p.id == id)?;
         let removed = self.providers.remove(index);
+        self.forget_provider(id);
+        Some(removed)
+    }
+
+    /// Drops every reference to provider `id` (no longer listed): command choices, the
+    /// default, the popup pick.
+    pub(super) fn forget_provider(&mut self, id: &str) {
         self.command_models
             .retain(|_, choice| choice.provider_id != id);
         if self.default_provider.as_deref() == Some(id) {
             self.default_provider = self.providers.first().map(|p| p.id.clone());
         }
         self.drop_stale_pick();
-        Some(removed)
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::providers::ApiFormat;
 
     fn provider(id: &str, model: &str) -> ProviderConfig {
         ProviderConfig::new(
             id.into(),
             id.into(),
             ApiFormat::OpenAiChat,
-            "https://api.example.com/v1".into(),
+            "https://api.example.com/v1/chat/completions".into(),
             model.into(),
         )
     }
 
     #[test]
-    fn earlier_single_provider_becomes_the_default() {
-        let json = r#"{"schema_version":1,"provider":{"id":"default","base_url":"https://api.deepseek.com","model":"deepseek-flash"},"close_on_blur":true}"#;
+    fn earlier_files_load_with_new_fields_defaulted() {
+        let json = r#"{"schema_version":1,"close_on_blur":true}"#;
         let mut settings: Settings = serde_json::from_str(json).unwrap();
         settings.upgrade();
-        let (provider, model) = settings.resolve(None).unwrap();
-        assert_eq!(provider.id, "default");
-        assert_eq!(provider.name, "api.deepseek.com");
-        assert_eq!(provider.api_format, ApiFormat::OpenAiChat);
-        assert_eq!(model, "deepseek-flash");
         assert!(settings.close_on_blur);
         // Files from before the screen-area hotkey load with the default one.
         assert!(settings.screen_hotkey.is_none());
         // ... and with no saved popup model (Auto).
         assert!(settings.popup_model.is_none());
-        let saved = serde_json::to_value(&settings).unwrap();
-        assert!(saved.get("provider").is_none());
+        assert!(settings.dropped_providers().is_empty());
     }
 
     #[test]
@@ -379,7 +371,7 @@ mod tests {
     #[test]
     fn files_before_model_lists_keep_their_models() {
         let json = r#"{"schema_version":1,
-            "providers":[{"id":"a","name":"A","api_format":"openai","base_url":"https://x.com/v1","model":"flash"}],
+            "providers":[{"id":"a","name":"A","api_format":"openai","endpoint_url":"https://x.com/v1/chat/completions","model":"flash"}],
             "command_models":{"translate":{"provider_id":"a","model":"pro"},"explain":{"provider_id":"a"},
                 "rewrite":{"provider_id":"a","model":" mini "},"summarize":{"provider_id":"a","model":"LONG"}}}"#;
         let json = json.replace("LONG", &"x".repeat(201));

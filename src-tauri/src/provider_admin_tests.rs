@@ -41,12 +41,12 @@ fn services(dir: &tempfile::TempDir) -> AppServices {
     services
 }
 
-fn input(id: Option<&str>, base_url: &str, model: &str) -> ProviderInput {
+fn input(id: Option<&str>, endpoint_url: &str, model: &str) -> ProviderInput {
     ProviderInput {
         id: id.map(str::to_owned),
         name: "DeepSeek".into(),
         api_format: ApiFormat::OpenAiChat,
-        base_url: base_url.into(),
+        endpoint_url: endpoint_url.into(),
         model: model.into(),
         models: Vec::new(),
         streaming: true,
@@ -260,27 +260,89 @@ fn connection_test_uses_the_saved_key_only_for_the_same_provider_and_origin() {
     );
     assert_eq!(key(&saved, true, KeyInput::Clear), None);
     let moved = ProviderConfig {
-        base_url: "https://evil.example.com".into(),
+        endpoint_url: "https://evil.example.com".into(),
         ..saved.clone()
     };
     assert_eq!(key(&moved, true, KeyInput::Keep), None);
     assert_eq!(key(&saved, false, KeyInput::Keep), None);
 
-    // No model yet: list models only.
-    let test = connection_test(
-        &services,
-        &KEYS,
-        input(Some(&id), "https://api.deepseek.com", ""),
-        KeyInput::Keep,
+    // The test request needs a model; the endpoint URL is taken as typed, query included.
+    assert_eq!(
+        connection_test(
+            &services,
+            &KEYS,
+            input(Some(&id), "https://api.deepseek.com", ""),
+            KeyInput::Keep,
+        )
+        .err(),
+        Some("modelMissing")
+    );
+    assert!(
+        connection_test(
+            &services,
+            &KEYS,
+            input(
+                Some(&id),
+                "https://x.example.com/chat/completions?api-version=1",
+                "m"
+            ),
+            KeyInput::Keep,
+        )
+        .is_ok()
+    );
+}
+
+#[test]
+fn keys_of_earlier_providers_are_deleted_at_start_and_the_file_rewritten() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("settings.json");
+    std::fs::write(
+        &path,
+        br#"{"schema_version":1,"providers":[{"id":"old","name":"Old","api_format":"openai","base_url":"https://x.example.com/v1","model":"m"}]}"#,
     )
     .unwrap();
-    assert!(test.listing_only);
-    let test = connection_test(
-        &services,
-        &KEYS,
-        input(Some(&id), "https://api.deepseek.com", "m"),
-        KeyInput::Keep,
+    let old_key = "AskAnywhere/api-key/old/https://x.example.com:443";
+    (KEYS.save)(old_key, &SecretString::from("sk-old")).unwrap();
+    (KEYS.save)(
+        "AskAnywhere/api-key/other/https://y.example.com:443",
+        &SecretString::from("sk"),
     )
     .unwrap();
-    assert!(!test.listing_only);
+    let services = AppServices::default();
+    services.init(path.clone());
+    assert!(list(&services, &KEYS).providers.is_empty());
+
+    forget_dropped_providers(&services, &KEYS);
+    assert_eq!(
+        vault(),
+        ["AskAnywhere/api-key/other/https://y.example.com:443"]
+    );
+    assert!(
+        services
+            .settings()
+            .unwrap()
+            .get()
+            .dropped_providers()
+            .is_empty()
+    );
+    let saved = std::fs::read_to_string(&path).unwrap();
+    assert!(!saved.contains("base_url"));
+}
+
+#[test]
+fn a_read_only_file_keeps_the_keys_of_its_earlier_providers() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("settings.json");
+    // A newer build's file: read-only here, so nothing is deleted or rewritten.
+    let newer = br#"{"schema_version":3,"providers":[{"id":"old","name":"Old","api_format":"openai","base_url":"https://x.example.com/v1","model":"m"}]}"#;
+    std::fs::write(&path, newer).unwrap();
+    let old_key = "AskAnywhere/api-key/old/https://x.example.com:443";
+    (KEYS.save)(old_key, &SecretString::from("sk-old")).unwrap();
+    let services = AppServices::default();
+    services.init(path.clone());
+    assert!(services.settings().unwrap().read_only().is_some());
+
+    forget_dropped_providers(&services, &KEYS);
+    assert_eq!(vault(), [old_key]);
+    assert_eq!(std::fs::read(&path).unwrap(), newer);
 }

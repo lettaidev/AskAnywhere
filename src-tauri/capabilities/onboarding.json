@@ -1,7 +1,7 @@
 {
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "onboarding",
-  "description": "First-run guide: adds a provider and key (keys go in, never out), tests the connection, shows the hotkey, opens the key sign-up page, closes itself (and no other window). No session or history commands.",
+  "description": "First-run guide: adds a provider and key (keys go in, never out), tests the connection, shows the hotkey, closes itself (and no other window). No session or history commands.",
   "local": true,
   "windows": ["onboarding"],
   "permissions": [
@@ -10,7 +10,6 @@
     "allow-provider-upsert",
     "allow-provider-test",
     "allow-settings-general",
-    "allow-open-link",
     "allow-close-onboarding",
     "core:event:allow-listen",
     "core:event:allow-unlisten"

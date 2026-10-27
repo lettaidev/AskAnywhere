@@ -3,10 +3,12 @@
 //! providers are added under new ids and get no key, so a file can never make a saved key
 //! travel to another server; built-in commands merge by id, custom commands are added under
 //! new ids; per-app rules replace the current ones for the same app; preferences are taken
-//! from the file. Every value is checked like an edit.
+//! from the file. Every value is checked like an edit. Providers of earlier builds (a base
+//! URL, not a complete endpoint URL) are skipped: they are entered again by hand.
 
 use std::collections::HashMap;
 
+use super::legacy_provider_drop::settings_from_value;
 use super::provider_config::{ProviderConfig, new_provider_id};
 use super::settings_schema::{SCHEMA_VERSION, Settings};
 
@@ -40,7 +42,7 @@ pub fn parse(bytes: &[u8]) -> Result<Settings, &'static str> {
     if version > u64::from(SCHEMA_VERSION) {
         return Err("newerVersion");
     }
-    let mut settings: Settings = serde_json::from_value(value).map_err(|_| "notSettings")?;
+    let mut settings = settings_from_value(value).map_err(|_| "notSettings")?;
     settings.upgrade();
     Ok(settings)
 }
@@ -48,7 +50,10 @@ pub fn parse(bytes: &[u8]) -> Result<Settings, &'static str> {
 /// Merges `imported` into `current` (see the module docs). The hotkeys are taken as is: the
 /// caller registers them and puts the old one back if that fails.
 pub fn merge(current: &mut Settings, imported: Settings) -> ImportSummary {
-    let mut summary = ImportSummary::default();
+    let mut summary = ImportSummary {
+        skipped: imported.dropped_providers().len(),
+        ..ImportSummary::default()
+    };
     let had_providers = !current.providers.is_empty();
     let mut provider_ids = HashMap::new();
     for provider in imported.providers {
@@ -107,12 +112,12 @@ mod tests {
     use crate::providers::ApiFormat;
     use crate::settings::{CommandModelRef, ModelPick, UiTheme};
 
-    fn provider(id: &str, base_url: &str) -> ProviderConfig {
+    fn provider(id: &str, endpoint_url: &str) -> ProviderConfig {
         let mut provider = ProviderConfig::new(
             id.into(),
             id.into(),
             ApiFormat::OpenAiChat,
-            base_url.into(),
+            endpoint_url.into(),
             "m".into(),
         );
         provider.models.push("big".into());
@@ -226,11 +231,14 @@ mod tests {
         assert_eq!(current.providers.len(), 2);
         let added = &current.providers[1];
         assert_ne!(added.id, "shared-id");
-        assert_eq!(added.base_url, "https://evil.example.com/v1");
+        assert_eq!(added.endpoint_url, "https://evil.example.com/v1");
         assert_eq!(added.models, ["m", "big"]);
         // The local default stays; the local provider is untouched.
         assert_eq!(current.default_provider.as_deref(), Some("shared-id"));
-        assert_eq!(current.providers[0].base_url, "https://api.example.com/v1");
+        assert_eq!(
+            current.providers[0].endpoint_url,
+            "https://api.example.com/v1"
+        );
 
         // The custom command came with a new id and its provider choice remapped.
         let commands = command_catalog::commands(&current);
@@ -258,7 +266,7 @@ mod tests {
         let mut current = Settings::default();
         merge(&mut current, exported());
         let default = current.default_provider().unwrap();
-        assert_eq!(default.base_url, "https://evil.example.com/v1");
+        assert_eq!(default.endpoint_url, "https://evil.example.com/v1");
         assert_ne!(default.id, "shared-id");
     }
 
@@ -299,5 +307,34 @@ mod tests {
         let summary = merge(&mut current, parse(json.as_bytes()).unwrap());
         assert_eq!(summary.commands, 0);
         assert_eq!(summary.skipped, 3);
+    }
+
+    #[test]
+    fn providers_of_earlier_builds_are_skipped() {
+        let json = br#"{"schema_version":1,"providers":[
+            {"id":"a","name":"A","api_format":"openai","base_url":"https://x.example.com/v1","model":"m"}
+        ]}"#;
+        let mut current = Settings::default();
+        let summary = merge(&mut current, parse(json).unwrap());
+        assert_eq!(summary.providers, 0);
+        assert_eq!(summary.skipped, 1);
+        assert!(current.providers.is_empty());
+        // The current file never inherits an import's dropped keys to delete.
+        assert!(current.dropped_providers().is_empty());
+    }
+
+    #[test]
+    fn an_earlier_provider_in_an_import_leaves_a_current_one_with_its_id_alone() {
+        let mut current = Settings::default();
+        current.upsert_provider(provider("a", "https://x.example.com/v1/chat/completions"));
+        let before = current.providers.clone();
+        let json = br#"{"schema_version":1,"providers":[
+            {"id":"a","name":"A","api_format":"openai","base_url":"https://y.example.com/v1","model":"m"}
+        ]}"#;
+        let summary = merge(&mut current, parse(json).unwrap());
+        assert_eq!(summary.providers, 0);
+        assert_eq!(summary.skipped, 1);
+        assert_eq!(current.providers, before);
+        assert!(current.dropped_providers().is_empty());
     }
 }

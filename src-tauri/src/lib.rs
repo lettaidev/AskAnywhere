@@ -91,18 +91,13 @@ async fn update_install<R: Runtime>(app: AppHandle<R>) -> Result<(), &'static st
         .map_err(|_| "updateFailed")?
 }
 
-/// Opens a link in the system browser: one from an answer after the user confirmed it, or
-/// the first-run guide's key sign-up page.
+/// Opens a link from an answer in the system browser, after the user confirmed it (popup
+/// only, see the capabilities).
 #[tauri::command]
-fn open_link<R: Runtime>(webview: tauri::Webview<R>, url: String) -> Result<(), &'static str> {
+fn open_link(url: String) -> Result<(), &'static str> {
     let parsed = tauri::Url::parse(&url).map_err(|_| "invalidLink")?;
     let web = matches!(parsed.scheme(), "http" | "https");
     if !web || !parsed.username().is_empty() || parsed.password().is_some() {
-        return Err("invalidLink");
-    }
-    // The guide only links to the key sign-up page.
-    let guide = webview.label() == onboarding_window::ONBOARDING_LABEL;
-    if guide && parsed.host_str() != Some(onboarding_window::KEY_PAGE_HOST) {
         return Err("invalidLink");
     }
     // Scheme only: the URL may carry user or model text.
@@ -255,6 +250,10 @@ pub fn run() {
                 Ok(dir) => app.state::<AppServices>().init(dir.join("settings.json")),
                 Err(e) => tracing::error!(error = %e, "app data dir unknown; settings unavailable"),
             }
+            provider_admin::forget_dropped_providers(
+                &app.state::<AppServices>(),
+                &provider_setup::CREDENTIAL_MANAGER,
+            );
             match app.path().app_local_data_dir() {
                 Ok(dir) => app.state::<AppServices>().init_history(&dir),
                 Err(e) => {

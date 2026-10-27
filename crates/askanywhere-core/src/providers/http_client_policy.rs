@@ -23,13 +23,15 @@ pub enum UrlError {
     HasCredentials,
 }
 
-/// Checks a provider API root such as `https://api.openai.com/v1`.
-pub fn check_base_url(base_url: &str) -> Result<Url, UrlError> {
-    let url = Url::parse(base_url.trim()).map_err(|_| UrlError::Invalid)?;
+/// Checks a provider's complete endpoint URL such as
+/// `https://api.openai.com/v1/chat/completions` (a query string is allowed: some servers want
+/// `?api-version=…`). Requests go to exactly this URL.
+pub fn check_endpoint_url(endpoint_url: &str) -> Result<Url, UrlError> {
+    let url = Url::parse(endpoint_url.trim()).map_err(|_| UrlError::Invalid)?;
     if !url.username().is_empty() || url.password().is_some() {
         return Err(UrlError::HasCredentials);
     }
-    if url.host().is_none() || url.query().is_some() || url.fragment().is_some() {
+    if url.host().is_none() || url.fragment().is_some() {
         return Err(UrlError::Invalid);
     }
     match url.scheme() {
@@ -82,20 +84,20 @@ mod tests {
 
     #[test]
     fn https_anywhere_http_only_to_loopback() {
-        assert!(check_base_url("https://api.openai.com/v1").is_ok());
-        assert!(check_base_url("http://localhost:11434/v1").is_ok());
-        assert!(check_base_url("http://127.0.0.1:1234/v1").is_ok());
-        assert!(check_base_url("http://[::1]:8080/v1").is_ok());
+        assert!(check_endpoint_url("https://api.openai.com/v1/chat/completions").is_ok());
+        assert!(check_endpoint_url("http://localhost:11434/v1").is_ok());
+        assert!(check_endpoint_url("http://127.0.0.1:1234/v1").is_ok());
+        assert!(check_endpoint_url("http://[::1]:8080/v1").is_ok());
         assert_eq!(
-            check_base_url("http://api.example.com/v1"),
+            check_endpoint_url("http://api.example.com/v1"),
             Err(UrlError::InsecureRemote)
         );
         assert_eq!(
-            check_base_url("http://localhost.evil.com/v1"),
+            check_endpoint_url("http://localhost.evil.com/v1"),
             Err(UrlError::InsecureRemote)
         );
         assert_eq!(
-            check_base_url("ftp://example.com"),
+            check_endpoint_url("ftp://example.com"),
             Err(UrlError::UnsupportedScheme)
         );
     }
@@ -103,25 +105,39 @@ mod tests {
     #[test]
     fn rejects_credentials_and_junk() {
         assert_eq!(
-            check_base_url("https://user:pw@api.example.com/v1"),
+            check_endpoint_url("https://user:pw@api.example.com/v1"),
             Err(UrlError::HasCredentials)
         );
         assert_eq!(
-            check_base_url("https://user@api.example.com"),
+            check_endpoint_url("https://user@api.example.com"),
             Err(UrlError::HasCredentials)
         );
-        assert_eq!(check_base_url("not a url"), Err(UrlError::Invalid));
+        assert_eq!(check_endpoint_url("not a url"), Err(UrlError::Invalid));
         assert_eq!(
-            check_base_url("https://api.example.com/v1?x=1"),
+            check_endpoint_url("https://api.example.com/v1/chat/completions#top"),
             Err(UrlError::Invalid)
         );
     }
 
     #[test]
+    fn keeps_path_and_query_as_typed() {
+        let url = check_endpoint_url(
+            " https://x.example.com/openai/deployments/d/chat/completions?api-version=2024-10-21 ",
+        )
+        .unwrap();
+        assert_eq!(
+            url.as_str(),
+            "https://x.example.com/openai/deployments/d/chat/completions?api-version=2024-10-21"
+        );
+        let url = check_endpoint_url("http://localhost:11434/v1/chat/completions/").unwrap();
+        assert_eq!(url.path(), "/v1/chat/completions/");
+    }
+
+    #[test]
     fn origin_has_explicit_port() {
-        let url = check_base_url("https://API.example.com/v1/").unwrap();
+        let url = check_endpoint_url("https://API.example.com/v1/").unwrap();
         assert_eq!(origin(&url), "https://api.example.com:443");
-        let url = check_base_url("http://localhost:11434/v1").unwrap();
+        let url = check_endpoint_url("http://localhost:11434/v1").unwrap();
         assert_eq!(origin(&url), "http://localhost:11434");
     }
 }

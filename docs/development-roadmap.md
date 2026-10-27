@@ -41,3 +41,8 @@ incl. buffer, no hard deadline). macOS follows as a separate plan.
 - 2026-10-26 — Screen area: default hotkey Ctrl+Alt+S (old default moved, custom kept); popup
   header "Capture screen area" button (keeps the target app); the popup's model pick is saved
   and starts every new popup, also after a restart, until Auto is picked.
+- 2026-10-27 — Manual provider config: provider presets removed (no suggestions, no Gemini
+  link); endpoint URL is complete and used as typed (`base_url` → `endpoint_url`, settings
+  schema 1 → 2); Test connection = one small chat request, no `/models` listing; onboarding
+  loses `open_link`. Providers of earlier builds are dropped with their API keys at start (not
+  migrated; re-enter by hand). Plan `plans/261027-1437-manual-provider-endpoint-url/`.

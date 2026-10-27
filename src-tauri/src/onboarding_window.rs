@@ -11,9 +11,6 @@ use crate::tool_window::{self, ToolWindow};
 
 pub const ONBOARDING_LABEL: &str = "onboarding";
 
-/// The only site the guide may open (free Gemini API key page).
-pub const KEY_PAGE_HOST: &str = "aistudio.google.com";
-
 const SPEC: ToolWindow = ToolWindow {
     label: ONBOARDING_LABEL,
     page: "onboarding.html",

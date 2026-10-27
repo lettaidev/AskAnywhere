@@ -2,42 +2,21 @@
 //! servers). Only `text` content is the answer; `thinking` blocks are reasoning (shown as
 //! "thinking", never as text). `max_tokens` is required and reasoning counts against it.
 
-use reqwest::{RequestBuilder, Url};
+use reqwest::RequestBuilder;
 use secrecy::{ExposeSecret, SecretString};
 
 use super::stream_driver::{Chunk, End, Exchange};
-use super::{ChatMessage, ChatRequest, ProviderError, Role, join};
+use super::{ChatMessage, ChatRequest, ProviderError, Role};
 use crate::SensitiveText;
 
 const API_VERSION: &str = "2023-06-01";
 
 pub(super) const EXCHANGE: Exchange = Exchange {
-    chat_url,
-    models_url,
     body,
     authorize,
     parse_event,
     parse_reply,
 };
-
-fn chat_url(base: &Url) -> Url {
-    join(&unversioned(base), "v1/messages")
-}
-
-fn models_url(base: &Url) -> Url {
-    let mut url = join(&unversioned(base), "v1/models");
-    // The list is paged (20 by default).
-    url.set_query(Some("limit=1000"));
-    url
-}
-
-/// The base without a trailing `/v1` that users often paste (`https://api.anthropic.com/v1`).
-fn unversioned(base: &Url) -> Url {
-    let mut url = base.clone();
-    let path = base.path().trim_end_matches('/');
-    url.set_path(path.strip_suffix("/v1").unwrap_or(path));
-    url
-}
 
 fn body(model: &str, request: &ChatRequest, stream: bool, max_tokens: u32) -> serde_json::Value {
     let messages: Vec<_> = request
@@ -157,30 +136,6 @@ fn stop(reason: Option<&str>) -> Option<End> {
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn urls_add_the_version_once() {
-        for base in [
-            "https://api.anthropic.com",
-            "https://api.anthropic.com/",
-            "https://api.anthropic.com/v1",
-        ] {
-            let base = Url::parse(base).unwrap();
-            assert_eq!(
-                chat_url(&base).as_str(),
-                "https://api.anthropic.com/v1/messages"
-            );
-        }
-        let deepseek = Url::parse("https://api.deepseek.com/anthropic").unwrap();
-        assert_eq!(
-            chat_url(&deepseek).as_str(),
-            "https://api.deepseek.com/anthropic/v1/messages"
-        );
-        assert_eq!(
-            models_url(&deepseek).as_str(),
-            "https://api.deepseek.com/anthropic/v1/models?limit=1000"
-        );
-    }
 
     #[test]
     fn body_has_top_level_system_and_max_tokens() {

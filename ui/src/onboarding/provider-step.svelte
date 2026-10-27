@@ -1,15 +1,12 @@
 <script lang="ts">
   import { onMount } from "svelte";
   import { t } from "../lib/i18n";
-  import { openLink } from "../lib/ipc";
   import ProviderForm from "../lib/provider-form.svelte";
   import { providersList, refusalText } from "../lib/settings-client";
 
-  // Guide step 2: connect an AI provider (the settings window's own form: Test connection,
-  // key stored in Windows Credential Manager). Already set up → just go on. No key → the
-  // free Gemini tier, opened in the browser.
-
-  const GEMINI_KEY_PAGE = "https://aistudio.google.com/apikey";
+  // Guide step 2: connect an AI provider the user enters by hand (the settings window's own
+  // form: Test connection, key stored in Windows Credential Manager). Already set up → just
+  // go on.
 
   let { onnext, onback }: { onnext: () => void; onback: () => void } = $props();
 
@@ -29,10 +26,6 @@
       },
     );
   });
-
-  function openKeyPage() {
-    openLink(GEMINI_KEY_PAGE).catch(() => (error = t("onboarding.linkFailed", { url: GEMINI_KEY_PAGE })));
-  }
 </script>
 
 <section class="group">
@@ -46,22 +39,6 @@
     </div>
   {:else if ready === false}
     <p class="hint">{t("onboarding.providerHint")}</p>
-    <p class="hint">
-      {t("onboarding.noKey")}
-      <button type="button" class="link" onclick={openKeyPage}>{t("onboarding.geminiKey")}</button>
-    </p>
     <ProviderForm initial={null} {readOnly} onsaved={onnext} oncancel={onback} />
   {/if}
 </section>
-
-<style>
-  .link {
-    padding: 0;
-    font: inherit;
-    color: var(--accent);
-    text-decoration: underline;
-    background: none;
-    border: none;
-    cursor: pointer;
-  }
-</style>

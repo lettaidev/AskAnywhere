@@ -1,6 +1,6 @@
 //! Adding, editing, removing and testing providers (settings window only). Keys are
 //! write-only: the window learns `hasKey`, never a key. A key belongs to one provider id and
-//! base-URL origin: changing the origin or removing the provider deletes the old key.
+//! endpoint-URL origin: changing the origin or removing the provider deletes the old key.
 
 use std::io;
 
@@ -12,9 +12,6 @@ use serde::{Deserialize, Serialize};
 use crate::app_state::AppServices;
 use crate::provider_setup::{self, KeyStore, key_name, saved_key};
 
-/// Stands in for an empty model while testing: only the model list is fetched then.
-const LISTING_ONLY_MODEL: &str = "-";
-
 /// A provider as the form edits it (`id` absent for a new one).
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -22,7 +19,7 @@ pub struct ProviderInput {
     id: Option<String>,
     name: String,
     api_format: ApiFormat,
-    base_url: String,
+    endpoint_url: String,
     /// The default model, one of `models`.
     model: String,
     /// Every model of the provider (absent: the default alone).
@@ -51,7 +48,7 @@ pub struct ProviderView {
     id: String,
     name: String,
     api_format: ApiFormat,
-    base_url: String,
+    endpoint_url: String,
     model: String,
     models: Vec<String>,
     streaming: bool,
@@ -67,13 +64,6 @@ pub struct ProvidersView {
     default_id: Option<String>,
     /// Settings file unusable: nothing can be saved until it is reset.
     read_only: bool,
-}
-
-/// What Test connection does with the form's values.
-pub struct ConnectionTest {
-    pub provider: Provider,
-    /// No model typed yet: only fetch the model list (to pick one from).
-    pub listing_only: bool,
 }
 
 pub fn list(services: &AppServices, keys: &KeyStore) -> ProvidersView {
@@ -92,7 +82,7 @@ pub fn list(services: &AppServices, keys: &KeyStore) -> ProvidersView {
             id: p.id.clone(),
             name: p.name.clone(),
             api_format: p.api_format,
-            base_url: p.base_url.clone(),
+            endpoint_url: p.endpoint_url.clone(),
             model: p.model.clone(),
             models: p.models.clone(),
             streaming: p.streaming,
@@ -188,17 +178,14 @@ pub fn set_default(services: &AppServices, id: &str) -> Result<(), &'static str>
         .map_err(|_| "notSaved")
 }
 
-/// Test connection from the form's (maybe unsaved) values.
+/// The provider Test connection sends its request with, from the form's (maybe unsaved)
+/// values: checked like a save (a model is required).
 pub fn connection_test(
     services: &AppServices,
     keys: &KeyStore,
-    mut input: ProviderInput,
+    input: ProviderInput,
     key: KeyInput,
-) -> Result<ConnectionTest, &'static str> {
-    let listing_only = input.model.trim().is_empty();
-    if listing_only {
-        input.model = LISTING_ONLY_MODEL.to_owned();
-    }
+) -> Result<Provider, &'static str> {
     let existing = input.id.as_deref().and_then(|id| {
         services
             .settings()?
@@ -209,12 +196,7 @@ pub fn connection_test(
     let saved = existing.is_some();
     let config = config_of(input, existing)?;
     let api_key = test_key(keys, &config, saved, key).map_err(|e| key_error(&e))?;
-    let provider = provider_setup::build(services, &config, &config.model, api_key)
-        .map_err(|_| "invalidUrl")?;
-    Ok(ConnectionTest {
-        provider,
-        listing_only,
-    })
+    provider_setup::build(services, &config, &config.model, api_key).map_err(|_| "invalidUrl")
 }
 
 /// The user confirmed replacing an unusable settings file with defaults (the last good
@@ -236,6 +218,30 @@ pub fn reset_settings(services: &AppServices, keys: &KeyStore) -> Result<(), &'s
     }
     tracing::info!("settings reset to defaults");
     Ok(())
+}
+
+/// At start: deletes the keys of the providers of earlier builds that the settings file
+/// held (dropped on reading, see `askanywhere_core::settings`), then rewrites the file
+/// without them. Nothing happens while the file is read-only.
+pub fn forget_dropped_providers(services: &AppServices, keys: &KeyStore) {
+    let Some(settings) = services.settings() else {
+        return;
+    };
+    let current = settings.get();
+    let dropped = current.dropped_providers();
+    if dropped.is_empty() || settings.read_only().is_some() {
+        return;
+    }
+    for name in dropped.iter().filter_map(|p| p.key_name.as_deref()) {
+        forget_key(keys, name);
+    }
+    match settings.update(|s| s.clear_dropped_providers()) {
+        Ok(_) => tracing::info!(
+            count = dropped.len(),
+            "providers of an earlier build removed"
+        ),
+        Err(e) => tracing::warn!(error = %e, "settings without earlier providers not saved"),
+    }
 }
 
 /// Key for a test: a typed key, none, or (`Keep`) the key saved for this same provider at
@@ -268,7 +274,7 @@ fn config_of(input: ProviderInput, id: Option<String>) -> Result<ProviderConfig,
             id.unwrap_or_else(new_provider_id),
             input.name,
             input.api_format,
-            input.base_url,
+            input.endpoint_url,
             input.model,
         )
     }

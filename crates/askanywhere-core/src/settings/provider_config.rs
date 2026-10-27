@@ -1,13 +1,14 @@
-//! One configured AI provider. The same shape for every server, cloud or local: the API
-//! format decides the protocol, the base URL where it goes. The API key is never here: it
-//! lives in the OS credential store, bound to this provider's id and base-URL origin.
+//! One configured AI provider, entered by hand. The same shape for every server, cloud or
+//! local: the API format decides the protocol, the endpoint URL (complete, used as typed)
+//! where it goes. The API key is never here: it lives in the OS credential store, bound to
+//! this provider's id and endpoint-URL origin.
 
 use std::fmt::Write;
 use std::time::Duration;
 
 use serde::{Deserialize, Serialize};
 
-use crate::providers::http_client_policy::{UrlError, check_base_url};
+use crate::providers::http_client_policy::{UrlError, check_endpoint_url};
 use crate::providers::{ApiFormat, Timeouts};
 
 pub const MAX_NAME_CHARS: usize = 60;
@@ -25,11 +26,10 @@ pub struct ProviderConfig {
     /// Shown to the user ("DeepSeek", "Ollama on this PC").
     pub name: String,
     pub api_format: ApiFormat,
-    /// API root: `https://api.openai.com/v1` (OpenAI format, version included) or
-    /// `https://api.anthropic.com` (Anthropic format, version not included).
-    pub base_url: String,
+    /// The complete URL requests are sent to, path (and any query) included, e.g.
+    /// `https://api.example.com/v1/chat/completions`. The API format never changes it.
+    pub endpoint_url: String,
     /// The default model: used unless a command or the popup picks another one of `models`.
-    /// Kept as its own field so builds before model lists still read the file.
     pub model: String,
     /// Every model the user set up for this provider, `model` among them (files of earlier
     /// builds have none: [`ProviderConfig::fill_models`] adds `model`).
@@ -112,14 +112,14 @@ impl ProviderConfig {
         id: String,
         name: String,
         api_format: ApiFormat,
-        base_url: String,
+        endpoint_url: String,
         model: String,
     ) -> Self {
         Self {
             id,
             name,
             api_format,
-            base_url,
+            endpoint_url,
             models: vec![model.clone()],
             model,
             streaming: streaming_default(),
@@ -170,7 +170,9 @@ impl ProviderConfig {
         Some(model.to_owned())
     }
 
-    /// Trims the text fields (base URL without trailing `/`) and checks every field.
+    /// Trims the text fields and checks every field. The endpoint URL keeps its path, query
+    /// and trailing `/`; only URL parsing normalizes it (host case, default port, `/` for an
+    /// empty path, percent-encoding).
     /// Errors are codes the UI translates.
     pub fn normalized(mut self) -> Result<Self, &'static str> {
         self.name = self.name.trim().to_owned();
@@ -198,12 +200,12 @@ impl ProviderConfig {
         if self.models.len() > MAX_MODELS {
             return Err("tooManyModels");
         }
-        let url = check_base_url(&self.base_url).map_err(|e| match e {
+        let url = check_endpoint_url(&self.endpoint_url).map_err(|e| match e {
             UrlError::InsecureRemote => "insecureUrl",
             UrlError::HasCredentials => "credentialsInUrl",
             UrlError::Invalid | UrlError::UnsupportedScheme => "invalidUrl",
         })?;
-        self.base_url = url.as_str().trim_end_matches('/').to_owned();
+        self.endpoint_url = url.into();
         if !FIRST_TOKEN_SECS.contains(&self.first_token_timeout_secs) {
             return Err("timeoutOutOfRange");
         }
@@ -230,24 +232,34 @@ pub fn new_provider_id() -> String {
 mod tests {
     use super::*;
 
-    fn config(base_url: &str) -> ProviderConfig {
+    fn config(endpoint_url: &str) -> ProviderConfig {
         ProviderConfig::new(
             "p1".into(),
             "  DeepSeek ".into(),
             ApiFormat::AnthropicMessages,
-            base_url.into(),
+            endpoint_url.into(),
             " deepseek-flash ".into(),
         )
     }
 
     #[test]
     fn normalizes_and_validates() {
-        let ok = config("https://api.deepseek.com/anthropic/")
+        let ok = config("https://api.deepseek.com/anthropic/v1/messages/")
             .normalized()
             .unwrap();
         assert_eq!(ok.name, "DeepSeek");
         assert_eq!(ok.model, "deepseek-flash");
-        assert_eq!(ok.base_url, "https://api.deepseek.com/anthropic");
+        assert_eq!(
+            ok.endpoint_url,
+            "https://api.deepseek.com/anthropic/v1/messages/"
+        );
+        let azure = config(" https://x.example.com/chat/completions?api-version=1 ")
+            .normalized()
+            .unwrap();
+        assert_eq!(
+            azure.endpoint_url,
+            "https://x.example.com/chat/completions?api-version=1"
+        );
         assert!(config("http://localhost:11434/v1").normalized().is_ok());
         assert_eq!(
             config("http://example.com/v1").normalized(),
@@ -320,7 +332,7 @@ mod tests {
 
     #[test]
     fn optional_fields_default_when_missing() {
-        let json = r#"{"id":"a","name":"Ollama","api_format":"openai","base_url":"http://localhost:11434/v1","model":"llama3.2"}"#;
+        let json = r#"{"id":"a","name":"Ollama","api_format":"openai","endpoint_url":"http://localhost:11434/v1/chat/completions","model":"llama3.2"}"#;
         let config: ProviderConfig = serde_json::from_str(json).unwrap();
         assert!(config.streaming);
         assert_eq!(config.first_token_timeout_secs, 30);

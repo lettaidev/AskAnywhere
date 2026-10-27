@@ -1,10 +1,10 @@
 //! Building the AI provider for a request: settings (the command's own provider, else the
-//! default one) plus the API key saved for that provider's base-URL origin. Also the short
+//! default one) plus the API key saved for that provider's endpoint-URL origin. Also the short
 //! status the popup shows when nothing is set up. Changing providers lives in
 //! `provider_admin` (settings window only).
 
 use askanywhere_core::providers::http_client_policy::{
-    UrlError, check_base_url, is_loopback, origin,
+    UrlError, check_endpoint_url, is_loopback, origin,
 };
 use askanywhere_core::providers::{Provider, ProviderSpec, api_key_name};
 use askanywhere_core::settings::{ModelPick, ProviderConfig};
@@ -101,14 +101,14 @@ pub fn build(
     model: &str,
     api_key: Option<SecretString>,
 ) -> Result<Provider, UrlError> {
-    let url = check_base_url(&config.base_url)?;
+    let url = check_endpoint_url(&config.endpoint_url)?;
     let http = services
         .http(is_loopback(&url))
         .ok_or(UrlError::Invalid)?
         .clone();
     let spec = ProviderSpec {
         format: config.api_format,
-        base_url: config.base_url.clone(),
+        endpoint_url: config.endpoint_url.clone(),
         model: model.to_owned(),
         api_key,
         streaming: config.streaming,
@@ -118,11 +118,11 @@ pub fn build(
     Provider::new(http, spec)
 }
 
-/// Credential name of `config`'s key: its id and base-URL origin.
+/// Credential name of `config`'s key: its id and endpoint-URL origin.
 pub fn key_name(config: &ProviderConfig) -> Result<String, UrlError> {
     Ok(api_key_name(
         &config.id,
-        &origin(&check_base_url(&config.base_url)?),
+        &origin(&check_endpoint_url(&config.endpoint_url)?),
     ))
 }
 

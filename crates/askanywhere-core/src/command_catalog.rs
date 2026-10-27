@@ -689,7 +689,7 @@ mod tests {
             "p".into(),
             "P".into(),
             ApiFormat::OpenAiChat,
-            "https://api.example.com/v1".into(),
+            "https://api.example.com/v1/chat/completions".into(),
             "m".into(),
         );
         provider.models.push("big".into());

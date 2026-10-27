@@ -168,13 +168,11 @@ fn the_first_run_guide_may_only_set_up_a_provider() {
     }
     // Only the app's own command closes it: never another window by label.
     assert!(denied(invoke(&app, "onboarding", "plugin:window|close")));
-    for window in ["popup", "onboarding"] {
-        assert!(
-            !denied(invoke(&app, window, OPEN_LINK)),
-            "open_link denied for {window}"
-        );
-    }
-    for window in ["settings", "history", "other"] {
+    assert!(
+        !denied(invoke(&app, "popup", OPEN_LINK)),
+        "open_link denied for popup"
+    );
+    for window in ["settings", "history", "onboarding", "other"] {
         assert!(
             denied(invoke(&app, window, OPEN_LINK)),
             "open_link allowed for {window}"

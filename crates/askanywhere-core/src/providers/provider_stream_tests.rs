@@ -1,5 +1,5 @@
 //! Provider tests against a scripted local HTTP server: both API formats, streaming and not,
-//! timeouts, cancelling, errors, model listing and Test connection.
+//! timeouts, cancelling, errors, the endpoint URL used as typed and Test connection.
 
 use std::time::Duration;
 
@@ -22,11 +22,12 @@ enum Step {
 const SSE_HEAD: &str =
     "HTTP/1.1 200 OK\r\nContent-Type: text/event-stream\r\nConnection: close\r\n\r\n";
 
-/// Serves one connection per script, in order. Yields each raw request and whether the
-/// client closed the last connection.
+/// Serves one connection per script, in order. Returns the server's origin
+/// (`http://127.0.0.1:port`, no path); yields each raw request and whether the client closed
+/// the last connection.
 async fn server(scripts: Vec<Vec<Step>>) -> (String, JoinHandle<(Vec<String>, bool)>) {
     let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
-    let base_url = format!("http://{}/v1", listener.local_addr().unwrap());
+    let origin = format!("http://{}", listener.local_addr().unwrap());
     let task = tokio::spawn(async move {
         let mut requests = Vec::new();
         let mut closed = false;
@@ -54,7 +55,7 @@ async fn server(scripts: Vec<Vec<Step>>) -> (String, JoinHandle<(Vec<String>, bo
         }
         (requests, closed)
     });
-    (base_url, task)
+    (origin, task)
 }
 
 async fn read_request(socket: &mut TcpStream) -> String {
@@ -91,10 +92,10 @@ fn json_response(status: &str, body: &str) -> &'static str {
     )
 }
 
-fn spec(format: ApiFormat, base_url: &str, key: Option<&str>) -> ProviderSpec {
+fn spec(format: ApiFormat, endpoint_url: &str, key: Option<&str>) -> ProviderSpec {
     ProviderSpec {
         format,
-        base_url: base_url.to_owned(),
+        endpoint_url: endpoint_url.to_owned(),
         model: "test-model".into(),
         api_key: key.map(|k| SecretString::from(k.to_owned())),
         streaming: true,
@@ -103,10 +104,12 @@ fn spec(format: ApiFormat, base_url: &str, key: Option<&str>) -> ProviderSpec {
     }
 }
 
-fn openai(base_url: &str, key: Option<&str>, timeouts: Timeouts) -> Provider {
+/// An OpenAI-format provider at `{origin}/v1/chat/completions`.
+fn openai(origin: &str, key: Option<&str>, timeouts: Timeouts) -> Provider {
+    let endpoint = format!("{origin}/v1/chat/completions");
     let spec = ProviderSpec {
         timeouts,
-        ..spec(ApiFormat::OpenAiChat, base_url, key)
+        ..spec(ApiFormat::OpenAiChat, &endpoint, key)
     };
     Provider::new(build_client(true).unwrap(), spec).unwrap()
 }
@@ -180,10 +183,13 @@ async fn anthropic_streams_text_after_thinking() {
         Step::Write("event: message_stop\ndata: {\"type\":\"message_stop\"}\n\n"),
     ]])
     .await;
-    let base = url.trim_end_matches("/v1");
     let provider = Provider::new(
         build_client(true).unwrap(),
-        spec(ApiFormat::AnthropicMessages, base, Some("sk-ant")),
+        spec(
+            ApiFormat::AnthropicMessages,
+            &format!("{url}/v1/messages"),
+            Some("sk-ant"),
+        ),
     )
     .unwrap();
     let pieces = collect(&provider).await;
@@ -445,57 +451,80 @@ async fn garbage_is_a_bad_response() {
 }
 
 #[tokio::test]
-async fn model_listing_and_connection_test() {
-    let models = r#"{"object":"list","data":[{"id":"b-model"},{"id":"a-model"}]}"#;
-    let (url, server) = server(vec![vec![Step::Write(json_response("200 OK", models))]]).await;
-    let provider = openai(&url, Some("sk-test"), Timeouts::default());
-    let check = provider.test_connection().await.unwrap();
-    assert_eq!(
-        check.models,
-        Some(vec!["a-model".to_owned(), "b-model".to_owned()])
-    );
-    let (requests, _) = server.await.unwrap();
-    assert!(requests[0].starts_with("GET /v1/models "));
-    assert!(requests[0].contains("authorization: Bearer sk-test"));
+async fn requests_go_to_the_endpoint_url_as_typed() {
+    // The API format never adds, drops or changes path segments, query or trailing slash.
+    for (format, path) in [
+        (
+            ApiFormat::OpenAiChat,
+            "/openai/deployments/d/chat/completions?api-version=2024-10-21",
+        ),
+        (ApiFormat::AnthropicMessages, "/proxy/anthropic/"),
+        (ApiFormat::AnthropicMessages, "/v1/messages?beta=true"),
+        (ApiFormat::OpenAiChat, "/v1"),
+    ] {
+        let (url, server) = server(vec![vec![
+            Step::Write(SSE_HEAD),
+            Step::Write("data: [DONE]\n\n"),
+        ]])
+        .await;
+        let provider = Provider::new(
+            build_client(true).unwrap(),
+            spec(format, &format!("{url}{path}"), None),
+        )
+        .unwrap();
+        let _ = collect(&provider).await;
+        let (requests, _) = server.await.unwrap();
+        assert!(
+            requests[0].starts_with(&format!("POST {path} HTTP/1.1")),
+            "{format:?} {path}: {}",
+            requests[0].lines().next().unwrap_or_default()
+        );
+    }
 }
 
 #[tokio::test]
-async fn connection_test_falls_back_to_a_small_request_without_model_list() {
+async fn connection_test_is_one_small_request_with_the_model() {
     let reply = r#"{"content":[{"type":"text","text":"OK"}],"stop_reason":"end_turn"}"#;
-    let (url, server) = server(vec![
-        vec![Step::Write(json_response(
-            "404 Not Found",
-            r#"{"error":{"message":"Not Found"}}"#,
-        ))],
-        vec![Step::Write(json_response("200 OK", reply))],
-    ])
-    .await;
-    let base = url.trim_end_matches("/v1");
+    let (url, server) = server(vec![vec![Step::Write(json_response("200 OK", reply))]]).await;
     let provider = Provider::new(
         build_client(true).unwrap(),
-        spec(ApiFormat::AnthropicMessages, base, Some("sk-ant")),
+        spec(
+            ApiFormat::AnthropicMessages,
+            &format!("{url}/v1/messages"),
+            Some("sk-ant"),
+        ),
     )
     .unwrap();
-    assert_eq!(
-        provider.test_connection().await.unwrap(),
-        ConnectionCheck { models: None }
-    );
+    provider.test_connection().await.unwrap();
     let (requests, _) = server.await.unwrap();
-    assert!(requests[0].starts_with("GET /v1/models?limit=1000 "));
-    assert!(requests[1].starts_with("POST /v1/messages "));
-    let body = body_of(&requests[1]);
+    assert_eq!(requests.len(), 1);
+    assert!(requests[0].starts_with("POST /v1/messages "));
+    assert!(requests[0].contains("x-api-key: sk-ant"));
+    let body = body_of(&requests[0]);
+    assert_eq!(body["model"], "test-model");
     assert_eq!(body["stream"], false);
     assert_eq!(body["max_tokens"], PING_MAX_TOKENS);
     assert!(body.get("system").is_none());
 }
 
 #[tokio::test]
+async fn connection_test_reports_a_missing_endpoint() {
+    let (url, _server) = server(vec![vec![Step::Write(json_response(
+        "404 Not Found",
+        r#"{"error":{"message":"Not Found"}}"#,
+    ))]])
+    .await;
+    let error = openai(&url, None, Timeouts::default())
+        .test_connection()
+        .await
+        .unwrap_err();
+    assert!(matches!(error, ProviderError::Http { status: 404, .. }));
+}
+
+#[tokio::test]
 async fn connection_test_rejects_a_reply_in_another_format() {
     // A captive portal or proxy page answering 200 is not a working provider.
-    let (url, _server) = server(vec![
-        vec![Step::Write(json_response("404 Not Found", "{}"))],
-        vec![Step::Write("HTTP/1.1 200 OK\r\nContent-Type: text/html\r\nConnection: close\r\nContent-Length: 13\r\n\r\n<html></html>")],
-    ])
+    let (url, _server) = server(vec![vec![Step::Write("HTTP/1.1 200 OK\r\nContent-Type: text/html\r\nConnection: close\r\nContent-Length: 13\r\n\r\n<html></html>")]])
     .await;
     let error = openai(&url, None, Timeouts::default())
         .test_connection()

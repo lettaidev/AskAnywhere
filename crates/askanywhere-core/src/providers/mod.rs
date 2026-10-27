@@ -22,12 +22,10 @@ use tokio::time::Instant;
 pub use provider_error::{HttpErrorClass, ProviderError};
 
 use crate::{SensitiveImage, SensitiveText};
-use http_client_policy::{HttpClient, UrlError, check_base_url};
+use http_client_policy::{HttpClient, UrlError, check_endpoint_url};
 use stream_driver::Exchange;
 
-/// How long model listing (Test connection) may take.
-const LIST_TIMEOUT: Duration = Duration::from_secs(15);
-/// Test connection's fallback request when the server lists no models.
+/// Test connection's request: one short answer from the provider's model.
 const PING_TEXT: &str = "Reply with: OK";
 const PING_MAX_TOKENS: u32 = 16;
 
@@ -65,15 +63,15 @@ pub struct ChatRequest {
     pub messages: Vec<ChatMessage>,
 }
 
-/// The wire format a server speaks. Changing only the URL never switches formats.
+/// The wire format a server speaks: request body, headers, stream and error parsing. It
+/// never touches the URL (requests go to the endpoint URL as typed), and changing only the
+/// URL never switches formats.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub enum ApiFormat {
-    /// OpenAI Chat Completions (`{base}/chat/completions`; base includes the version, e.g.
-    /// `https://api.openai.com/v1`). Also Ollama, LM Studio, OpenRouter, DeepSeek, Gemini.
+    /// OpenAI Chat Completions (endpoint usually ends in `/chat/completions`).
     #[serde(rename = "openai")]
     OpenAiChat,
-    /// Anthropic Messages (`{base}/v1/messages`; base without the version, e.g.
-    /// `https://api.anthropic.com`, `https://api.deepseek.com/anthropic`).
+    /// Anthropic Messages (endpoint usually ends in `/v1/messages`).
     #[serde(rename = "anthropic")]
     AnthropicMessages,
 }
@@ -107,9 +105,10 @@ pub enum StreamEvent {
 /// Everything needed to talk to one server.
 pub struct ProviderSpec {
     pub format: ApiFormat,
-    pub base_url: String,
+    /// The complete URL requests are sent to.
+    pub endpoint_url: String,
     pub model: String,
-    /// Must be the key saved for this base URL's origin (see [`api_key_name`]).
+    /// Must be the key saved for this endpoint URL's origin (see [`api_key_name`]).
     pub api_key: Option<SecretString>,
     pub streaming: bool,
     pub timeouts: Timeouts,
@@ -117,18 +116,10 @@ pub struct ProviderSpec {
     pub max_tokens: u32,
 }
 
-/// Result of Test connection.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct ConnectionCheck {
-    /// Model names, or `None` when the server does not list models and a small request
-    /// proved the connection instead.
-    pub models: Option<Vec<String>>,
-}
-
 pub struct Provider {
     client: HttpClient,
     format: ApiFormat,
-    base: Url,
+    endpoint: Url,
     model: String,
     api_key: Option<SecretString>,
     streaming: bool,
@@ -141,7 +132,7 @@ impl Provider {
         Ok(Self {
             client,
             format: spec.format,
-            base: check_base_url(&spec.base_url)?,
+            endpoint: check_endpoint_url(&spec.endpoint_url)?,
             model: spec.model,
             api_key: spec.api_key,
             streaming: spec.streaming,
@@ -164,38 +155,19 @@ impl Provider {
         }
     }
 
-    /// Model names the server offers, sorted.
-    pub async fn list_models(&self) -> Result<Vec<String>, ProviderError> {
-        let url = self.exchange().models_url;
-        let http = self.authorized(self.client.get(url(&self.base)));
-        let body = stream_driver::fetch(http, Instant::now() + LIST_TIMEOUT).await?;
-        let mut models = parse_model_list(&body)?;
-        models.sort();
-        Ok(models)
-    }
-
-    /// Lists models; servers without a model list (404/405) get one small request instead.
-    pub async fn test_connection(&self) -> Result<ConnectionCheck, ProviderError> {
-        match self.list_models().await {
-            Ok(models) => Ok(ConnectionCheck {
-                models: Some(models),
-            }),
-            Err(ProviderError::Http {
-                status: 404 | 405, ..
-            }) => {
-                let ping = ChatRequest {
-                    system: String::new(),
-                    messages: vec![ChatMessage::text(Role::User, SensitiveText::new(PING_TEXT))],
-                };
-                let http = self.chat(&ping, false, PING_MAX_TOKENS);
-                let deadline = Instant::now() + self.timeouts.first_token + self.timeouts.idle;
-                let reply = stream_driver::fetch(http, deadline).await?;
-                // Must be a reply in this API format (not, say, a captive-portal page).
-                (self.exchange().parse_reply)(&reply)?;
-                Ok(ConnectionCheck { models: None })
-            }
-            Err(e) => Err(e),
-        }
+    /// Test connection: one small non-streamed request to the endpoint with the model,
+    /// which checks the URL, key, API format and model at once.
+    pub async fn test_connection(&self) -> Result<(), ProviderError> {
+        let ping = ChatRequest {
+            system: String::new(),
+            messages: vec![ChatMessage::text(Role::User, SensitiveText::new(PING_TEXT))],
+        };
+        let http = self.chat(&ping, false, PING_MAX_TOKENS);
+        let deadline = Instant::now() + self.timeouts.first_token + self.timeouts.idle;
+        let reply = stream_driver::fetch(http, deadline).await?;
+        // Must be a reply in this API format (not, say, a captive-portal page).
+        (self.exchange().parse_reply)(&reply)?;
+        Ok(())
     }
 
     fn exchange(&self) -> Exchange {
@@ -213,11 +185,7 @@ impl Provider {
     ) -> reqwest::RequestBuilder {
         let exchange = self.exchange();
         let body = (exchange.body)(&self.model, request, stream, max_tokens);
-        self.authorized(
-            self.client
-                .post((exchange.chat_url)(&self.base))
-                .json(&body),
-        )
+        self.authorized(self.client.post(self.endpoint.clone()).json(&body))
     }
 
     /// Auth headers are added only here, at send time, and only for the saved origin.
@@ -226,34 +194,12 @@ impl Provider {
     }
 }
 
-/// `{"data":[{"id":..}]}` (OpenAI, Anthropic, Ollama, LM Studio, OpenRouter, DeepSeek).
-fn parse_model_list(body: &[u8]) -> Result<Vec<String>, ProviderError> {
-    let value: serde_json::Value =
-        serde_json::from_slice(body).map_err(|_| ProviderError::BadResponse)?;
-    let models = value
-        .get("data")
-        .and_then(serde_json::Value::as_array)
-        .ok_or(ProviderError::BadResponse)?;
-    Ok(models
-        .iter()
-        .filter_map(|model| model.get("id")?.as_str().map(str::to_owned))
-        .collect())
-}
-
-/// `{base}/{path}` without doubled slashes.
-fn join(base: &Url, path: &str) -> Url {
-    let mut url = base.clone();
-    let joined = format!("{}/{path}", base.path().trim_end_matches('/'));
-    url.set_path(&joined);
-    url
-}
-
 /// Start of every API key's credential-store name (uninstall removes them all by it).
 pub const API_KEY_PREFIX: &str = "AskAnywhere/api-key/";
 
 /// Credential-store name of the API key for provider `id` at `origin`
-/// (`http_client_policy::origin`). Binding the key to the origin means a changed base URL
-/// never receives the old key.
+/// (`http_client_policy::origin`). Binding the key to the origin means an endpoint URL on
+/// another server never receives the old key.
 pub fn api_key_name(id: &str, origin: &str) -> String {
     format!("{API_KEY_PREFIX}{id}/{origin}")
 }

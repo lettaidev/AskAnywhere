@@ -5,8 +5,8 @@ near the caret runs a command (Ask, Explain, Summarize, Translate, Rewrite, or y
 free prompt against your own AI provider → **Replace**, **Insert below** or **Copy**. Bring your own API key; no backend, no telemetry of its own.
 
 Status: **pre-alpha** — the core loop works (capture → your AI provider → streamed answer →
-Replace / Insert below / Copy). Providers (any OpenAI- or Anthropic-compatible server, cloud or
-local, key optional), commands (edit, reorder, custom, own hotkeys), per-app rules, privacy,
+Replace / Insert below / Copy). Providers (typed in by hand: name, API format, complete endpoint
+URL, optional key; any OpenAI- or Anthropic-compatible server, cloud or local), commands (edit, reorder, custom, own hotkeys), per-app rules, privacy,
 hotkey, language, theme and export/import live in the settings window (popup → Settings or
 Ctrl+,, or the tray icon). The tray has Pause/Resume, History (opt-in, encrypted, off by
 default), About and Quit; a first-run guide sets up the provider. Signed auto-update and the
@@ -16,9 +16,10 @@ release pipeline are built; the first public release waits for code signing. See
 ## User guide
 
 **Install.** Run `AskAnywhere_x.y.z_x64-setup.exe` (no admin needed; Windows 10 1809 or newer).
-The first-run guide connects an AI provider: paste an API key (OpenAI, Anthropic, Gemini,
-DeepSeek, OpenRouter …) or point it at a local server (Ollama, LM Studio). No key? The guide
-links to a free Gemini key.
+The first-run guide sets up an AI provider by hand: name, API format (OpenAI-compatible or
+Anthropic-compatible, you pick it), complete endpoint URL (e.g. `https://host/v1/chat/completions`,
+used as typed), optional API key, models. Any OpenAI- or Anthropic-compatible server works, cloud
+or on this computer. The app suggests no provider.
 
 **Use.** Select text in any app → **Ctrl+Alt+Space** → pick a command (arrow keys + Enter,
 or Alt+1…9) or type a question → **Replace**, **Insert below** or **Copy**. With nothing
@@ -51,9 +52,11 @@ also remove settings, history, logs and the saved API keys.
 ## Hướng dẫn sử dụng
 
 **Cài đặt.** Chạy `AskAnywhere_x.y.z_x64-setup.exe` (không cần quyền quản trị; Windows 10
-1809 trở lên). Trình hướng dẫn lần đầu giúp kết nối nhà cung cấp AI: dán khóa API (OpenAI,
-Anthropic, Gemini, DeepSeek, OpenRouter …) hoặc dùng máy chủ cục bộ (Ollama, LM Studio).
-Chưa có khóa? Trình hướng dẫn có liên kết lấy khóa Gemini miễn phí.
+1809 trở lên). Trình hướng dẫn lần đầu giúp kết nối nhà cung cấp AI, nhập tay: tên, định dạng
+API (OpenAI-compatible hoặc Anthropic-compatible, bạn tự chọn), URL endpoint đầy đủ (ví dụ
+`https://host/v1/chat/completions`, dùng đúng như đã nhập), khóa API (không bắt buộc) và các model.
+Mọi máy chủ tương thích OpenAI hoặc Anthropic đều dùng được, trên đám mây hoặc trên máy này.
+Ứng dụng không gợi ý nhà cung cấp nào.
 
 **Sử dụng.** Chọn văn bản ở bất kỳ ứng dụng nào → **Ctrl+Alt+Space** → chọn lệnh (phím mũi
 tên + Enter, hoặc Alt+1…9) hoặc gõ câu hỏi → **Thay thế**, **Chèn bên dưới** hoặc **Sao

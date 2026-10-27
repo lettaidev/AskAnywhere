@@ -3,14 +3,14 @@
 //!
 //! ```powershell
 //! $env:ASKANYWHERE_LIVE_FORMAT = "openai"   # or "anthropic"
-//! $env:ASKANYWHERE_LIVE_BASE_URL = "https://api.deepseek.com"   # anthropic: .../anthropic
+//! $env:ASKANYWHERE_LIVE_ENDPOINT_URL = "https://api.deepseek.com/chat/completions"   # complete URL
 //! $env:ASKANYWHERE_LIVE_MODEL = "deepseek-flash"
 //! $env:ASKANYWHERE_LIVE_API_KEY = Get-Content -Raw path\to\key.txt
 //! cargo test -p askanywhere-core --test live_provider_test -- --ignored --nocapture --test-threads=1
 //! ```
 //!
 //! `ASKANYWHERE_LIVE_FORMAT` defaults to `openai`; `ASKANYWHERE_LIVE_API_KEY` is optional
-//! (local servers such as Ollama). Without a base URL and model every test prints "skipped"
+//! (local servers such as Ollama). Without an endpoint URL and model every test prints "skipped"
 //! and returns. Answers are printed (model output only, never the key).
 
 // Run by hand to judge answers and latency: printing is the point.
@@ -23,7 +23,7 @@ use askanywhere_core::builtin_commands::DEFAULT_RULES;
 use askanywhere_core::command_catalog::{CatalogCommand, find_enabled};
 use askanywhere_core::prompt_builder::{self, Task};
 use askanywhere_core::providers::http_client_policy::{
-    HttpClient, build_client, check_base_url, is_loopback,
+    HttpClient, build_client, check_endpoint_url, is_loopback,
 };
 use askanywhere_core::providers::{
     ApiFormat, ChatRequest, Provider, ProviderError, ProviderSpec, StreamEvent, Timeouts,
@@ -34,7 +34,7 @@ use secrecy::{ExposeSecret, SecretString};
 
 struct Live {
     format: ApiFormat,
-    base_url: String,
+    endpoint_url: String,
     model: String,
     api_key: Option<SecretString>,
     /// One client for every request, like the app: failures must not spoil its pool.
@@ -42,11 +42,11 @@ struct Live {
 }
 
 fn live() -> Option<Live> {
-    let (Ok(base_url), Ok(model)) = (
-        std::env::var("ASKANYWHERE_LIVE_BASE_URL"),
+    let (Ok(endpoint_url), Ok(model)) = (
+        std::env::var("ASKANYWHERE_LIVE_ENDPOINT_URL"),
         std::env::var("ASKANYWHERE_LIVE_MODEL"),
     ) else {
-        println!("  skipped: ASKANYWHERE_LIVE_BASE_URL / ASKANYWHERE_LIVE_MODEL not set");
+        println!("  skipped: ASKANYWHERE_LIVE_ENDPOINT_URL / ASKANYWHERE_LIVE_MODEL not set");
         return None;
     };
     let format = match std::env::var("ASKANYWHERE_LIVE_FORMAT").as_deref() {
@@ -58,11 +58,11 @@ fn live() -> Option<Live> {
         .map(|key| key.trim().to_owned())
         .filter(|key| !key.is_empty())
         .map(SecretString::from);
-    let client = build_client(is_loopback(&check_base_url(&base_url).unwrap())).unwrap();
+    let client = build_client(is_loopback(&check_endpoint_url(&endpoint_url).unwrap())).unwrap();
     println!("  format {format:?}");
     Some(Live {
         format,
-        base_url,
+        endpoint_url,
         model,
         api_key,
         client,
@@ -73,7 +73,7 @@ impl Live {
     fn spec(&self, model: &str, key: Option<&SecretString>, timeouts: Timeouts) -> ProviderSpec {
         ProviderSpec {
             format: self.format,
-            base_url: self.base_url.clone(),
+            endpoint_url: self.endpoint_url.clone(),
             model: model.to_owned(),
             api_key: key.map(|key| SecretString::from(key.expose_secret().to_owned())),
             streaming: true,
@@ -256,7 +256,7 @@ async fn errors_then_recovery() {
 
     // Nothing listens on port 9 (discard) here: refused connection, before any key is sent.
     let offline = ProviderSpec {
-        base_url: "http://127.0.0.1:9/v1".into(),
+        endpoint_url: "http://127.0.0.1:9/v1/chat/completions".into(),
         ..live.spec(&live.model, None, defaults)
     };
     let offline = Provider::new(build_client(true).unwrap(), offline).unwrap();
@@ -295,9 +295,6 @@ async fn non_streaming_and_connection_test() {
     println!("  -> {reply}");
     assert!(!reply.trim().is_empty());
 
-    let check = live.provider().test_connection().await.unwrap();
-    match &check.models {
-        Some(models) => println!("  models: {models:?}"),
-        None => println!("  no model list; small request succeeded"),
-    }
+    live.provider().test_connection().await.unwrap();
+    println!("  test connection: ok");
 }

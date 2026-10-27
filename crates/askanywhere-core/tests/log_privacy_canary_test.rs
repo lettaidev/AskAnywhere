@@ -31,7 +31,10 @@ const IMAGE: &str = "CanaryImageBytes-Hd5Wq";
 /// Serves each response to one connection, in order.
 async fn server(responses: Vec<String>) -> String {
     let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
-    let base_url = format!("http://{}/v1", listener.local_addr().unwrap());
+    let endpoint_url = format!(
+        "http://{}/v1/chat/completions",
+        listener.local_addr().unwrap()
+    );
     tokio::spawn(async move {
         for response in responses {
             let (mut socket, _) = listener.accept().await.unwrap();
@@ -48,7 +51,7 @@ async fn server(responses: Vec<String>) -> String {
             let _ = socket.write_all(response.as_bytes()).await;
         }
     });
-    base_url
+    endpoint_url
 }
 
 fn response(status: &str, content_type: &str, body: &str) -> String {
@@ -65,10 +68,10 @@ fn canary_image() -> Arc<SensitiveImage> {
 
 /// Streams one request the way the app does (with a screen-area image when `image`) and logs
 /// every event and error.
-async fn run(base_url: &str, image: bool) {
+async fn run(endpoint_url: &str, image: bool) {
     let spec = ProviderSpec {
         format: ApiFormat::OpenAiChat,
-        base_url: base_url.to_owned(),
+        endpoint_url: endpoint_url.to_owned(),
         model: "m".into(),
         api_key: Some(SecretString::from(KEY.to_owned())),
         streaming: true,
@@ -169,10 +172,10 @@ async fn no_user_text_answer_or_key_reaches_any_file() {
             &format!("data: {{{TEXT}\n\n"),
         ),
     ];
-    let base_url = server(responses.iter().chain(&responses).cloned().collect()).await;
+    let endpoint_url = server(responses.iter().chain(&responses).cloned().collect()).await;
     for image in [false, true] {
         for _ in 0..4 {
-            run(&base_url, image).await;
+            run(&endpoint_url, image).await;
         }
     }
 

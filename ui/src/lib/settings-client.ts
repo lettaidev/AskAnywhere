@@ -14,7 +14,8 @@ export interface ProviderInput {
   id: string | null;
   name: string;
   apiFormat: ApiFormat;
-  baseUrl: string;
+  /** The complete URL requests are sent to, as typed. */
+  endpointUrl: string;
   /** The default model, one of `models`. */
   model: string;
   /** Every model set up for this provider. */
@@ -39,19 +40,15 @@ export interface ProvidersView {
 /** What happens to the saved key. */
 export type KeyInput = { kind: "keep" } | { kind: "replace"; value: string } | { kind: "clear" };
 
-export interface TestView {
-  /** Model names, or null when the server lists none (a small request succeeded). */
-  models: string[] | null;
-}
-
 export const providersList = () => invoke<ProvidersView>("providers_list");
 /** Resolves with the provider id. */
 export const providerUpsert = (provider: ProviderInput, key: KeyInput) =>
   invoke<string>("provider_upsert", { provider, key });
 export const providerDelete = (id: string) => invoke<void>("provider_delete", { id });
 export const providerSetDefault = (id: string) => invoke<void>("provider_set_default", { id });
+/** One small request to the endpoint with the default model. */
 export const providerTest = (provider: ProviderInput, key: KeyInput) =>
-  invoke<TestView>("provider_test", { provider, key });
+  invoke<void>("provider_test", { provider, key });
 /** Replaces an unusable settings file with defaults (after the user confirmed). */
 export const settingsReset = () => invoke<void>("settings_reset");
 
