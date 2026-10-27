@@ -26,6 +26,8 @@ pub struct ProviderStatus {
     model: Option<String>,
     /// Every model of every provider, in Settings order: the popup's model picker.
     choices: Vec<ModelChoice>,
+    /// The model last picked in the popup, while it is still listed: new popups start on it.
+    saved_pick: Option<ModelPick>,
     /// Settings file unusable: nothing can be saved until it is reset (settings window).
     read_only: bool,
 }
@@ -61,6 +63,7 @@ pub fn status(services: &AppServices) -> ProviderStatus {
         name: provider.as_ref().map(|(name, _)| name.clone()),
         model: provider.map(|(_, model)| model),
         choices,
+        saved_pick: current.as_ref().and_then(|s| s.saved_pick().cloned()),
         read_only: settings.is_none_or(|s| s.read_only().is_some()),
     }
 }

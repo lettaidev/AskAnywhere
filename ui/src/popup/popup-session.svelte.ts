@@ -8,6 +8,8 @@ import { hasCommandInput } from "./result-state";
 // events of a closed session or an older request are dropped here too.
 
 const FINISHED = ["done", "failed", "stopped"];
+/** Arrow keys on the model picker change the pick at each step; only the last is saved. */
+export const SAVE_PICK_AFTER_MS = 400;
 
 export class PopupSession {
   view = $state<SessionView | null>(null);
@@ -16,7 +18,7 @@ export class PopupSession {
   focused = $state(true);
   commands = $state<CommandView[]>([]);
   provider = $state<ProviderStatus | null>(null);
-  /** Model picked in the header for this popup's requests; null: Auto. */
+  /** Model picked in the header for this popup's requests (saved for the next); null: Auto. */
   pick = $state<ModelPick>(null);
   showSetup = $state(false);
   /** The model is reasoning; no text yet. */
@@ -27,6 +29,12 @@ export class PopupSession {
   private endedRun = 0;
   /** Counts `session_view` requests, so an older response never overwrites a newer one. */
   private refreshes = 0;
+  /** Same for `provider_status`. */
+  private providerLoads = 0;
+  /** The user picked a model in this popup: a late restore must not undo it. */
+  private picked = false;
+  /** Pending save of the pick: arrowing through the models saves only the last one. */
+  private saveTimer: ReturnType<typeof setTimeout> | undefined;
 
   get id(): number {
     return this.view?.sessionId ?? 0;
@@ -77,8 +85,9 @@ export class PopupSession {
     this.endedRun = 0;
     this.showSetup = false;
     this.thinking = false;
-    // A pick lasts for one popup: the next one starts on Auto.
-    this.pick = null;
+    // The next popup starts on the saved model (reloaded from Rust when it is shown).
+    this.pick = this.provider?.savedPick ?? null;
+    this.picked = false;
   }
 
   async refresh(): Promise<void> {
@@ -97,14 +106,43 @@ export class PopupSession {
     this.view = view;
   }
 
-  /** Also after a settings change: a picked model that is gone goes back to Auto. */
-  async loadProvider(): Promise<void> {
+  /**
+   * `restore`: a popup was just shown and starts on the saved model. Also after a settings
+   * change: a picked model that is gone goes back to the saved one (Auto when it is gone too).
+   */
+  async loadProvider(restore = false): Promise<void> {
+    const request = ++this.providerLoads;
     const provider = await ipc.providerStatus();
+    // Responses can arrive out of order: only the latest one counts.
+    if (request !== this.providerLoads) return;
     const pick = this.pick;
-    if (pick && !provider.choices.some((c) => c.providerId === pick.providerId && c.model === pick.model)) {
-      this.pick = null;
-    }
+    const listed =
+      !pick || provider.choices.some((c) => c.providerId === pick.providerId && c.model === pick.model);
+    if ((restore && !this.picked) || !listed) this.pick = provider.savedPick;
     this.provider = provider;
+  }
+
+  /**
+   * A model picked in the header: used for this popup's requests and saved, so the next
+   * popups (also after a restart) start on it. A read-only settings file keeps it for this
+   * popup only.
+   */
+  choosePick(pick: ModelPick) {
+    this.pick = pick;
+    this.picked = true;
+    const provider = this.provider;
+    if (!provider || provider.readOnly) return;
+    provider.savedPick = pick;
+    clearTimeout(this.saveTimer);
+    this.saveTimer = setTimeout(() => {
+      ipc.modelPickSave(pick).catch((e: unknown) => console.error("model_pick_save failed", e));
+    }, SAVE_PICK_AFTER_MS);
+  }
+
+  /** The header's screen-area button: Rust closes the popup and starts the overlay. */
+  captureScreenArea() {
+    if (!this.view || this.view.locked || this.state === "streaming" || this.state === "applying") return;
+    this.call(ipc.captureScreenArea(this.id));
   }
 
   /**

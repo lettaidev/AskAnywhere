@@ -1,8 +1,8 @@
-//! Screen-area hotkey or tray item → freeze-frame → overlay → area → popup.
+//! Screen-area hotkey, tray item or the popup's button → freeze-frame → overlay → area → popup.
 //!
-//! Main thread: remember the app in front (Insert pastes at its caret; the tray has none),
-//! refuse blocked apps, reserve the popup show (nothing visible) and start the session in
-//! `Selecting`. One-shot worker: grab every monitor (the work token is held only for this,
+//! Main thread: remember the app in front (Insert pastes at its caret; the tray has none; the
+//! popup's button keeps the popup's own target app), refuse blocked apps, reserve the popup
+//! show (nothing visible) and start the session in `Selecting`. One-shot worker: grab every monitor (the work token is held only for this,
 //! so a slow drag never looks stuck), run the overlay, encode the area. Main thread again:
 //! store the area and show + focus the popup near the cursor (where the drag ended), or end
 //! the session when the overlay was cancelled. Ending the session any other way (hotkey,
@@ -16,6 +16,7 @@ use askanywhere_core::app_rules::{self, AppRule};
 use askanywhere_core::session_state_table::SessionEvent;
 use askanywhere_core::settings::SettingsStore;
 use askanywhere_platform::capture::{ScreenImage, UnsupportedReason};
+use askanywhere_platform::target_window::TargetWindow;
 use askanywhere_platform::windows::screen_grab::grab_virtual_screen;
 use askanywhere_platform::windows::screen_region_overlay::{self, RegionRequest, select_region};
 use askanywhere_platform::windows::target_window_info;
@@ -29,16 +30,18 @@ use crate::popup_frame_timing::elapsed_ms;
 use crate::session_store::SessionStore;
 use crate::{popup_recovery, popup_window};
 
-/// Lets the tray menu finish fading out before the screen is copied.
-const TRAY_SETTLE: Duration = Duration::from_millis(250);
+/// Lets the tray menu or the popup finish disappearing before the screen is copied.
+const SETTLE: Duration = Duration::from_millis(250);
 /// Longest wait for a previous overlay to close before the screen is copied.
 const OVERLAY_GONE: Duration = Duration::from_millis(500);
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Trigger {
     Hotkey,
     /// The tray item: no app to paste into (the taskbar is in front), so Copy only.
     Tray,
+    /// The popup's button: the popup's own target app (none when the tray opened it).
+    Popup(Option<TargetWindow>),
 }
 
 /// What the worker brings back to the main thread.
@@ -74,7 +77,28 @@ pub fn start_from_tray<R: Runtime>(app: &AppHandle<R>) {
     }
 }
 
-/// A screen-area hotkey or tray press opened a session (main thread); `token` is its run.
+/// The popup's button: closes session `id` like its × (refused while a selection is read or
+/// a paste starts), then starts on the popup's target app. Works while paused: the click is
+/// explicit.
+pub fn start_from_popup<R: Runtime>(app: &AppHandle<R>, id: u64) -> Result<(), &'static str> {
+    let target = app.state::<SessionStore>().unlocked_target(id)?;
+    // A capture or paste still running would make the press below do nothing: keep the
+    // popup (and its answer) rather than close it for no overlay.
+    if app.state::<HotkeyManager>().is_busy() {
+        return Err("busy");
+    }
+    if !popup_window::close_session(app, id, SessionEvent::Close) {
+        return Err("busy");
+    }
+    match app.state::<HotkeyManager>().on_press() {
+        PressAction::Open(token) => start(app, token, Trigger::Popup(target)),
+        other => tracing::info!(?other, "screen capture from popup not started"),
+    }
+    Ok(())
+}
+
+/// A screen-area hotkey, tray or popup-button press opened a session (main thread); `token`
+/// is its run.
 pub fn start<R: Runtime>(app: &AppHandle<R>, token: WorkToken, trigger: Trigger) {
     let hotkey_at = Instant::now();
     let hotkeys = app.state::<HotkeyManager>();
@@ -89,6 +113,8 @@ pub fn start<R: Runtime>(app: &AppHandle<R>, token: WorkToken, trigger: Trigger)
         .settings()
         .map(SettingsStore::get)
         .unwrap_or_default();
+    // Settle first: the tray menu or the closed popup may still be on screen.
+    let settle = trigger != Trigger::Hotkey;
     let target = match trigger {
         Trigger::Hotkey => target_window_info::foreground_target()
             .filter(|t| t.pid != std::process::id())
@@ -97,6 +123,8 @@ pub fn start<R: Runtime>(app: &AppHandle<R>, token: WorkToken, trigger: Trigger)
                 t
             }),
         Trigger::Tray => None,
+        // Already checked (terminal flag included) when the popup's session started.
+        Trigger::Popup(target) => target,
     };
     let rule = target
         .as_ref()
@@ -121,7 +149,7 @@ pub fn start<R: Runtime>(app: &AppHandle<R>, token: WorkToken, trigger: Trigger)
     let spawned = std::thread::Builder::new()
         .name("screen-capture".into())
         .spawn(move || {
-            let run = || select_and_encode(&worker_app, token, trigger, &request);
+            let run = || select_and_encode(&worker_app, token, settle, &request);
             let outcome = catch_unwind(AssertUnwindSafe(run)).unwrap_or(Outcome::Failed("panic"));
             // Never left busy, whatever happened above.
             worker_app.state::<HotkeyManager>().end_work(token);
@@ -143,11 +171,11 @@ pub fn start<R: Runtime>(app: &AppHandle<R>, token: WorkToken, trigger: Trigger)
 fn select_and_encode<R: Runtime>(
     app: &AppHandle<R>,
     token: WorkToken,
-    trigger: Trigger,
+    settle: bool,
     request: &Arc<RegionRequest>,
 ) -> Outcome {
-    if trigger == Trigger::Tray {
-        std::thread::sleep(TRAY_SETTLE);
+    if settle {
+        std::thread::sleep(SETTLE);
     }
     // A quick close-and-press again: let the previous overlay go first, so the new frame
     // does not show it.

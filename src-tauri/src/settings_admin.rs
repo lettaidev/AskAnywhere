@@ -30,15 +30,24 @@ pub fn change<R: Runtime, T>(
     app: &AppHandle<R>,
     change: impl FnOnce(&mut Settings) -> Result<T, &'static str>,
 ) -> Result<T, &'static str> {
-    let out = store(app)?.try_update(change).map_err(|e| match e {
+    let out = change_quietly(app, change)?;
+    applied(app);
+    Ok(out)
+}
+
+/// Like [`change`], for a setting nothing else follows (the popup's saved model): no
+/// hotkey sync, no `settings:changed` (the popup would redraw), no tray refresh.
+pub fn change_quietly<R: Runtime, T>(
+    app: &AppHandle<R>,
+    change: impl FnOnce(&mut Settings) -> Result<T, &'static str>,
+) -> Result<T, &'static str> {
+    store(app)?.try_update(change).map_err(|e| match e {
         TryUpdateError::Refused(code) => code,
         TryUpdateError::Settings(e) => {
             tracing::warn!(error = %e, "settings not saved");
             "notSaved"
         }
-    })?;
-    applied(app);
-    Ok(out)
+    })
 }
 
 /// Settings were saved: command hotkeys follow them, the popup reloads, the tray follows the

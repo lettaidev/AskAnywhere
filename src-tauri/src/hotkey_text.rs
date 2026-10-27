@@ -83,7 +83,7 @@ pub fn format(shortcut: &Shortcut) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::hotkey_manager::main_hotkey;
+    use crate::hotkey_manager::{main_hotkey, screen_hotkey};
 
     #[test]
     fn recorder_and_typed_forms_parse_to_the_same_hotkey() {
@@ -97,6 +97,8 @@ mod tests {
         assert_eq!(format(&parse("Ctrl+Alt+Digit1").unwrap()), "Ctrl+Alt+1");
         assert_eq!(parse(&format(&main_hotkey())).unwrap(), main_hotkey());
         assert_eq!(format(&main_hotkey()), "Ctrl+Alt+Space");
+        assert_eq!(parse(&format(&screen_hotkey())).unwrap(), screen_hotkey());
+        assert_eq!(format(&screen_hotkey()), "Ctrl+Alt+S");
     }
 
     #[test]

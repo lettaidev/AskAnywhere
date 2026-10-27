@@ -194,13 +194,15 @@ fn hide_with<R: Runtime>(app: &AppHandle<R>, restore_focus: bool) {
 }
 
 /// Closes session `id` if the state table agrees (`event`: Close, Hotkey or Blur); e.g. Esc
-/// is ignored while the selection is read or a paste starts.
-pub fn close_session<R: Runtime>(app: &AppHandle<R>, id: u64, event: SessionEvent) {
+/// is ignored while the selection is read or a paste starts. True if it closed.
+pub fn close_session<R: Runtime>(app: &AppHandle<R>, id: u64, event: SessionEvent) -> bool {
     let close_on_blur = app.state::<AppServices>().close_on_blur();
     let effect = app.state::<SessionStore>().event(id, event, close_on_blur);
-    if effect == Some(Effect::Close) {
+    let close = effect == Some(Effect::Close);
+    if close {
         hide_with(app, event != SessionEvent::Blur);
     }
+    close
 }
 
 /// Initial state (startup, rebuild): hidden popup with WebView2 invisible + memory target

@@ -20,6 +20,8 @@ const APP_COMMANDS: &[&str] = &[
     "provider_status",
     "open_settings",
     "quit_app",
+    "capture_screen_area",
+    "model_pick_save",
     "providers_list",
     "provider_upsert",
     "provider_delete",

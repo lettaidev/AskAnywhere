@@ -17,6 +17,8 @@ const POPUP_ONLY: &[&str] = &[
     "close_popup",
     "provider_status",
     "open_settings",
+    "capture_screen_area",
+    "model_pick_save",
 ];
 
 /// Commands that change providers, keys, preferences, the hotkey or the command list, and

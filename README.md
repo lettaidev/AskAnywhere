@@ -23,11 +23,14 @@ links to a free Gemini key.
 **Use.** Select text in any app → **Ctrl+Alt+Space** → pick a command (arrow keys + Enter,
 or Alt+1…9) or type a question → **Replace**, **Insert below** or **Copy**. With nothing
 selected you can still ask anything. With several models set up, the model menu at the top
-picks one for this popup (Auto: the command's own model, else the default). Esc closes the
-popup; Quit (next to Settings at the bottom) exits AskAnywhere.
+picks one. The pick is remembered: every new popup starts on it, also after a restart, and it
+overrides the commands' own models until you pick Auto (the command's own model, else the
+default). Esc closes the popup; Quit (next to Settings at the bottom) exits AskAnywhere.
 
-**Screen area.** Press **Ctrl+Alt+Shift+Space** (or tray → **Capture screen area**), then drag
-over any part of the screen. Esc or right-click cancels. The popup shows a thumbnail: pick a
+**Screen area.** Press **Ctrl+Alt+S** (or tray → **Capture screen area**, or the same button in
+the popup header), then drag over any part of the screen. Esc or right-click cancels. The
+header button closes the popup and starts the selection on the same app, so Insert still pastes
+there (a popup opened from the tray stays Copy only). The popup shows a thumbnail: pick a
 command or type a question → **Copy** (Enter) or **Insert** (Ctrl+Enter, at the caret; not in
 terminals, admin apps or password fields). Replace is not offered for a screen area. It needs a
 model that can read images (vision). With another model the popup says "This model can't read
@@ -54,16 +57,22 @@ Chưa có khóa? Trình hướng dẫn có liên kết lấy khóa Gemini miễn
 
 **Sử dụng.** Chọn văn bản ở bất kỳ ứng dụng nào → **Ctrl+Alt+Space** → chọn lệnh (phím mũi
 tên + Enter, hoặc Alt+1…9) hoặc gõ câu hỏi → **Thay thế**, **Chèn bên dưới** hoặc **Sao
-chép**. Không chọn gì vẫn hỏi được. Có nhiều model thì menu model ở trên cùng chọn model
-cho cửa sổ này (Tự động: model riêng của lệnh, nếu không có thì model mặc định). Esc để đóng.
+chép**. Không chọn gì vẫn hỏi được. Có nhiều model thì menu model ở trên cùng chọn model.
+Lựa chọn được nhớ: mỗi cửa sổ mới bắt đầu với model đó, kể cả sau khi khởi động lại, và thay
+thế model riêng của lệnh cho đến khi chọn Tự động (model riêng của lệnh, nếu không có thì model
+mặc định). Esc để đóng.
 
-**Chụp vùng màn hình.** Nhấn **Ctrl+Alt+Shift+Space** (hoặc khay → **Chụp vùng màn hình**), rồi
-kéo chọn một phần màn hình. Esc hoặc nhấp chuột phải để hủy. Cửa sổ hiện ảnh thu nhỏ: chọn lệnh
+**Chụp vùng màn hình.** Nhấn **Ctrl+Alt+S** (hoặc khay → **Chụp vùng màn hình**, hoặc nút cùng tên
+trên đầu cửa sổ), rồi kéo chọn một phần màn hình. Esc hoặc nhấp chuột phải để hủy. Nút trên đầu
+cửa sổ đóng cửa sổ và chọn vùng trên cùng ứng dụng, nên Chèn vẫn dán vào đó (cửa sổ mở từ khay chỉ
+Sao chép). Cửa sổ hiện ảnh thu nhỏ: chọn lệnh
 hoặc gõ câu hỏi → **Sao chép** (Enter) hoặc **Chèn** (Ctrl+Enter, tại con trỏ; không chèn vào
 terminal, ứng dụng quản trị hay ô mật khẩu). Không có **Thay thế** với vùng màn hình. Cần model
 đọc được hình ảnh (vision). Với model khác, cửa sổ báo "Model này không đọc được hình ảnh"; khi
 có nhiều model, chọn model vision trong menu model của cửa sổ rồi bấm Thử lại (vùng chụp được
-giữ lại). Ảnh không bao giờ được lưu. Phím tắt đổi được trong Cài đặt → Chung.
+giữ lại). Ảnh không bao giờ được lưu. Phím tắt đổi được trong Cài đặt → Chung. Trên bố cục
+bàn phím kiểu Ba Lan, AltGr+S không gõ được ký tự của nó khi AskAnywhere đang chạy; IDE JetBrains
+dùng Ctrl+Alt+S để mở Cài đặt, nếu trùng hãy chọn phím khác.
 
 **Biểu tượng khay** (gần đồng hồ; Windows 11 có thể ẩn dưới ^ — kéo ra thanh tác vụ để luôn
 thấy): nhấp trái mở Cài đặt; menu có Chụp vùng màn hình, Tạm dừng/Tiếp tục, Lịch sử, Giới

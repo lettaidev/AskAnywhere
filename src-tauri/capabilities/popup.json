@@ -19,6 +19,8 @@
     "allow-provider-status",
     "allow-open-settings",
     "allow-quit-app",
+    "allow-capture-screen-area",
+    "allow-model-pick-save",
     "allow-ui-prefs",
     "core:window:allow-start-dragging",
     "core:event:allow-listen",

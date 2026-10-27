@@ -5,8 +5,9 @@
   import { groupChoices, pickOf, pickValue } from "../lib/model-choices";
 
   // The header's model picker: Auto (the command's own model, else the default one) or one
-  // model of one provider, for every request of this popup. A native select: the keyboard
-  // and screen readers work as usual, and its list opens outside the small window.
+  // model of one provider, for every request; the pick is remembered for the next popups. A
+  // native select: the keyboard and screen readers work as usual, and its list opens outside
+  // the small window.
 
   let {
     choices,

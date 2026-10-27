@@ -170,7 +170,9 @@ Tauri path APIs so the NSIS uninstaller can remove them.
    window title or URL, unless turned off in Privacy; user text inside
    `<text-{nonce}>` markers) →
    provider and model (`Settings::resolve_with_pick`): the model picked in the popup header
-   (sent with every run of that popup; a new popup starts on Auto), else the command's own
+   (sent with every run of that popup, a command hotkey's auto-run included; it is saved as
+   `popup_model` and every new popup starts on it, also after a restart, until Auto is picked),
+   else the command's own
    choice, else the default provider's default model; regenerate and follow-ups keep the
    command; a pick whose model was removed meanwhile fails as `modelUnavailable`. The model
    name (never user text) is logged with "request started" → `Provider::stream` in its API
@@ -209,11 +211,15 @@ Tauri path APIs so the NSIS uninstaller can remove them.
 
 ### Screen area
 
-Started by the screen-area hotkey (default `Ctrl+Alt+Shift+Space`) or the tray item "Capture
-screen area" (works while hotkeys are paused; no target app, so Copy only). Pause turns the
-screen hotkey off too.
+Started by the screen-area hotkey (default `Ctrl+Alt+S`), the tray item "Capture screen area"
+(works while hotkeys are paused; no target app, so Copy only), or the popup header's button
+(`capture_screen_area(sessionId)`, popup only). The button closes the popup like its ×, refuses
+while a selection is read, a paste starts or a capture runs (also when the popup is locked or
+closed), then starts on the popup's own target app: Insert pastes there; a popup opened from the
+tray stays Copy only. Pause turns the screen hotkey off too, not the button.
 
-1. **Hotkey / tray** (main thread): remember the foreground app (the Insert target), refuse
+1. **Hotkey / tray / popup button** (main thread): remember the foreground app (the Insert
+   target; a popup button press keeps the popup's own), refuse
    blocked apps (password managers, the user's blocklist) before any picture is taken, reserve
    the popup show and start the session in `Selecting` (popup still hidden). Hotkey priority:
    main > command hotkeys > screen; a command hotkey equal to the screen keys holds them until
@@ -267,7 +273,11 @@ popup never shows previous content.
   default); the earlier single `provider` field is converted once (same id).
 - Popup model picker: `provider_status` lists every provider's models (names only, no URL
   or key); with two or more the header badge becomes a native select (Auto + models grouped
-  by provider), off while an answer streams or pastes, reloaded on `settings:changed`.
+  by provider), off while an answer streams or pastes, reloaded on `settings:changed`. A pick
+  is saved 400 ms after the last one through `model_pick_save(model)` (popup only, `None` =
+  Auto; no `settings:changed`; not saved when the settings file is read-only, then it lasts for
+  that popup only). `ProviderStatus.savedPick` carries it, only while its provider still lists
+  the model.
 - API keys: Windows Credential Manager, generic credential `AskAnywhere/api-key/{provider id}/{origin}`,
   saved for this machine only (no roaming); optional (local servers). Bound to the base URL's
   origin, so a changed URL never receives the old key; changing the origin or deleting the
@@ -289,6 +299,9 @@ popup never shows previous content.
   presets and the user's apps (running-app picker, names only). Up to 200 apps, 9 pins.
 - Privacy: `share_app_name`, `capture_uia_only` (an import can turn it on, never off),
   `history_enabled` (default off; never imported).
+- `popup_model` (`null` = Auto; `{provider_id, model}`, snake_case in the file, camelCase over
+  IPC): the model last picked in the popup. Dropped when its provider or model is removed, not
+  imported (provider ids change on import), exported with the rest.
 - `onboarding_done` (never imported): the first-run guide was finished or closed.
 - History (`history.jsonl` in the non-roaming local app data folder): one line per answer,
   `<random id>:<base64(DPAPI user scope + app entropy (JSON entry))>`; entry = time, friendly
@@ -298,9 +311,10 @@ popup never shows previous content.
   file + atomic replace; unreadable lines are skipped; Delete all removes the file; turning
   history off offers to delete it.
 - Preferences: `ai_rules` (`None` = shipped), `hotkey` (`None` = default; Ctrl or Alt
-  required), `screen_hotkey` (`None` = `Ctrl+Alt+Shift+Space`; Settings → General "Screen area
-  hotkey"), `language` (system/vi/en), `theme` (system/light/dark, `data-theme` on both
-  windows), `max_input_chars`, `close_on_blur`. Every settings-window change emits
+  required), `screen_hotkey` (`None` = `Ctrl+Alt+S`; Settings → General "Screen area
+  hotkey"; the old default `Ctrl+Alt+Shift+Space` was stored as `None`, so those users move to
+  the new one, a custom saved value stays), `language` (system/vi/en), `theme`
+  (system/light/dark, `data-theme` on both windows), `max_input_chars`, `close_on_blur`. Every settings-window change emits
   `settings:changed` to the warm popup, which reloads commands and preferences.
 - Hotkey change: the new hotkey is registered before the old one is released (taken by
   another app → old one stays, "already used"); while paused it is only stored. The screen-area
@@ -311,7 +325,7 @@ popup never shows previous content.
   merge by id, custom commands are added under new ids (command hotkeys checked like an
   edit; one already in use is dropped), app rules replace those of the same app (but never
   unblock a password manager or un-terminal a terminal), "UI Automation only" can only be
-  turned on, preferences are taken; the file's
+  turned on, preferences are taken (not `popup_model`); the file's
   hotkey applies only if it registers. Every entry is checked like an edit.
 - Launch at startup: `tauri-plugin-autostart` (HKCU Run entry is the source of truth, Rust
   only).

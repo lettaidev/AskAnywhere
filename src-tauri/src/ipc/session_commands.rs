@@ -18,9 +18,10 @@ use crate::app_state::AppServices;
 use crate::paste_flow;
 use crate::popup_window;
 use crate::provider_setup::{self, ProviderStatus};
+use crate::screen_capture_flow;
 use crate::session_store::{ApplyAction, RunKind, SessionStore};
 use crate::session_view::SessionView;
-use crate::settings_window;
+use crate::{settings_admin, settings_window};
 
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -159,13 +160,42 @@ pub fn provider_status<R: Runtime>(app: AppHandle<R>) -> ProviderStatus {
 pub async fn open_settings<R: Runtime>(app: AppHandle<R>) {
     let main = app.clone();
     let hidden = app.run_on_main_thread(move || match main.state::<SessionStore>().current_id() {
-        Some(id) => popup_window::close_session(&main, id, SessionEvent::Close),
+        Some(id) => {
+            popup_window::close_session(&main, id, SessionEvent::Close);
+        }
         None => popup_window::hide(&main),
     });
     if let Err(e) = hidden {
         tracing::warn!(error = %e, "popup not closed before opening settings");
     }
     settings_window::open(&app);
+}
+
+/// The popup's "Capture screen area" button: closes the popup, then the overlay starts on
+/// the popup's target app.
+#[tauri::command]
+pub fn capture_screen_area<R: Runtime>(
+    app: AppHandle<R>,
+    session_id: u64,
+) -> Result<(), &'static str> {
+    screen_capture_flow::start_from_popup(&app, session_id)
+}
+
+/// Saves the model picked in the popup (`None`: Auto): new popups start on it, also after a
+/// restart. No `settings:changed`: only the popup uses it, and it would redraw.
+#[tauri::command]
+pub fn model_pick_save<R: Runtime>(
+    app: AppHandle<R>,
+    model: Option<ModelPick>,
+) -> Result<(), &'static str> {
+    let unchanged = app
+        .state::<AppServices>()
+        .settings()
+        .is_some_and(|s| s.get().popup_model == model);
+    if unchanged {
+        return Ok(());
+    }
+    settings_admin::change_quietly(&app, |s| s.set_popup_model(model))
 }
 
 /// The popup's Quit button: same as the tray's Quit (a running paste still restores the

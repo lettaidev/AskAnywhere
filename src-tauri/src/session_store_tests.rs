@@ -115,6 +115,26 @@ fn password_managers_and_fields_never_start_a_request() {
 }
 
 #[test]
+fn a_screen_area_from_the_popup_keeps_its_target_unless_locked() {
+    let store = ready("Notepad.exe", selected("hi"));
+    assert_eq!(store.unlocked_target(1), Ok(Some(target("Notepad.exe"))));
+    assert_eq!(store.unlocked_target(2), Err("sessionClosed"));
+
+    let password = CaptureResult::Unsupported(UnsupportedReason::PasswordField);
+    assert_eq!(
+        ready("chrome.exe", password).unlocked_target(1),
+        Err("sessionLocked")
+    );
+
+    // Opened from the tray: no target, still allowed (the result is Copy only).
+    let store = SessionStore::default();
+    store.begin(1, None, app_rules::AppRule::UNKNOWN, Vec::new());
+    assert_eq!(store.unlocked_target(1), Err("sessionLocked"));
+    assert!(store.store_capture(1, CaptureResult::Empty, LIMIT));
+    assert_eq!(store.unlocked_target(1), Ok(None));
+}
+
+#[test]
 fn empty_selection_allows_prompts_but_not_commands() {
     let store = ready("Notepad.exe", CaptureResult::Empty);
     assert!(store.start_run(1, command("rewrite"), &options()).is_err());

@@ -154,6 +154,9 @@
       );
     };
     loadSettings();
+    // The first popup after start should already know the saved model (a command hotkey's
+    // Alt+N may come before `popup-shown` reloads it).
+    session.loadProvider(true).catch((e: unknown) => console.error("provider_status failed", e));
     const unlisteners = [
       ipc.onSettingsChanged(loadSettings),
       ipc.onPopupCapturing(({ seq }) => {
@@ -164,9 +167,12 @@
         session.focused = focused;
         if (focused) input?.focus();
         if (session.id === seq) void session.refresh();
-        void session.loadProvider().then(() => {
-          if (session.provider && !session.provider.configured) session.showSetup = true;
-        });
+        session.loadProvider(true).then(
+          () => {
+            if (session.provider && !session.provider.configured) session.showSetup = true;
+          },
+          (e: unknown) => console.error("provider_status failed", e),
+        );
         // Window activation is verified in Rust; the webview's own focus is checked here.
         reportFirstFrame(seq, () => document.hasFocus(), (hasFocus) => {
           if (!hasFocus) session.focused = false;
@@ -223,12 +229,25 @@
       {/if}
     </div>
     <div class="side">
+      {#if view && !view.locked && !session.showSetup}
+        <!-- A new screen area: the popup closes and the overlay starts (same target app). -->
+        <button
+          type="button"
+          class="icon-button"
+          title={t("popup.captureScreen")}
+          aria-label={t("popup.captureScreen")}
+          disabled={!promptEnabled}
+          onclick={() => session.captureScreenArea()}
+        >
+          <Icon name="scan" size={16} />
+        </button>
+      {/if}
       {#if session.provider?.model && !session.showSetup}
         {#if session.provider.choices.length > 1}
           <ModelPicker
             choices={session.provider.choices}
             defaultModel={session.provider.model}
-            bind:pick={session.pick}
+            bind:pick={() => session.pick, (pick) => session.choosePick(pick)}
             disabled={!promptEnabled}
             onpicked={() => input?.focus()}
           />
@@ -448,6 +467,14 @@
   .icon-button:hover {
     color: var(--fg);
     background: var(--surface);
+  }
+
+  /* After the hover rule, so a disabled button does not light up. */
+  .icon-button:disabled {
+    color: var(--fg-3);
+    cursor: default;
+    background: transparent;
+    opacity: 0.4;
   }
 
   .close:hover {

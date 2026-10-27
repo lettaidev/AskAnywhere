@@ -105,7 +105,7 @@ mod tests {
     use crate::builtin_commands::BUILTIN_COMMANDS;
     use crate::command_catalog::{self, CommandInput};
     use crate::providers::ApiFormat;
-    use crate::settings::{CommandModelRef, UiTheme};
+    use crate::settings::{CommandModelRef, ModelPick, UiTheme};
 
     fn provider(id: &str, base_url: &str) -> ProviderConfig {
         let mut provider = ProviderConfig::new(
@@ -188,6 +188,10 @@ mod tests {
         other.theme = UiTheme::Dark;
         other.hotkey = Some("Ctrl+Alt+K".into());
         other.screen_hotkey = Some("Ctrl+Alt+Shift+K".into());
+        other.popup_model = Some(ModelPick {
+            provider_id: "shared-id".into(),
+            model: "big".into(),
+        });
         other.set_ai_rules(Some("Be brief.".into())).unwrap();
         other
     }
@@ -203,6 +207,11 @@ mod tests {
     fn imported_providers_get_new_ids_so_no_saved_key_is_reused() {
         let mut current = Settings::default();
         current.upsert_provider(provider("shared-id", "https://api.example.com/v1"));
+        let mine = ModelPick {
+            provider_id: "shared-id".into(),
+            model: "m".into(),
+        };
+        current.set_popup_model(Some(mine.clone())).unwrap();
         let summary = merge(&mut current, parse(&export(&exported())).unwrap());
         // The built-ins (as listed in the file) and the custom command; the http:// provider
         // fails the checks.
@@ -239,6 +248,9 @@ mod tests {
         assert_eq!(current.ai_rules(), "Be brief.");
         assert_eq!(current.hotkey.as_deref(), Some("Ctrl+Alt+K"));
         assert_eq!(current.screen_hotkey.as_deref(), Some("Ctrl+Alt+Shift+K"));
+        // The file's popup model names its own provider id, here another local provider:
+        // never taken, the local pick stays.
+        assert_eq!(current.popup_model, Some(mine));
     }
 
     #[test]

@@ -38,3 +38,6 @@ incl. buffer, no hard deadline). macOS follows as a separate plan.
   an area, popup with thumbnail → Copy / Insert; needs a vision model; picture kept in memory
   only. Plan `plans/261026-1545-screen-area-capture/`: phases 1–4 done, phase 5 (verification)
   pending.
+- 2026-10-26 — Screen area: default hotkey Ctrl+Alt+S (old default moved, custom kept); popup
+  header "Capture screen area" button (keeps the target app); the popup's model pick is saved
+  and starts every new popup, also after a restart, until Auto is picked.

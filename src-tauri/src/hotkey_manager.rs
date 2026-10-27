@@ -36,13 +36,11 @@ pub fn main_hotkey() -> Shortcut {
     Shortcut::new(Some(Modifiers::CONTROL | Modifiers::ALT), Code::Space)
 }
 
-/// Default screen-area hotkey: the main one plus Shift (no AltGr letter needs it, unlike
-/// Ctrl+Alt+letter on Polish and similar layouts).
+/// Default screen-area hotkey: Ctrl+Alt+S ("S" for screen). On Polish and similar layouts
+/// Ctrl+Alt is AltGr, so AltGr+S cannot type its letter while this is registered; those
+/// users can pick another one in Settings.
 pub fn screen_hotkey() -> Shortcut {
-    Shortcut::new(
-        Some(Modifiers::CONTROL | Modifiers::ALT | Modifiers::SHIFT),
-        Code::Space,
-    )
+    Shortcut::new(Some(Modifiers::CONTROL | Modifiers::ALT), Code::KeyS)
 }
 
 /// Identifies one capture or paste run, so a run that finishes after being declared stuck
@@ -363,7 +361,9 @@ fn on_shortcut<R: Runtime>(app: &AppHandle<R>, shortcut: &Shortcut, event: Short
             tracing::info!("hotkey pressed while popup open: closing");
             // Never stuck: without a session (e.g. a failed show) the popup just hides.
             match app.state::<SessionStore>().current_id() {
-                Some(id) => popup_window::close_session(app, id, SessionEvent::Hotkey),
+                Some(id) => {
+                    popup_window::close_session(app, id, SessionEvent::Hotkey);
+                }
                 None => popup_window::hide(app),
             }
         }

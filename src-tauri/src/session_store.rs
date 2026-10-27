@@ -206,6 +206,20 @@ impl SessionStore {
         self.inner.lock().as_ref().map(|s| s.id)
     }
 
+    /// Session `id`'s target app (`Ok(None)`: it has none, e.g. opened from the tray), for a
+    /// screen area started from its popup. Refused when it is locked (nothing read yet, or
+    /// the app is off limits).
+    pub fn unlocked_target(&self, id: u64) -> Result<Option<TargetWindow>, &'static str> {
+        self.with(id, |s| {
+            if s.locked() {
+                Err("sessionLocked")
+            } else {
+                Ok(s.target.clone())
+            }
+        })
+        .unwrap_or(Err("sessionClosed"))
+    }
+
     /// Hotkey, Close, Stop, Blur for session `id`. `None` if `id` is not the open session.
     pub fn event(&self, id: u64, event: SessionEvent, close_on_blur: bool) -> Option<Effect> {
         self.with(id, |s| {

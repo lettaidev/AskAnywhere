@@ -57,11 +57,41 @@ pub struct CommandModelRef {
 }
 
 /// The model picked in the popup for its requests (overrides every other choice).
-#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ModelPick {
     pub provider_id: String,
     pub model: String,
+}
+
+/// A saved [`ModelPick`] in `settings.json`: snake_case keys like the rest of the file (the
+/// popup sends and receives camelCase).
+pub(crate) mod stored_pick {
+    use serde::{Deserialize, Deserializer, Serialize, Serializer};
+
+    use super::ModelPick;
+
+    #[derive(Serialize, Deserialize)]
+    struct Stored {
+        provider_id: String,
+        model: String,
+    }
+
+    pub fn serialize<S: Serializer>(pick: &Option<ModelPick>, out: S) -> Result<S::Ok, S::Error> {
+        let stored = pick.as_ref().map(|p| Stored {
+            provider_id: p.provider_id.clone(),
+            model: p.model.clone(),
+        });
+        stored.serialize(out)
+    }
+
+    pub fn deserialize<'de, D: Deserializer<'de>>(input: D) -> Result<Option<ModelPick>, D::Error> {
+        let stored = Option::<Stored>::deserialize(input)?;
+        Ok(stored.map(|s| ModelPick {
+            provider_id: s.provider_id,
+            model: s.model,
+        }))
+    }
 }
 
 fn streaming_default() -> bool {

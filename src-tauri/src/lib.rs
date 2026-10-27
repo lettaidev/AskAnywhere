@@ -147,7 +147,9 @@ fn configure<R: Runtime>(builder: tauri::Builder<R>, process_start: Instant) -> 
                     (tauri::WindowEvent::CloseRequested { api, .. }, id) => {
                         api.prevent_close();
                         match id {
-                            Some(id) => popup_window::close_session(app, id, SessionEvent::Close),
+                            Some(id) => {
+                                popup_window::close_session(app, id, SessionEvent::Close);
+                            }
                             None => popup_window::hide(app),
                         }
                     }
@@ -177,6 +179,8 @@ fn configure<R: Runtime>(builder: tauri::Builder<R>, process_start: Instant) -> 
             session_commands::provider_status,
             session_commands::open_settings,
             session_commands::quit_app,
+            session_commands::capture_screen_area,
+            session_commands::model_pick_save,
             provider_commands::providers_list,
             provider_commands::provider_upsert,
             provider_commands::provider_delete,

@@ -31,8 +31,12 @@ pub struct Settings {
     pub ai_rules: Option<String>,
     /// Main hotkey ("Ctrl+Alt+Space"); `None`: the default.
     pub hotkey: Option<String>,
-    /// Screen-area hotkey ("Ctrl+Alt+Shift+Space"); `None`: the default.
+    /// Screen-area hotkey ("Ctrl+Alt+S"); `None`: the default.
     pub screen_hotkey: Option<String>,
+    /// The model last picked in the popup; every new popup starts on it (`None`: Auto). Not
+    /// imported: provider ids change on import.
+    #[serde(with = "super::provider_config::stored_pick")]
+    pub popup_model: Option<ModelPick>,
     pub language: UiLanguage,
     pub theme: UiTheme,
     /// Longest selection sent to the AI, in characters (longer ones are cut).
@@ -79,6 +83,7 @@ impl Default for Settings {
             ai_rules: None,
             hotkey: None,
             screen_hotkey: None,
+            popup_model: None,
             language: UiLanguage::System,
             theme: UiTheme::System,
             max_input_chars: DEFAULT_MAX_INPUT_CHARS,
@@ -219,11 +224,38 @@ impl Settings {
         let Some(pick) = pick else {
             return Ok(self.resolve(command));
         };
-        let provider = self
-            .provider(&pick.provider_id)
-            .filter(|p| p.has_model(&pick.model))
-            .ok_or("modelUnavailable")?;
+        let provider = self.listing(pick).ok_or("modelUnavailable")?;
         Ok(Some((provider, pick.model.as_str())))
+    }
+
+    /// The provider of `pick` while it still lists the picked model.
+    fn listing(&self, pick: &ModelPick) -> Option<&ProviderConfig> {
+        self.provider(&pick.provider_id)
+            .filter(|p| p.has_model(&pick.model))
+    }
+
+    /// The saved popup pick while its provider still lists its model.
+    pub fn saved_pick(&self) -> Option<&ModelPick> {
+        self.popup_model
+            .as_ref()
+            .filter(|pick| self.listing(pick).is_some())
+    }
+
+    /// Saves the popup's pick (`None`: Auto). Refused when no provider lists its model.
+    pub fn set_popup_model(&mut self, pick: Option<ModelPick>) -> Result<(), &'static str> {
+        if pick.as_ref().is_some_and(|p| self.listing(p).is_none()) {
+            return Err("modelUnavailable");
+        }
+        self.popup_model = pick;
+        Ok(())
+    }
+
+    /// Forgets the saved popup pick once its provider or model is gone, so it never comes
+    /// back when a model of the same name is added later.
+    fn drop_stale_pick(&mut self) {
+        if self.saved_pick().is_none() {
+            self.popup_model = None;
+        }
     }
 
     /// Adds `config`, or replaces the provider with its id. The first provider becomes the
@@ -246,6 +278,7 @@ impl Settings {
             Some(existing) => *existing = config,
             None => self.providers.push(config),
         }
+        self.drop_stale_pick();
     }
 
     /// Removes provider `id` and every command choice that names it.
@@ -257,6 +290,7 @@ impl Settings {
         if self.default_provider.as_deref() == Some(id) {
             self.default_provider = self.providers.first().map(|p| p.id.clone());
         }
+        self.drop_stale_pick();
         Some(removed)
     }
 }
@@ -288,6 +322,8 @@ mod tests {
         assert!(settings.close_on_blur);
         // Files from before the screen-area hotkey load with the default one.
         assert!(settings.screen_hotkey.is_none());
+        // ... and with no saved popup model (Auto).
+        assert!(settings.popup_model.is_none());
         let saved = serde_json::to_value(&settings).unwrap();
         assert!(saved.get("provider").is_none());
     }
@@ -402,6 +438,63 @@ mod tests {
             used(&settings, None, Some(&pick("gone", "big"))),
             Err("modelUnavailable")
         );
+    }
+
+    #[test]
+    fn the_saved_pick_is_dropped_with_its_model_or_provider() {
+        let mut settings = Settings::default();
+        let mut a = provider("a", "flash");
+        a.models.push("pro".into());
+        settings.upsert_provider(a.clone());
+        settings.upsert_provider(provider("b", "model-b"));
+        let pick = |provider: &str, model: &str| ModelPick {
+            provider_id: provider.into(),
+            model: model.into(),
+        };
+        assert_eq!(
+            settings.set_popup_model(Some(pick("a", "big"))),
+            Err("modelUnavailable")
+        );
+        assert_eq!(settings.popup_model, None);
+        settings.set_popup_model(Some(pick("a", "pro"))).unwrap();
+        assert_eq!(settings.saved_pick(), Some(&pick("a", "pro")));
+        // Another provider changing keeps it; its own model going drops it for good.
+        settings.upsert_provider(provider("b", "model-b2"));
+        assert_eq!(settings.saved_pick(), Some(&pick("a", "pro")));
+        settings.upsert_provider(provider("a", "flash"));
+        assert_eq!(settings.popup_model, None);
+        settings.upsert_provider(a);
+        assert_eq!(settings.saved_pick(), None);
+
+        settings.popup_model = Some(pick("b", "model-b2"));
+        settings.remove_provider("a");
+        assert!(settings.saved_pick().is_some());
+        settings.remove_provider("b");
+        assert_eq!(settings.popup_model, None);
+        // Auto is always accepted.
+        assert_eq!(settings.set_popup_model(None), Ok(()));
+
+        // A file edited by hand: never used, though still stored.
+        settings.popup_model = Some(pick("gone", "x"));
+        assert_eq!(settings.saved_pick(), None);
+    }
+
+    #[test]
+    fn the_saved_pick_is_stored_with_the_file_s_own_key_style() {
+        let settings = Settings {
+            popup_model: Some(ModelPick {
+                provider_id: "a".into(),
+                model: "pro".into(),
+            }),
+            ..Settings::default()
+        };
+        let json = serde_json::to_value(&settings).unwrap();
+        assert_eq!(
+            json["popup_model"],
+            serde_json::json!({"provider_id": "a", "model": "pro"})
+        );
+        let back: Settings = serde_json::from_value(json).unwrap();
+        assert_eq!(back.popup_model, settings.popup_model);
     }
 
     #[test]

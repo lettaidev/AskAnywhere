@@ -97,6 +97,8 @@ export interface ProviderStatus {
   model: string | null;
   /** Every model of every provider, in Settings order. */
   choices: ModelChoice[];
+  /** The model last picked in the popup, while still listed: new popups start on it. */
+  savedPick: ModelPick;
   /** Settings file unusable until reset in the settings window. */
   readOnly: boolean;
 }
@@ -121,6 +123,11 @@ export const providerStatus = () => invoke<ProviderStatus>("provider_status");
 /** Closes the popup and opens the settings window (provider setup). */
 export const openSettings = () => invoke<void>("open_settings");
 export const quitApp = () => invoke<void>("quit_app");
+/** Closes the popup and starts the screen-area overlay on the popup's target app. */
+export const captureScreenArea = (sessionId: number) =>
+  invoke<void>("capture_screen_area", { sessionId });
+/** Saves the popup's model pick (null: Auto) for the next popups. */
+export const modelPickSave = (model: ModelPick) => invoke<void>("model_pick_save", { model });
 
 function on<T>(event: string, handler: (payload: T) => void): Promise<UnlistenFn> {
   return listen<T>(event, (e) => handler(e.payload));
