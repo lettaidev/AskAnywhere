@@ -101,12 +101,14 @@ impl AppRuleOverride {
         *self == Self::default()
     }
 
-    /// Would loosen a safety rule of `preset`: unblock a blocked app or make a terminal
-    /// something else. Imported files may not do that.
-    pub fn relaxes(&self, preset: AppRule) -> bool {
-        let unblocks = preset.blocked && self.blocked == Some(false);
-        let unterminals = preset.risk_class == RiskClass::Terminal
-            && self.risk_class.is_some_and(|r| r != RiskClass::Terminal);
+    /// Replacing the app's rule `current` (the user's own changes on `preset`, or `preset`)
+    /// with these changes on `preset` would loosen a safety rule: unblock a blocked app or
+    /// make a terminal something else. Imported files may not do that.
+    pub fn relaxes(&self, current: AppRule, preset: AppRule) -> bool {
+        let new = self.apply(preset);
+        let unblocks = current.blocked && !new.blocked;
+        let unterminals =
+            current.risk_class == RiskClass::Terminal && new.risk_class != RiskClass::Terminal;
         unblocks || unterminals
     }
 

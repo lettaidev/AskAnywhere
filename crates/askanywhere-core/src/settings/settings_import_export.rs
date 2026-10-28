@@ -93,12 +93,21 @@ pub fn merge(current: &mut Settings, imported: Settings) -> ImportSummary {
     current.share_app_name = imported.share_app_name;
     // A file may make capture more private, never less.
     current.capture_uia_only |= imported.capture_uia_only;
-    // Checked when the file was parsed (`upgrade`); a file may not unblock a password
-    // manager or turn a terminal into an app that gets keys.
-    let safe = imported
+    // Checked when the file was parsed (`upgrade`); a file may not unblock an app (a password
+    // manager, or one the user blocked) or turn a terminal into an app that gets keys. An
+    // imported rule replaces the local one, so it is checked against that.
+    let safe: Vec<_> = imported
         .app_rules
         .into_iter()
-        .filter(|(exe, own)| !own.relaxes(crate::app_rules::preset_rule(exe)));
+        .filter(|(exe, own)| {
+            let preset = crate::app_rules::preset_rule(exe);
+            let now = current
+                .app_rules
+                .get(exe)
+                .map_or(preset, |local| local.apply(preset));
+            !own.relaxes(now, preset)
+        })
+        .collect();
     current.app_rules.extend(safe);
     current.clean_app_rules();
     summary
@@ -163,6 +172,39 @@ mod tests {
         lax.capture_uia_only = false;
         merge(&mut current, parse(&export(&lax)).unwrap());
         assert!(current.capture_uia_only);
+    }
+
+    #[test]
+    fn an_import_never_drops_the_users_own_block_or_terminal_rule() {
+        use crate::app_rules::{AppRuleOverride, NewlineKey, RiskClass};
+        let enter = AppRuleOverride {
+            newline_key: Some(NewlineKey::Enter),
+            ..AppRuleOverride::default()
+        };
+        let blocked = AppRuleOverride {
+            blocked: Some(true),
+            ..AppRuleOverride::default()
+        };
+        let terminal = AppRuleOverride {
+            risk_class: Some(RiskClass::Terminal),
+            ..AppRuleOverride::default()
+        };
+        let mut current = Settings::default();
+        current
+            .app_rules
+            .insert("mybank.exe".into(), blocked.clone());
+        current
+            .app_rules
+            .insert("myshell.exe".into(), terminal.clone());
+        let mut other = Settings::default();
+        for exe in ["mybank.exe", "myshell.exe", "zalo.exe"] {
+            other.app_rules.insert(exe.into(), enter.clone());
+        }
+
+        merge(&mut current, parse(&export(&other)).unwrap());
+        assert_eq!(current.app_rules["mybank.exe"], blocked);
+        assert_eq!(current.app_rules["myshell.exe"], terminal);
+        assert_eq!(current.app_rules["zalo.exe"], enter);
     }
 
     fn custom(name: &str) -> CommandInput {
