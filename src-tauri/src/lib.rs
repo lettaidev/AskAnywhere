@@ -317,8 +317,21 @@ pub fn run() {
             }
             Ok(())
         })
-        .run(tauri::generate_context!())
-        .expect("failed to run AskAnywhere");
+        .build(tauri::generate_context!())
+        .expect("failed to run AskAnywhere")
+        .run(|_app, event| {
+            askanywhere_platform::ffi_guard!((), {
+                // The popup is the only window: while its replacement is built there is none,
+                // and Tauri would end the app. Quit (`code: Some`) is never held back.
+                if let tauri::RunEvent::ExitRequested {
+                    code: None, api, ..
+                } = event
+                    && popup_recovery::rebuilding()
+                {
+                    api.prevent_exit();
+                }
+            })
+        });
 }
 
 #[cfg(test)]

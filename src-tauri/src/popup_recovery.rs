@@ -14,9 +14,16 @@ use crate::popup_window::{self, POPUP_LABEL};
 static UI_READY: AtomicBool = AtomicBool::new(false);
 /// The old popup window was destroyed for a rebuild; build the new one on `Destroyed`.
 static REBUILD_PENDING: AtomicBool = AtomicBool::new(false);
+/// The replacement popup is being built: the app has no window meanwhile.
+static REBUILDING: AtomicBool = AtomicBool::new(false);
 
 pub fn ui_ready() -> bool {
     UI_READY.load(Ordering::Acquire)
+}
+
+/// A popup rebuild is running: the app must not exit for having no window.
+pub fn rebuilding() -> bool {
+    REBUILDING.load(Ordering::Acquire)
 }
 
 /// The popup page finished loading (startup, reload or rebuild).
@@ -78,11 +85,23 @@ fn recover<R: Runtime>(app: &AppHandle<R>, browser_gone: bool) {
     }
 }
 
-/// The popup window was destroyed: build the replacement if a rebuild is pending.
+/// The popup window was destroyed: build the replacement if a rebuild is pending. This runs
+/// in a window event on the main thread, where building a webview deadlocks on Windows, so
+/// the build runs on a worker.
 pub fn on_destroyed<R: Runtime>(app: &AppHandle<R>) {
     if !REBUILD_PENDING.swap(false, Ordering::AcqRel) {
         return;
     }
+    // Set before this window event returns: Tauri asks to exit right after it (no window).
+    REBUILDING.store(true, Ordering::Release);
+    let app = app.clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        rebuild(&app);
+        REBUILDING.store(false, Ordering::Release);
+    });
+}
+
+fn rebuild<R: Runtime>(app: &AppHandle<R>) {
     let config = app
         .config()
         .app
@@ -94,12 +113,20 @@ pub fn on_destroyed<R: Runtime>(app: &AppHandle<R>) {
         tracing::error!("popup window config missing; popup not rebuilt");
         return;
     };
-    match WebviewWindowBuilder::from_config(app, &config).and_then(|b| b.build()) {
-        Ok(_) => {
-            popup_window::init(app);
-            watch(app);
+    if let Err(e) = WebviewWindowBuilder::from_config(app, &config).and_then(|b| b.build()) {
+        tracing::error!(error = %e, "popup window not rebuilt");
+        return;
+    }
+    // Frame and webview setup touch the window: back on the main thread that owns it.
+    let main_app = app.clone();
+    let posted = app.run_on_main_thread(move || {
+        askanywhere_platform::ffi_guard!((), {
+            popup_window::init(&main_app);
+            watch(&main_app);
             tracing::info!("popup window rebuilt");
-        }
-        Err(e) => tracing::error!(error = %e, "popup window not rebuilt"),
+        })
+    });
+    if let Err(e) = posted {
+        tracing::error!(error = %e, "rebuilt popup window not set up");
     }
 }
