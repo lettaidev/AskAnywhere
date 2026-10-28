@@ -176,4 +176,3 @@ Resolved without asking: corporate proxy → reqwest default (static system prox
 - Decision deltas checked: 5 (releases repo, signing deferred, OS floor 1809, proxy scope, effort 8→9d / total 55d)
 - Reconciled stale references: 0 remaining (scan: old Win10 22H2-only floor, signing procurement wording, generic GitHub Releases endpoint, 54/45-day totals, proxy/license open questions)
 - Unresolved contradictions: 0
-
