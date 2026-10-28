@@ -120,6 +120,17 @@ impl ClipboardOwner {
         clipboard_snapshot::restore(snapshot, self.hwnd(), still_ours)
     }
 
+    /// [`Self::restore`], unless a capture or paste saved the clipboard since `takes` (see
+    /// [`clipboard_snapshot::restore_unless_taken_since`]).
+    pub fn restore_unless_taken_since(
+        &self,
+        takes: u64,
+        snapshot: &ClipboardSnapshot,
+        still_ours: impl FnOnce() -> bool,
+    ) -> bool {
+        clipboard_snapshot::restore_unless_taken_since(takes, snapshot, self.hwnd(), still_ours)
+    }
+
     /// Restores `snapshot` over our own offered payload, unless someone copied since.
     pub fn restore_over_payload(&self, snapshot: &ClipboardSnapshot) -> bool {
         let hwnd = self.hwnd();

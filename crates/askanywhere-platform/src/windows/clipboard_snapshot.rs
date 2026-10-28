@@ -9,6 +9,7 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::mpsc;
 use std::time::{Duration, Instant};
 
+use parking_lot::Mutex;
 use windows::Win32::Foundation::HWND;
 use windows::Win32::System::DataExchange::{EmptyClipboard, EnumClipboardFormats};
 use windows::Win32::UI::WindowsAndMessaging::IsHungAppWindow;
@@ -62,9 +63,33 @@ impl ClipboardSnapshot {
     }
 }
 
+/// Number of [`take`]s so far (one per capture or paste). Held while saving and by
+/// [`restore_unless_taken_since`], so a late restore never runs during or after a newer
+/// save.
+static TAKES: Mutex<u64> = Mutex::new(0);
+
 /// Saves all whitelisted formats.
 pub fn take() -> Result<ClipboardSnapshot, SnapshotError> {
+    let mut takes = TAKES.lock();
+    *takes += 1;
     read(access::is_whitelisted, SNAPSHOT_DEADLINE)
+}
+
+/// Number of [`take`]s so far, for [`restore_unless_taken_since`].
+pub fn takes() -> u64 {
+    *TAKES.lock()
+}
+
+/// [`restore`], unless a capture or paste saved the clipboard since `takes` was read: that
+/// operation now looks after the clipboard. `true` when skipped.
+pub fn restore_unless_taken_since(
+    takes: u64,
+    snapshot: &ClipboardSnapshot,
+    owner: HWND,
+    still_ours: impl FnOnce() -> bool,
+) -> bool {
+    let now = TAKES.lock();
+    *now != takes || restore(snapshot, owner, still_ours)
 }
 
 /// Reads the formats accepted by `wanted` on a worker, within `deadline`. After a timeout
@@ -157,4 +182,21 @@ pub fn restore(
     }
     access::write_exclusion_tags();
     ok
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_late_restore_leaves_the_clipboard_alone_after_a_newer_save() {
+        let stale = takes().wrapping_sub(1);
+        let restored = restore_unless_taken_since(
+            stale,
+            &ClipboardSnapshot::default(),
+            HWND::default(),
+            || panic!("the clipboard must not be opened"),
+        );
+        assert!(restored, "skipped counts as done");
+    }
 }

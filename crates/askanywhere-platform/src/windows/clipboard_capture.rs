@@ -4,7 +4,8 @@
 //! Rules that keep the user's clipboard safe:
 //! - no snapshot, no Ctrl+C (`ClipboardUnsafe`);
 //! - the clipboard did not change → nothing was copied, nothing to restore (this also keeps
-//!   Excel's "marching ants" copy mode);
+//!   Excel's "marching ants" copy mode); a copy by the target that lands up to 2 s later
+//!   is still undone, unless a newer capture or paste saved the clipboard first;
 //! - it changed but clearly by another app → `Empty`, and we leave that app's data alone;
 //! - restore only while the copy is still the target's (checked with the clipboard open;
 //!   the user cannot copy in the meantime: the key guard swallows their keys).
@@ -21,12 +22,15 @@ use windows::Win32::UI::Input::KeyboardAndMouse::{VK_CONTROL, VK_SHIFT};
 use crate::capture::{CaptureMethod, CaptureResult, UnsupportedReason};
 use crate::target_window::TargetWindow;
 use crate::windows::clipboard_access::{self as access, UNICODE_TEXT};
+use crate::windows::clipboard_owner_window::ClipboardOwner;
 use crate::windows::clipboard_snapshot::ClipboardSnapshot;
 use crate::windows::target_window_info::{belongs_to_target, window_pid};
 use crate::windows::{clipboard_owner_window, clipboard_snapshot, keyboard_input, wait_until};
 
 const MODIFIER_RELEASE_WAIT: Duration = Duration::from_millis(300);
 const COPY_WAIT: Duration = Duration::from_millis(400);
+/// How long a copy that missed [`COPY_WAIT`] is still undone (see [`restore_late_copy`]).
+const LATE_COPY_WATCH: Duration = Duration::from_secs(2);
 /// The snapshot is already safe, so the copied text may take longer to render (Excel).
 const TEXT_READ_DEADLINE: Duration = Duration::from_millis(1000);
 
@@ -62,6 +66,7 @@ pub fn capture(target: &TargetWindow, ctrl_shift: bool) -> CaptureResult {
         return CaptureResult::Empty;
     }
     if !wait_until(COPY_WAIT, || access::sequence() != before) {
+        restore_late_copy(owner, snapshot, target.clone(), before);
         return CaptureResult::Empty;
     }
     if !copied_by_target(target) {
@@ -97,6 +102,35 @@ pub fn capture(target: &TargetWindow, ctrl_shift: bool) -> CaptureResult {
             method: CaptureMethod::Clipboard,
         },
         _ => CaptureResult::Empty,
+    }
+}
+
+/// Nothing was copied within [`COPY_WAIT`], but the target may still answer our Ctrl+C
+/// (remote desktop and VM clients sync the copy back late; busy apps): if its copy lands
+/// within [`LATE_COPY_WATCH`], the user's clipboard is put back. A capture or paste started
+/// meanwhile has saved the clipboard itself, so the watch then leaves it alone.
+fn restore_late_copy(
+    owner: &'static ClipboardOwner,
+    snapshot: ClipboardSnapshot,
+    target: TargetWindow,
+    before: u32,
+) {
+    // No other capture or paste runs before this one returns (the caller holds the work).
+    let takes = clipboard_snapshot::takes();
+    let spawned = std::thread::Builder::new()
+        .name("clipboard-late-copy".into())
+        .spawn(move || {
+            if !wait_until(LATE_COPY_WATCH, || access::sequence() != before) {
+                return;
+            }
+            if owner.restore_unless_taken_since(takes, &snapshot, || copied_by_target(&target)) {
+                tracing::info!("late copy checked after capture");
+            } else {
+                tracing::warn!("clipboard could not be restored after a late copy");
+            }
+        });
+    if spawned.is_err() {
+        tracing::warn!("late copy watch not started");
     }
 }
 
