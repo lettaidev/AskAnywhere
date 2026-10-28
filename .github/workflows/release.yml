@@ -56,16 +56,22 @@ jobs:
       - name: Install JS dependencies
         run: pnpm install --frozen-lockfile --ignore-scripts
 
-      - name: UI checks
-        run: |
-          pnpm -C ui check
-          pnpm -C ui test
+      # One command per step: a Windows `run:` step fails only on its last command's exit
+      # code (pwsh ignores a native command's failure), so a second command would hide it.
+      - name: UI typecheck
+        run: pnpm -C ui check
 
-      - name: Rust checks
-        run: |
-          cargo fmt --all --check
-          cargo clippy --workspace --all-targets --locked -- -D warnings
-          cargo test --workspace --locked
+      - name: UI tests
+        run: pnpm -C ui test
+
+      - name: Rust format
+        run: cargo fmt --all --check
+
+      - name: Clippy
+        run: cargo clippy --workspace --all-targets --locked -- -D warnings
+
+      - name: Rust tests
+        run: cargo test --workspace --locked
 
       - name: Unsigned build
         run: pnpm tauri build -- --locked
@@ -96,6 +102,7 @@ jobs:
       - name: Third-party notices (no secrets)
         run: |
           cargo install cargo-about --locked --features cli --version $env:CARGO_ABOUT_VERSION
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           node tools/third-party-notices.mjs
 
       # Every build script, proc-macro and the UI build run here, without any secret.
