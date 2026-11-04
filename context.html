@@ -1,0 +1,234 @@
+<html lang="en"><head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>AI Desktop Assistant</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://unpkg.com/lucide@latest"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600&amp;display=swap" rel="stylesheet">
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    fontFamily: {
+                        sans: ['Inter', 'sans-serif'],
+                    },
+                    colors: {
+                        background: '#0a0a0a',
+                        surface: '#121212',
+                        highlight: '#27272a',
+                    },
+                    animation: {
+                        'fade-in': 'fadeIn 0.2s ease-out forwards',
+                        'slide-up': 'slideUp 0.3s ease-out forwards',
+                    },
+                    keyframes: {
+                        fadeIn: {
+                            '0%': { opacity: '0' },
+                            '100%': { opacity: '1' },
+                        },
+                        slideUp: {
+                            '0%': { transform: 'translateY(10px)', opacity: '0' },
+                            '100%': { transform: 'translateY(0)', opacity: '1' },
+                        }
+                    }
+                }
+            }
+        }
+    </script>
+<link id="all-fonts-link-font-geist" rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@300;400;500;600;700&amp;display=swap"><style id="all-fonts-style-font-geist">.font-geist { font-family: 'Geist', sans-serif !important; }</style><link id="all-fonts-link-font-roboto" rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Roboto:wght@300;400;500;600;700&amp;display=swap"><style id="all-fonts-style-font-roboto">.font-roboto { font-family: 'Roboto', sans-serif !important; }</style><link id="all-fonts-link-font-montserrat" rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Montserrat:wght@300;400;500;600;700&amp;display=swap"><style id="all-fonts-style-font-montserrat">.font-montserrat { font-family: 'Montserrat', sans-serif !important; }</style><link id="all-fonts-link-font-poppins" rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Poppins:wght@300;400;500;600;700&amp;display=swap"><style id="all-fonts-style-font-poppins">.font-poppins { font-family: 'Poppins', sans-serif !important; }</style><link id="all-fonts-link-font-playfair" rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Playfair+Display:wght@400;500;600;700;900&amp;display=swap"><style id="all-fonts-style-font-playfair">.font-playfair { font-family: 'Playfair Display', serif !important; }</style><link id="all-fonts-link-font-instrument-serif" rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Instrument+Serif:wght@400;500;600;700&amp;display=swap"><style id="all-fonts-style-font-instrument-serif">.font-instrument-serif { font-family: 'Instrument Serif', serif !important; }</style><link id="all-fonts-link-font-merriweather" rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Merriweather:wght@300;400;700;900&amp;display=swap"><style id="all-fonts-style-font-merriweather">.font-merriweather { font-family: 'Merriweather', serif !important; }</style><link id="all-fonts-link-font-bricolage" rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:wght@300;400;500;600;700&amp;display=swap"><style id="all-fonts-style-font-bricolage">.font-bricolage { font-family: 'Bricolage Grotesque', sans-serif !important; }</style><link id="all-fonts-link-font-jakarta" rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@300;400;500;600;700;800&amp;display=swap"><style id="all-fonts-style-font-jakarta">.font-jakarta { font-family: 'Plus Jakarta Sans', sans-serif !important; }</style><link id="all-fonts-link-font-manrope" rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Manrope:wght@300;400;500;600;700;800&amp;display=swap"><style id="all-fonts-style-font-manrope">.font-manrope { font-family: 'Manrope', sans-serif !important; }</style><link id="all-fonts-link-font-space-grotesk" rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@300;400;500;600;700&amp;display=swap"><style id="all-fonts-style-font-space-grotesk">.font-space-grotesk { font-family: 'Space Grotesk', sans-serif !important; }</style><link id="all-fonts-link-font-work-sans" rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Work+Sans:wght@300;400;500;600;700;800&amp;display=swap"><style id="all-fonts-style-font-work-sans">.font-work-sans { font-family: 'Work Sans', sans-serif !important; }</style><link id="all-fonts-link-font-pt-serif" rel="stylesheet" href="https://fonts.googleapis.com/css2?family=PT+Serif:wght@400;700&amp;display=swap"><style id="all-fonts-style-font-pt-serif">.font-pt-serif { font-family: 'PT Serif', serif !important; }</style><link id="all-fonts-link-font-geist-mono" rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist+Mono:wght@300;400;500;600;700&amp;display=swap"><style id="all-fonts-style-font-geist-mono">.font-geist-mono { font-family: 'Geist Mono', monospace !important; }</style><link id="all-fonts-link-font-space-mono" rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Space+Mono:wght@400;700&amp;display=swap"><style id="all-fonts-style-font-space-mono">.font-space-mono { font-family: 'Space Mono', monospace !important; }</style><link id="all-fonts-link-font-quicksand" rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Quicksand:wght@300;400;500;600;700&amp;display=swap"><style id="all-fonts-style-font-quicksand">.font-quicksand { font-family: 'Quicksand', sans-serif !important; }</style><link id="all-fonts-link-font-nunito" rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Nunito:wght@300;400;500;600;700;800&amp;display=swap"><style id="all-fonts-style-font-nunito">.font-nunito { font-family: 'Nunito', sans-serif !important; }</style><link id="all-fonts-link-font-newsreader" rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Newsreader:opsz,wght@6..72,400..800&amp;display=swap"><style id="all-fonts-style-font-newsreader">.font-newsreader { font-family: 'Newsreader', serif !important; }</style><link id="all-fonts-link-font-google-sans-flex" rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Google+Sans+Flex:wght@400;500;600;700&amp;display=swap"><style id="all-fonts-style-font-google-sans-flex">.font-google-sans-flex { font-family: 'Google Sans Flex', sans-serif !important; }</style><link id="all-fonts-link-font-oswald" rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Oswald:wght@300;400;500;600;700&amp;display=swap"><style id="all-fonts-style-font-oswald">.font-oswald { font-family: 'Oswald', sans-serif !important; }</style><link id="all-fonts-link-font-dm-sans" rel="stylesheet" href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@300;400;500;600;700&amp;display=swap"><style id="all-fonts-style-font-dm-sans">.font-dm-sans { font-family: 'DM Sans', sans-serif !important; }</style><link id="all-fonts-link-font-cormorant" rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@300;400;500;600;700&amp;display=swap"><style id="all-fonts-style-font-cormorant">.font-cormorant { font-family: 'Cormorant Garamond', serif !important; }</style></head>
+<body class="bg-background text-zinc-400 font-sans antialiased h-screen w-screen overflow-hidden selection:bg-indigo-500/20 selection:text-indigo-200 flex flex-col items-center justify-center relative bg-[url('https://images.unsplash.com/photo-1618005182384-a83a8bd57fbe?q=80&amp;w=2564&amp;auto=format&amp;fit=crop')] bg-cover bg-center">
+
+    <!-- Overlay/Backdrop (Simulating desktop focus loss) -->
+    <div class="absolute inset-0 bg-black/40 backdrop-blur-sm z-0"></div>
+
+    <!-- MAIN APP CONTAINER: The Mini Taskbar / Spotlight UI -->
+    <!-- This floats in the center/top-center of the screen -->
+    <div class="relative z-10 w-full max-w-2xl flex flex-col shadow-2xl animate-slide-up">
+        
+        <!-- Glow Effect behind the main bar -->
+        <div class="absolute -inset-0.5 bg-gradient-to-r from-indigo-500/20 via-purple-500/20 to-pink-500/20 rounded-2xl blur opacity-75"></div>
+
+        <!-- Main Window -->
+        <div class="bg-zinc-900/95 backdrop-blur-xl border border-white/10 rounded-xl overflow-hidden shadow-inner ring-1 ring-white/5 flex flex-col">
+
+            <!-- INPUT AREA (Flow A & B Entry Point) -->
+            <div class="relative flex items-center px-4 py-4 border-b border-white/5">
+                <!-- AI Icon -->
+                <div class="flex-shrink-0 text-indigo-400 mr-4">
+                    <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" data-lucide="sparkles" class="lucide lucide-sparkles w-6 h-6"><path d="M11.017 2.814a1 1 0 0 1 1.966 0l1.051 5.558a2 2 0 0 0 1.594 1.594l5.558 1.051a1 1 0 0 1 0 1.966l-5.558 1.051a2 2 0 0 0-1.594 1.594l-1.051 5.558a1 1 0 0 1-1.966 0l-1.051-5.558a2 2 0 0 0-1.594-1.594l-5.558-1.051a1 1 0 0 1 0-1.966l5.558-1.051a2 2 0 0 0 1.594-1.594z"></path><path d="M20 2v4"></path><path d="M22 4h-4"></path><circle cx="4" cy="20" r="2"></circle></svg>
+                </div>
+
+                <!-- Input Field -->
+                <div class="flex-grow flex flex-col justify-center">
+                    <!-- Context Indicator (Simulating Flow B: Selected Text) -->
+                    <div class="flex items-center gap-2 mb-1.5">
+                        <span class="text-[10px] uppercase font-medium text-zinc-500 tracking-wider bg-white/5 border-white/5 border rounded pt-0.5 pr-1.5 pb-0.5 pl-1.5">Context</span>
+                        <span class="text-xs text-zinc-400 truncate max-w-[200px] flex items-center gap-1">
+                            <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" data-lucide="file-text" class="lucide lucide-file-text w-3 h-3"><path d="M6 22a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h8a2.4 2.4 0 0 1 1.704.706l3.588 3.588A2.4 2.4 0 0 1 20 8v12a2 2 0 0 1-2 2z"></path><path d="M14 2v5a1 1 0 0 0 1 1h5"></path><path d="M10 9H8"></path><path d="M16 13H8"></path><path d="M16 17H8"></path></svg>
+                            index.tsx (Lines 42-58)
+                        </span>
+                        <span class="text-xs text-zinc-600">•</span>
+                        <span class="text-xs text-indigo-400 cursor-pointer hover:text-indigo-300 transition-colors">VS Code</span>
+                    </div>
+                    
+                    <input type="text" class="bg-transparent w-full text-lg text-zinc-100 placeholder-zinc-500 focus:outline-none font-normal leading-tight" placeholder="Ask anything or choose a mode..." value="Explain why this useEffect is causing an infinite loop" autofocus="">
+                </div>
+
+                <!-- Right Actions -->
+                <div class="flex items-center gap-3 ml-2">
+                    <button class="text-zinc-500 hover:text-zinc-300 transition-colors" title="Attach">
+                        <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" data-lucide="paperclip" class="lucide lucide-paperclip w-5 h-5"><path d="m16 6-8.414 8.586a2 2 0 0 0 2.829 2.829l8.414-8.586a4 4 0 1 0-5.657-5.657l-8.379 8.551a6 6 0 1 0 8.485 8.485l8.379-8.551"></path></svg>
+                    </button>
+                    <!-- Model Selector -->
+                    <button class="flex items-center gap-1.5 text-xs font-medium text-zinc-400 bg-white/5 hover:bg-white/10 px-2 py-1.5 rounded-md transition-all border border-white/5">
+                        <span>GPT-4o</span>
+                        <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" data-lucide="chevron-down" class="lucide lucide-chevron-down w-3 h-3 opacity-50"><path d="m6 9 6 6 6-6"></path></svg>
+                    </button>
+                </div>
+            </div>
+
+            <!-- MODE SELECTOR / QUICK ACTIONS (Visible when input is active) -->
+            <div class="flex items-center gap-1 px-2 py-2 bg-black/20 border-b border-white/5 overflow-x-auto scrollbar-hide">
+                <button class="flex items-center gap-2 px-3 py-1.5 rounded-lg bg-indigo-500/10 border border-indigo-500/20 text-indigo-300 text-xs font-medium transition-all">
+                    <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" data-lucide="message-circle-question" class="lucide lucide-message-circle-question w-3.5 h-3.5"><path d="M2.992 16.342a2 2 0 0 1 .094 1.167l-1.065 3.29a1 1 0 0 0 1.236 1.168l3.413-.998a2 2 0 0 1 1.099.092 10 10 0 1 0-4.777-4.719"></path><path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3"></path><path d="M12 17h.01"></path></svg>
+                    Ask
+                </button>
+                <button class="flex items-center gap-2 px-3 py-1.5 rounded-lg hover:bg-white/5 text-zinc-400 hover:text-zinc-200 text-xs font-medium transition-all">
+                    <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" data-lucide="zap" class="lucide lucide-zap w-3.5 h-3.5"><path d="M4 14a1 1 0 0 1-.78-1.63l9.9-10.2a.5.5 0 0 1 .86.46l-1.92 6.02A1 1 0 0 0 13 10h7a1 1 0 0 1 .78 1.63l-9.9 10.2a.5.5 0 0 1-.86-.46l1.92-6.02A1 1 0 0 0 11 14z"></path></svg>
+                    Explain
+                </button>
+                <button class="flex items-center gap-2 px-3 py-1.5 rounded-lg hover:bg-white/5 text-zinc-400 hover:text-zinc-200 text-xs font-medium transition-all">
+                    <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" data-lucide="file-output" class="lucide lucide-file-output w-3.5 h-3.5"><path d="M4.226 20.925A2 2 0 0 0 6 22h12a2 2 0 0 0 2-2V8a2.4 2.4 0 0 0-.706-1.706l-3.588-3.588A2.4 2.4 0 0 0 14 2H6a2 2 0 0 0-2 2v3.127"></path><path d="M14 2v5a1 1 0 0 0 1 1h5"></path><path d="m5 11-3 3"></path><path d="m5 17-3-3h10"></path></svg>
+                    Summarize
+                </button>
+                <button class="flex items-center gap-2 px-3 py-1.5 rounded-lg hover:bg-white/5 text-zinc-400 hover:text-zinc-200 text-xs font-medium transition-all">
+                    <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" data-lucide="languages" class="lucide lucide-languages w-3.5 h-3.5"><path d="m5 8 6 6"></path><path d="m4 14 6-6 2-3"></path><path d="M2 5h12"></path><path d="M7 2h1"></path><path d="m22 22-5-10-5 10"></path><path d="M14 18h6"></path></svg>
+                    Translate
+                </button>
+                <button class="flex items-center gap-2 px-3 py-1.5 rounded-lg hover:bg-white/5 text-zinc-400 hover:text-zinc-200 text-xs font-medium transition-all">
+                    <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" data-lucide="pencil" class="lucide lucide-pencil w-3.5 h-3.5"><path d="M21.174 6.812a1 1 0 0 0-3.986-3.987L3.842 16.174a2 2 0 0 0-.5.83l-1.321 4.352a.5.5 0 0 0 .623.622l4.353-1.32a2 2 0 0 0 .83-.497z"></path><path d="m15 5 4 4"></path></svg>
+                    Rewrite
+                </button>
+            </div>
+
+            <!-- ANSWER AREA (Simulating Streaming Response) -->
+            <div class="px-5 py-5 max-h-[400px] overflow-y-auto custom-scrollbar bg-black/10">
+                <div class="flex gap-4">
+                    <!-- AI Avatar (optional, minimal) -->
+                    <div class="flex-shrink-0 mt-1">
+                        <div class="w-6 h-6 rounded-full bg-gradient-to-br from-indigo-500 to-purple-600 flex items-center justify-center shadow-lg shadow-indigo-500/20">
+                            <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" data-lucide="bot" class="lucide lucide-bot w-3.5 h-3.5 text-white"><path d="M12 8V4H8"></path><rect width="16" height="12" x="4" y="8" rx="2"></rect><path d="M2 14h2"></path><path d="M20 14h2"></path><path d="M15 13v2"></path><path d="M9 13v2"></path></svg>
+                        </div>
+                    </div>
+
+                    <!-- Text Content -->
+                    <div class="flex-grow space-y-3">
+                        <p class="text-sm text-zinc-300 leading-relaxed">
+                            The <span class="text-indigo-300 font-mono text-xs bg-indigo-500/10 px-1 py-0.5 rounded">useEffect</span> hook is running infinitely because you've included an object in the dependency array that is recreated on every render.
+                        </p>
+                        <p class="leading-relaxed text-sm text-zinc-300">
+                            To fix this, either wrap the object in <span class="text-indigo-300 font-mono text-xs bg-indigo-500/10 px-1 py-0.5 rounded">useMemo</span> or destructure the specific properties you need in the dependency array.
+                        </p>
+                        
+                        <!-- Code Block Snippet -->
+                        <div class="relative group mt-2">
+                            <div class="absolute right-2 top-2 opacity-0 group-hover:opacity-100 transition-opacity">
+                                <button class="p-1 hover:bg-zinc-700 rounded text-zinc-400 hover:text-white">
+                                    <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" data-lucide="copy" class="lucide lucide-copy w-3.5 h-3.5"><rect width="14" height="14" x="8" y="8" rx="2" ry="2"></rect><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"></path></svg>
+                                </button>
+                            </div>
+                            <pre class="bg-[#0d0d0d] border border-white/5 rounded-lg p-3 overflow-x-auto"><code class="text-xs font-mono text-zinc-300"><span class="text-purple-400">useEffect</span>(() =&gt; {
+  console.<span class="text-blue-400">log</span>(<span class="text-green-400">"Data updated"</span>);
+}, [data.id]); <span class="text-zinc-500">// Only depend on primitive values</span></code></pre>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- FOOTER: Actions & Shortcuts -->
+            <div class="px-3 py-2 bg-zinc-900/50 border-t border-white/5 flex items-center justify-between text-[11px] text-zinc-500">
+                
+                <div class="flex items-center gap-3">
+                    <div class="flex items-center gap-1.5 hover:text-zinc-300 cursor-pointer transition-colors group">
+                        
+                        <span>Copy Answer</span>
+                    </div>
+                    <div class="h-3 w-px bg-white/10"></div>
+                    <div class="flex items-center gap-1.5 hover:text-zinc-300 cursor-pointer transition-colors group">
+                        
+                        <span>Expand Chat</span>
+                    </div>
+                    <div class="h-3 w-px bg-white/10"></div>
+                     <div class="flex items-center gap-1.5 hover:text-zinc-300 cursor-pointer transition-colors group">
+                        
+                        <span>Regenerate</span>
+                    </div>
+                </div>
+
+                <div class="flex items-center gap-3">
+                    <button class="hover:text-zinc-300 transition-colors flex items-center gap-1">
+                        <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" data-lucide="settings" class="lucide lucide-settings w-3 h-3"><path d="M9.671 4.136a2.34 2.34 0 0 1 4.659 0 2.34 2.34 0 0 0 3.319 1.915 2.34 2.34 0 0 1 2.33 4.033 2.34 2.34 0 0 0 0 3.831 2.34 2.34 0 0 1-2.33 4.033 2.34 2.34 0 0 0-3.319 1.915 2.34 2.34 0 0 1-4.659 0 2.34 2.34 0 0 0-3.32-1.915 2.34 2.34 0 0 1-2.33-4.033 2.34 2.34 0 0 0 0-3.831A2.34 2.34 0 0 1 6.35 6.051a2.34 2.34 0 0 0 3.319-1.915"></path><circle cx="12" cy="12" r="3"></circle></svg>
+                        Settings
+                    </button>
+                    <span class="text-zinc-700">|</span>
+                    <button class="hover:text-red-400 transition-colors" title="Close">
+                        
+                    </button>
+                </div>
+
+            </div>
+        </div>
+
+        <!-- Floating suggestion (optional UX touch) -->
+        <div class="absolute -bottom-10 left-1/2 transform -translate-x-1/2 opacity-0 animate-[fadeIn_0.5s_ease-out_0.5s_forwards]">
+            <div class="text-[10px] text-zinc-500 bg-black/40 px-2 py-1 rounded-full backdrop-blur-md border border-white/5 shadow-xl">
+                Press <span class="text-zinc-300">Space</span> to pin window
+            </div>
+        </div>
+
+    </div>
+
+
+    <!-- SYSTEM TRAY SIMULATION (Bottom Right) -->
+    <div class="fixed bottom-0 left-0 right-0 h-10 bg-black/30 backdrop-blur-md border-t border-white/5 flex items-center justify-between px-4 z-0">
+        <!-- Windows Start -->
+        <div class="flex items-center gap-4">
+            <div class="w-5 h-5 bg-white/10 rounded-sm grid grid-cols-2 gap-0.5 p-0.5 opacity-50">
+                <div class="bg-zinc-300 rounded-[1px]"></div>
+                <div class="bg-zinc-300 rounded-[1px]"></div>
+                <div class="bg-zinc-300 rounded-[1px]"></div>
+                <div class="bg-zinc-300 rounded-[1px]"></div>
+            </div>
+            <div class="h-8 w-[1px] bg-white/10 mx-2"></div>
+        </div>
+
+        <!-- Tray Icons -->
+        <div class="flex items-center gap-3 pr-2">
+            <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" data-lucide="chevron-up" class="lucide lucide-chevron-up w-4 h-4 text-zinc-500"><path d="m18 15-6-6-6 6"></path></svg>
+            <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" data-lucide="wifi" class="lucide lucide-wifi w-4 h-4 text-zinc-300"><path d="M12 20h.01"></path><path d="M2 8.82a15 15 0 0 1 20 0"></path><path d="M5 12.859a10 10 0 0 1 14 0"></path><path d="M8.5 16.429a5 5 0 0 1 7 0"></path></svg>
+            <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" data-lucide="volume-2" class="lucide lucide-volume-2 w-4 h-4 text-zinc-300"><path d="M11 4.702a.705.705 0 0 0-1.203-.498L6.413 7.587A1.4 1.4 0 0 1 5.416 8H3a1 1 0 0 0-1 1v6a1 1 0 0 0 1 1h2.416a1.4 1.4 0 0 1 .997.413l3.383 3.384A.705.705 0 0 0 11 19.298z"></path><path d="M16 9a5 5 0 0 1 0 6"></path><path d="M19.364 18.364a9 9 0 0 0 0-12.728"></path></svg>
+            
+            <!-- OUR APP ICON -->
+            <div class="relative group cursor-pointer">
+                <div class="absolute -top-12 left-1/2 -translate-x-1/2 bg-zinc-800 text-zinc-200 text-xs px-2 py-1 rounded opacity-0 group-hover:opacity-100 transition-opacity border border-white/10 whitespace-nowrap pointer-events-none">
+                    AI Assistant (Running)
+                </div>
+                <div class="w-5 h-5 rounded bg-indigo-600 flex items-center justify-center text-white shadow-lg shadow-indigo-500/50 ring-2 ring-black">
+                    <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" data-lucide="sparkles" class="lucide lucide-sparkles w-3 h-3"><path d="M11.017 2.814a1 1 0 0 1 1.966 0l1.051 5.558a2 2 0 0 0 1.594 1.594l5.558 1.051a1 1 0 0 1 0 1.966l-5.558 1.051a2 2 0 0 0-1.594 1.594l-1.051 5.558a1 1 0 0 1-1.966 0l-1.051-5.558a2 2 0 0 0-1.594-1.594l-5.558-1.051a1 1 0 0 1 0-1.966l5.558-1.051a2 2 0 0 0 1.594-1.594z"></path><path d="M20 2v4"></path><path d="M22 4h-4"></path><circle cx="4" cy="20" r="2"></circle></svg>
+                </div>
+                <div class="absolute -bottom-1 -right-1 w-2 h-2 bg-green-500 rounded-full border border-black"></div>
+            </div>
+
+            <div class="flex flex-col items-end justify-center ml-2">
+                <span class="text-xs text-zinc-200 leading-none">10:42 PM</span>
+                <span class="text-[10px] text-zinc-400 leading-none mt-0.5">10/24/2023</span>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // Initialize Icons
+        lucide.createIcons();
+    </script>
+
+</body></html>
