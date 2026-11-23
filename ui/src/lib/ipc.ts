@@ -5,6 +5,9 @@ import { listen, type UnlistenFn } from "@tauri-apps/api/event";
 // src-tauri/build.rs, and each window may only call what its capability file grants.
 // Session commands take the session id; Rust ignores calls for a closed or older session.
 
+/** Launch screen only: closes it (a click on it). */
+export const closeLaunchScreen = () => invoke<void>("close_launch_screen");
+
 /** First painted frame after show `seq` (0 = initial page load), for latency measurement. */
 export function popupFramePresented(seq: number, hasFocus: boolean): Promise<void> {
   return invoke<void>("popup_frame_presented", { seq, hasFocus });

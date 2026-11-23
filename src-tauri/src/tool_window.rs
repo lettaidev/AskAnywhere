@@ -40,16 +40,7 @@ pub fn open<R: Runtime>(
         .build();
     match built {
         Ok(window) => {
-            // Browser shortcuts (reload, print, find, zoom) off, as in the popup.
-            let _ = window.with_webview(|webview| {
-                askanywhere_platform::ffi_guard!((), {
-                    if let Err(e) =
-                        webview_visibility::disable_browser_shortcuts(&webview.controller())
-                    {
-                        tracing::warn!(error = %e, "browser shortcuts still on");
-                    }
-                })
-            });
+            disable_browser_shortcuts(&window);
             let _ = window.set_focus();
             tracing::info!(window = spec.label, "window opened");
             Some(window)
@@ -59,6 +50,17 @@ pub fn open<R: Runtime>(
             None
         }
     }
+}
+
+/// Browser shortcuts (reload, print, find, zoom) off, as in the popup.
+pub fn disable_browser_shortcuts<R: Runtime>(window: &WebviewWindow<R>) {
+    let _ = window.with_webview(|webview| {
+        askanywhere_platform::ffi_guard!((), {
+            if let Err(e) = webview_visibility::disable_browser_shortcuts(&webview.controller()) {
+                tracing::warn!(error = %e, "browser shortcuts still on");
+            }
+        })
+    });
 }
 
 /// Runs `open_fn` off the main thread (tray and window events arrive on it).

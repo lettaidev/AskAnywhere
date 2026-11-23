@@ -11,6 +11,7 @@ mod hotkey_manager;
 mod hotkey_text;
 mod ipc;
 mod latency_stats;
+mod launch_screen;
 mod main_thread_watchdog;
 mod navigation_guard;
 mod onboarding_window;
@@ -162,6 +163,7 @@ fn configure<R: Runtime>(builder: tauri::Builder<R>, process_start: Instant) -> 
             update_check,
             update_install,
             onboarding_window::close_onboarding,
+            launch_screen::close_launch_screen,
             session_commands::session_view,
             session_commands::session_commands,
             session_commands::run_command,
@@ -219,21 +221,28 @@ pub fn run() {
 
     // Single-instance must be the first plugin registered. Its callback runs inside the
     // plugin's Win32 window procedure, hence the guard.
-    let builder = tauri::Builder::default().plugin(tauri_plugin_single_instance::init(
-        |_app, _argv, _cwd| {
+    let builder =
+        tauri::Builder::default().plugin(tauri_plugin_single_instance::init(|app, argv, _cwd| {
             askanywhere_platform::ffi_guard!((), {
                 // argv/cwd intentionally not logged.
-                tracing::info!("second launch ignored; instance already running");
+                tracing::info!("second launch; instance already running");
+                // Starting it again must never look like nothing happened.
+                if !launch_screen::is_autostart(argv) {
+                    tool_window::spawn_open(app, launch_screen::second_launch);
+                }
             })
-        },
-    ));
+        }));
 
     // Dialog, autostart and updater are used from Rust only: no capability grants their JS
     // commands.
     configure(builder, process_start)
         .plugin(hotkey_manager::plugin())
         .plugin(tauri_plugin_dialog::init())
-        .plugin(tauri_plugin_autostart::Builder::new().build())
+        .plugin(
+            tauri_plugin_autostart::Builder::new()
+                .arg(launch_screen::AUTOSTART_FLAG)
+                .build(),
+        )
         .plugin(app_updater::plugin())
         .setup(|app| {
             // A missing/locked log file must never stop the app from starting.
@@ -296,8 +305,11 @@ pub fn run() {
                 hotkeys.register_all(app.handle());
             }
             settings_admin::sync_command_hotkeys(app.handle());
+            // The guide already shows the app started; a Windows-startup launch stays silent.
             if onboarding_window::wanted(app.handle()) {
                 tool_window::spawn_open(app.handle(), onboarding_window::open);
+            } else if !launch_screen::is_autostart(std::env::args_os()) {
+                tool_window::spawn_open(app.handle(), launch_screen::show);
             }
             main_thread_watchdog::spawn(app.handle().clone());
             app_updater::start(app.handle());

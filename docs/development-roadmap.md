@@ -46,3 +46,7 @@ incl. buffer, no hard deadline). macOS follows as a separate plan.
   schema 1 → 2); Test connection = one small chat request, no `/models` listing; onboarding
   loses `open_link`. Providers of earlier builds are dropped with their API keys at start (not
   migrated; re-enter by hand). Plan `plans/261027-1437-manual-provider-endpoint-url/`.
+- 2026-11-23 — Launch screen: a manual start (or a second launch) shows "AskAnywhere is
+  running" with the hotkey for 3 s; not on Windows startup (new `--autostart` flag on the Run
+  entry) or while the first-run guide is open (a second launch brings it to the front). Plan
+  `plans/261123-1443-launch-screen/`.

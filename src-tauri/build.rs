@@ -8,6 +8,7 @@ const APP_COMMANDS: &[&str] = &[
     "update_check",
     "update_install",
     "close_onboarding",
+    "close_launch_screen",
     "session_view",
     "session_commands",
     "run_command",

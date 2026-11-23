@@ -31,6 +31,11 @@ What is sent where: [privacy statement](docs/privacy-statement.md).
 
 Run `AskAnywhere_x.y.z_x64-setup.exe`. No admin rights needed; Windows 10 1809 or newer.
 
+AskAnywhere has no main window. When you start it (or start it again while it runs), a small
+"AskAnywhere is running" screen shows the hotkey for a few seconds; click it to close it
+sooner. It does not appear when Windows starts AskAnywhere at login, or while the first-run
+guide is open (starting it again then brings the guide to the front).
+
 ### Set up a provider
 
 The first-run guide asks for each detail by hand (change them later in Settings → AI):
@@ -139,6 +144,11 @@ Những gì được gửi đi và gửi đến đâu: [quyền riêng tư](docs
 ### Cài đặt
 
 Chạy `AskAnywhere_x.y.z_x64-setup.exe`. Không cần quyền quản trị; Windows 10 1809 trở lên.
+
+AskAnywhere không có cửa sổ chính. Khi bạn mở ứng dụng (hoặc mở lại khi nó đang chạy), một màn
+hình nhỏ "AskAnywhere đang chạy" hiện phím tắt trong vài giây; nhấp vào để đóng sớm. Màn hình
+này không hiện khi Windows tự mở AskAnywhere lúc đăng nhập, hay khi trình hướng dẫn lần đầu đang
+mở (mở lại ứng dụng khi đó sẽ đưa trình hướng dẫn lên trước).
 
 ### Kết nối nhà cung cấp AI
 
@@ -255,7 +265,7 @@ Read [code standards](docs/code-standards.md) before contributing (redaction, IP
 
 ```sh
 pnpm install --frozen-lockfile
-pnpm tauri dev          # app starts hidden: press Ctrl+Alt+Space or use the tray icon
+pnpm tauri dev          # launch screen, then hidden: press Ctrl+Alt+Space or use the tray icon
 ```
 
 ### Checks (same as CI)

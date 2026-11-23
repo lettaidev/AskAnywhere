@@ -392,5 +392,8 @@
   "hints.send": "Send",
   "hints.command": "Command",
   "hints.close": "Close",
-  "notice.lineBreakOnly": "Only the line break went in: the app lost focus before the answer was pasted. Use Replace to paste it on the new line, or Copy."
+  "notice.lineBreakOnly": "Only the line break went in: the app lost focus before the answer was pasted. Use Replace to paste it on the new line, or Copy.",
+  "launch.running": "AskAnywhere is running",
+  "launch.hotkeyHint": "Press {hotkey} in any app",
+  "launch.trayHint": "Find it in the tray, near the clock."
 }

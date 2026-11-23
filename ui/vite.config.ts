@@ -32,13 +32,14 @@ export default defineConfig({
     // Never inline assets as data: URIs: `data:` in `img-src` is there only for the popup's
     // screen-area thumbnail (made by Rust), not for bundled files.
     assetsInlineLimit: 0,
-    // One page per window: popup (index.html), settings, history, first-run guide.
+    // One page per window: popup (index.html), settings, history, first-run guide, launch screen.
     rollupOptions: {
       input: {
         popup: fileURLToPath(new URL("index.html", import.meta.url)),
         settings: fileURLToPath(new URL("settings.html", import.meta.url)),
         history: fileURLToPath(new URL("history.html", import.meta.url)),
         onboarding: fileURLToPath(new URL("onboarding.html", import.meta.url)),
+        launch: fileURLToPath(new URL("launch.html", import.meta.url)),
       },
     },
   },

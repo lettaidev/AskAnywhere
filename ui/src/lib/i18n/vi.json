@@ -392,5 +392,8 @@
   "hints.send": "Gửi",
   "hints.command": "Lệnh",
   "hints.close": "Đóng",
-  "notice.lineBreakOnly": "Mới xuống dòng thì ứng dụng mất tiêu điểm nên chưa dán được câu trả lời. Dùng Thay thế để dán vào dòng mới, hoặc Sao chép."
+  "notice.lineBreakOnly": "Mới xuống dòng thì ứng dụng mất tiêu điểm nên chưa dán được câu trả lời. Dùng Thay thế để dán vào dòng mới, hoặc Sao chép.",
+  "launch.running": "AskAnywhere đang chạy",
+  "launch.hotkeyHint": "Nhấn {hotkey} ở bất kỳ ứng dụng nào",
+  "launch.trayHint": "Biểu tượng nằm ở khay, gần đồng hồ."
 }

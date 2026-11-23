@@ -70,6 +70,9 @@ const ONBOARDING_TOO: &[&str] = &[
 /// Closing the guide: the guide only.
 const ONBOARDING_ONLY: &[&str] = &["close_onboarding"];
 
+/// Closing the launch screen: the launch screen only.
+const LAUNCH_ONLY: &[&str] = &["close_launch_screen"];
+
 /// Opening a web page (checked http(s) URL): the popup (answer links) and the first-run
 /// guide (key sign-up page).
 const OPEN_LINK: &str = "open_link";
@@ -239,6 +242,40 @@ fn app_windows_may_read_interface_preferences() {
     }
 }
 
+#[test]
+fn the_launch_screen_may_only_close_itself() {
+    let app = app();
+    for cmd in LAUNCH_ONLY {
+        assert!(!denied(invoke(&app, "launch", cmd)), "{cmd} denied by ACL");
+        for other in ["popup", "settings", "history", "onboarding", "other"] {
+            assert!(
+                denied(invoke(&app, other, cmd)),
+                "{cmd} not denied for {other}"
+            );
+        }
+    }
+    let refused = POPUP_ONLY
+        .iter()
+        .chain(SETTINGS_ONLY)
+        .chain(HISTORY_ONLY)
+        .chain(ONBOARDING_ONLY)
+        .chain(SHARED)
+        .chain(&[
+            "history_clear",
+            "quit_app",
+            OPEN_LINK,
+            "plugin:window|close",
+            "plugin:window|start_dragging",
+            "plugin:event|listen",
+        ]);
+    for cmd in refused {
+        assert!(
+            denied(invoke(&app, "launch", cmd)),
+            "{cmd} not denied for launch"
+        );
+    }
+}
+
 /// Dialog, autostart (and dialog's fs dependency) are used from Rust only. Checked on the
 /// capability files: the mock app has no plugins, so invoking them proves nothing.
 #[test]
@@ -254,6 +291,7 @@ fn rust_only_plugins_grant_nothing_to_windows() {
             "onboarding.json",
             include_str!("../capabilities/onboarding.json"),
         ),
+        ("launch.json", include_str!("../capabilities/launch.json")),
     ] {
         for plugin in ["dialog:", "autostart:", "fs:", "updater:"] {
             assert!(!json.contains(plugin), "{file} grants {plugin}");

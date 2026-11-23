@@ -50,6 +50,7 @@ Screen-area modules:
 | `settings` | on demand (tray left-click / Settings, popup setup prompt, Ctrl+,; tray About → `#about`), destroyed on close | sidebar sections General / AI / Commands / Apps / Privacy / Advanced / About (version, updates, third-party licenses); capability `settings.json` grants provider, preference, hotkey, command-list, app-rule, privacy, export/import, `app_info`, `update_check`/`update_install` and `history_clear` (removes, never shows) commands; no session or history-reading commands |
 | `history` | on demand (tray → History), destroyed on close | list/search (previews), full entry, copy again, delete, delete all; capability `history.json` grants only the history commands |
 | `onboarding` | at start while the guide was never finished/closed, no provider exists and settings are writable; destroyed on close (closing = done) | welcome → provider form (shared, all fields typed by hand, no presets) → hotkey → try it in Notepad (ticks on `onboarding:try-it-done`, sent after a real paste/copy, no text) → done; capability `onboarding.json` grants provider list/save/test, `settings_general`, closing itself (no `open_link`) |
+| `launch` | at a manual start when the guide does not open, and on a second launch (single-instance callback) unless the guide is open (then the guide comes to the front); never on a `--autostart` start; one at a time (show + build + timer under one lock), closed after 3 s (a re-show restarts the countdown) or on a click | `launch_screen.rs`, 360×200 undecorated, always-on-top, no taskbar, never focused on show (foreground tracking unchanged). Language, theme and the main hotkey (only while registered and not paused) come in the URL fragment, so no `ui_prefs`; capability `launch.json` grants only `close_launch_screen` |
 
 Tray (`tray_menu.rs`): Capture screen area · Settings · Pause/Resume · History · About · Quit,
 left-click = Settings.
@@ -337,7 +338,8 @@ popup never shows previous content.
   turned on, preferences are taken (not `popup_model`); the file's
   hotkey applies only if it registers. Every entry is checked like an edit.
 - Launch at startup: `tauri-plugin-autostart` (HKCU Run entry is the source of truth, Rust
-  only).
+  only). The entry runs the exe with `--autostart` (no launch screen). Entries made before
+  the flag existed (dev builds only) get it when the setting is turned off and on.
 - Settings window (`settings` label, own capability): created on open (popup setup prompt,
   Settings link, Ctrl+,; built off the main thread, which would deadlock on Windows),
   destroyed on close; opens on the AI tab while no provider exists. AI tab: providers list,
