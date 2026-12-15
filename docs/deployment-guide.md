@@ -16,8 +16,9 @@ installer. Installed apps check
 3. **Environment** — source repo → Settings → Environments → `release` (the first release
    run also creates it): deployment branches/tags: `v*` tags only. No required reviewer, so a
    tag publishes without a manual step; add the owner as reviewer to gate releases by hand.
-   All release secrets live here, never as repo-wide secrets. Protect `v*` tags (rulesets) so
-   only the owner can push: pushing a tag is what publishes to every installed app.
+   Prefer environment secrets over repo-wide ones. `v*` tags are protected by the tag ruleset
+   "Protect release tags": only the admin role (the owner) can create, update or delete them,
+   since pushing a tag is what publishes to every installed app.
 4. **Updater key (production)** — on an offline/trusted machine:
    ```powershell
    pnpm tauri signer generate -w $HOME\.tauri\askanywhere-production.key   # set a strong password
@@ -26,9 +27,10 @@ installer. Installed apps check
      and an encrypted offline drive). Losing it means installed apps can never auto-update
      again (users would have to reinstall by hand).
    - Put the public key (`.key.pub` contents) in `src-tauri/tauri.conf.json` →
-     `plugins.updater.pubkey`, replacing the **staging** key, and commit.
-   - Environment secrets: `TAURI_SIGNING_PRIVATE_KEY` (file contents),
-     `TAURI_SIGNING_PRIVATE_KEY_PASSWORD`.
+     `plugins.updater.pubkey` and commit. Done 2026-12-15: key id `22475E77C8103F8D`.
+   - Secrets `TAURI_SIGNING_PRIVATE_KEY` (file contents) and
+     `TAURI_SIGNING_PRIVATE_KEY_PASSWORD`. They are currently repository secrets; moving them
+     to the `release` environment limits them to the publish job.
 5. **Authenticode (optional for now)** — while the environment variable
    `ASKANYWHERE_SIGNING_PROVIDER` is unset, the exe and installer ship without Authenticode:
    the run logs a warning, SmartScreen shows "Windows protected your PC" on first install
@@ -41,17 +43,18 @@ installer. Installed apps check
 
 ### Staging key
 
-Development builds embed the staging public key; its private key is
-`%USERPROFILE%\.tauri\askanywhere-staging.key` (no password, never committed). Use it only for
-update dry runs: install a release build of vX (debug builds never check on their own), build
-vX+1 with `TAURI_SIGNING_PRIVATE_KEY` = the staging key and
+The app embeds the production public key. The staging key exists only for update dry runs;
+its private key is `%USERPROFILE%\.tauri\askanywhere-staging.key` (no password, never
+committed). For a dry run, temporarily (never committed) set `src-tauri/tauri.conf.json` →
+`plugins.updater.pubkey` to the contents of `askanywhere-staging.key.pub` and
+`plugins.updater.endpoints` to a separate test repo (installed apps read this repo's latest
+release, so never test here). Then install a release build of vX (debug builds never check
+on their own), build vX+1 with `TAURI_SIGNING_PRIVATE_KEY` = the staging key and
 `--config '{"bundle":{"createUpdaterArtifacts":true}}'`, write its manifest with
 `node tools/write-latest-json.mjs <version> <setup.exe> latest.json "" <owner>/<test-repo> --allow-staging`,
-publish both as a test release on a separate test repo (installed apps read this repo's
-latest release, so never test here; build both vX and vX+1 with
-`plugins.updater.endpoints` pointed at that test repo), then About → Check now on vX. Delete the test release
-afterwards. `write-latest-json.mjs` refuses the staging key without `--allow-staging`, so the
-release workflow can never publish it.
+publish both as a test release on the test repo, then About → Check now on vX. Delete the
+test release and revert `tauri.conf.json` afterwards. `write-latest-json.mjs` refuses the
+staging key without `--allow-staging`, so the release workflow can never publish it.
 
 ## Cutting a release
 

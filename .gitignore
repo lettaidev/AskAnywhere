@@ -28,6 +28,8 @@ Thumbs.db
 /.claude/*
 !/.claude/rules/
 /release-manifest.json
+# Local plans, reports and session journals
+/plans/
 repomix-output.xml
 logs.txt
 

@@ -74,7 +74,8 @@ app falls back to the default hotkey if the saved one cannot be registered.
   Quit's `stop_work` (pause, close popup, wait ≤ 5 s for capture/paste) → hide tray icon →
   NSIS installer in passive mode, which ends the process and starts the new version; a drop
   guard brings back the hotkeys (unless the user had paused them) and the tray icon on any
-  failure or panic. Builds embed a staging public key until the production key replaces it
+  failure or panic. Builds embed the production updater public key (key id
+  `22475E77C8103F8D`); the staging key is only for update dry runs
   (`docs/deployment-guide.md`).
 - **Installer** (`tauri.conf.json` + `src-tauri/windows/nsis-hooks.nsh`): NSIS per-user, no
   admin; WebView2 embedded bootstrapper; blocks Windows builds < 17763. Every uninstall removes

@@ -72,7 +72,7 @@
   },
   "plugins": {
     "updater": {
-      "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IDdBRTA5NDVEQ0ZBMzQwMEMKUldRTVFLUFBYWlRnZWx1K1Y0Szgza09nb04vV3l4bCsxWVgxcTR2bWNsU2IwT1ZsejBPN1F0ZUUK",
+      "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IDIyNDc1RTc3QzgxMDNGOEQKUldTTlB4RElkMTVISWllQUp6TjRxZWk3OTRLbjZVdVBTY2MvNGl4TU1MM0FMTGU1a25vbUhIOGwK",
       "endpoints": [
         "https://github.com/lettaidev/AskAnywhere/releases/latest/download/latest.json"
       ],
