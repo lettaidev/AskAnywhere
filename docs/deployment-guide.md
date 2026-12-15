@@ -16,7 +16,7 @@ installer. Installed apps check
 3. **Environment** — source repo → Settings → Environments → `release` (the first release
    run also creates it): deployment branches/tags: `v*` tags only. No required reviewer, so a
    tag publishes without a manual step; add the owner as reviewer to gate releases by hand.
-   Prefer environment secrets over repo-wide ones. `v*` tags are protected by the tag ruleset
+   All release secrets live here, never as repo-wide secrets. `v*` tags are protected by the tag ruleset
    "Protect release tags": only the admin role (the owner) can create, update or delete them,
    since pushing a tag is what publishes to every installed app.
 4. **Updater key (production)** — on an offline/trusted machine:
@@ -28,9 +28,8 @@ installer. Installed apps check
      again (users would have to reinstall by hand).
    - Put the public key (`.key.pub` contents) in `src-tauri/tauri.conf.json` →
      `plugins.updater.pubkey` and commit. Done 2026-12-15: key id `22475E77C8103F8D`.
-   - Secrets `TAURI_SIGNING_PRIVATE_KEY` (file contents) and
-     `TAURI_SIGNING_PRIVATE_KEY_PASSWORD`. They are currently repository secrets; moving them
-     to the `release` environment limits them to the publish job.
+   - Environment secrets (`release`): `TAURI_SIGNING_PRIVATE_KEY` (file contents) and
+     `TAURI_SIGNING_PRIVATE_KEY_PASSWORD`. Only the publish job can read them.
 5. **Authenticode (optional for now)** — while the environment variable
    `ASKANYWHERE_SIGNING_PROVIDER` is unset, the exe and installer ship without Authenticode:
    the run logs a warning, SmartScreen shows "Windows protected your PC" on first install
