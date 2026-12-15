@@ -23,7 +23,7 @@ Thumbs.db
 .idea/
 .vscode/*
 !.vscode/extensions.json
-
+.claude
 # Local tooling (ClaudeKit) — only repo rules are tracked
 /.claude/*
 !/.claude/rules/
