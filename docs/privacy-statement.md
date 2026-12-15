@@ -10,7 +10,7 @@ sends, stores and deletes. (Tiếng Việt bên dưới.)
 | You run a command or send a question | The selected text, your question (and follow-ups), the command's instruction, your AI rules and — unless turned off in Settings → Privacy — the app's name (e.g. "Microsoft Word"; never window titles, file names or web addresses) | The AI provider **you** configured, over HTTPS (plain HTTP only to a server on this PC) |
 | You capture a screen area and ask about it | The area as a picture (scaled to at most 1568 px, PNG or JPEG; it can show other apps' windows and what is in them), your question or the command's instruction, your AI rules — never the app's name. The picture goes with the first request and again for Regenerate and follow-ups | The AI provider **you** configured, over HTTPS (plain HTTP only to a server on this PC) |
 | Test connection | Your API key, a tiny test request | That same provider |
-| Once a day (turn off in Settings → About) | A request for the public version file `latest.json` — no text, settings or identifiers of yours | GitHub (`github.com/lettaidev/askanywhere-releases`) |
+| Once a day (turn off in Settings → About) | A request for the public version file `latest.json` — no text, settings or identifiers of yours | GitHub (`github.com/lettaidev/AskAnywhere`) |
 | You choose to install an update | A download of the signed installer | GitHub (same repository) |
 | You click a link in an answer and confirm | The link | Your web browser |
 

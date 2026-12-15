@@ -18,7 +18,7 @@ const STAGING_KEY_ID = "7AE0945DCFA3400C";
 
 const args = process.argv.slice(2);
 const allowStaging = args.includes("--allow-staging");
-const [version, setup, out, notes = "", repo = "lettaidev/askanywhere-releases"] = args.filter(
+const [version, setup, out, notes = "", repo = "lettaidev/AskAnywhere"] = args.filter(
   (a) => a !== "--allow-staging",
 );
 if (!version || !setup || !out) {

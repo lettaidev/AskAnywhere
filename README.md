@@ -6,8 +6,9 @@ next to the caret runs a command or your own question against **your** AI provid
 
 Bring your own API key. No backend, no telemetry of its own. English and Vietnamese UI.
 
-**Status: pre-alpha.** The core loop works end to end. Signed auto-update and the release
-pipeline are built; the first public release waits for code signing. See the
+**Status: pre-alpha.** The core loop works end to end. Pushing a `vX.Y.Z` tag builds the
+Windows installer and publishes it; installed apps update themselves (signed with the updater
+key; the installer has no Authenticode signature yet, so SmartScreen warns once). See the
 [development roadmap](docs/development-roadmap.md).
 
 ## Features
@@ -29,7 +30,11 @@ What is sent where: [privacy statement](docs/privacy-statement.md).
 
 ### Install
 
-Run `AskAnywhere_x.y.z_x64-setup.exe`. No admin rights needed; Windows 10 1809 or newer.
+Download `AskAnywhere_x.y.z_x64-setup.exe` from the
+[releases page](https://github.com/lettaidev/AskAnywhere/releases/latest) and run it.
+No admin rights needed; Windows 10 1809 or newer. The installer is not code-signed yet: if
+SmartScreen shows "Windows protected your PC", click **More info → Run anyway**. Later
+versions install themselves (tray → "Install update … and restart", or Settings → About).
 
 AskAnywhere has no main window. When you start it (or start it again while it runs), a small
 "AskAnywhere is running" screen shows the hotkey for a few seconds; click it to close it
@@ -125,7 +130,7 @@ Chọn văn bản ở bất kỳ ứng dụng Windows nào, nhấn **Ctrl+Alt+Sp
 con trỏ để chạy lệnh hoặc câu hỏi của bạn với nhà cung cấp AI **của bạn**. Sau đó **Thay thế**
 văn bản, **Chèn bên dưới** hoặc **Sao chép** câu trả lời. Dùng khóa API của bạn; không máy chủ
 riêng, không tự thu thập dữ liệu. Giao diện tiếng Anh và tiếng Việt. Trạng thái: **pre-alpha**
-(bản phát hành công khai đầu tiên chờ ký mã).
+(bộ cài chưa ký mã Authenticode nên SmartScreen cảnh báo lần đầu; ứng dụng tự cập nhật).
 
 - **Mọi ứng dụng:** Word, Excel, Outlook, trình duyệt, Google Docs, VS Code, ứng dụng chat…
   ([bảng tương thích](docs/app-compatibility-matrix.md)). Terminal chỉ Sao chép.
@@ -143,7 +148,11 @@ Những gì được gửi đi và gửi đến đâu: [quyền riêng tư](docs
 
 ### Cài đặt
 
-Chạy `AskAnywhere_x.y.z_x64-setup.exe`. Không cần quyền quản trị; Windows 10 1809 trở lên.
+Tải `AskAnywhere_x.y.z_x64-setup.exe` từ
+[trang phát hành](https://github.com/lettaidev/AskAnywhere/releases/latest) rồi chạy.
+Không cần quyền quản trị; Windows 10 1809 trở lên. Bộ cài chưa được ký mã: nếu SmartScreen hiện
+"Windows protected your PC", bấm **More info → Run anyway**. Các bản sau tự cài (khay → "Cài
+bản cập nhật … và khởi động lại", hoặc Cài đặt → Giới thiệu).
 
 AskAnywhere không có cửa sổ chính. Khi bạn mở ứng dụng (hoặc mở lại khi nó đang chạy), một màn
 hình nhỏ "AskAnywhere đang chạy" hiện phím tắt trong vài giây; nhấp vào để đóng sớm. Màn hình
@@ -318,6 +327,7 @@ Releases, signing and updater keys: [deployment guide](docs/deployment-guide.md)
 
 ## License
 
-Proprietary, see [LICENSE](LICENSE). Installers and update manifests are published to the
-public `lettaidev/askanywhere-releases` repository by the release workflow. Third-party
-licenses: Settings → About (`node tools/third-party-notices.mjs` regenerates the list).
+MIT, see [LICENSE](LICENSE). Installers and update manifests are published on this
+repository's [Releases](https://github.com/lettaidev/AskAnywhere/releases) page by the
+release workflow. Third-party licenses: Settings → About
+(`node tools/third-party-notices.mjs` regenerates the list).

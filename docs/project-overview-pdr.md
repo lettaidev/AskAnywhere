@@ -46,6 +46,7 @@ Priorities, in order: **Fast > Lightweight > Works everywhere > Private > Provid
 
 ## Distribution
 
-Proprietary source (private repo). Installers + `latest.json` on public
-`askanywhere-releases` repo. Beta-0 private beta may ship unsigned; public release requires
-code signing (vendor to be chosen before hardening phase).
+Open source (MIT), public repo `lettaidev/AskAnywhere`. Installers + `latest.json` on the
+same repo's Releases page, published automatically from a `v*` tag. Releases ship without
+Authenticode until a signing vendor is chosen (SmartScreen warns on first install); updates
+are always verified with the minisign updater key.

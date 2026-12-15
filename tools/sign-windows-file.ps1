@@ -2,10 +2,11 @@
 .SYNOPSIS
   Authenticode-signs one file; Tauri's bundle.windows.signCommand during a release build.
 .DESCRIPTION
-  Called by `tauri build` for the app exe and the NSIS installer (release workflow only;
-  local and CI builds stay unsigned). Fails closed: until a signing vendor is chosen and
-  its branch below is filled in, every call exits 1 and the release stops before anything
-  is published. Add the vendor's tool here (cloud HSM / Artifact Signing), always with an
+  Called by `tauri build` for the app exe and the NSIS installer (release workflow only, and
+  only when the variable ASKANYWHERE_SIGNING_PROVIDER is set; while it is unset releases ship
+  without Authenticode). Fails closed: a provider without a branch below exits 1 and the
+  release stops before anything is published. Add the vendor's tool here (cloud HSM /
+  Artifact Signing) as a branch named like the provider value, always with an
   RFC 3161 timestamp, and keep credentials in the protected `release` environment secrets.
   See docs/deployment-guide.md.
 .EXAMPLE

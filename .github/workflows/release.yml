@@ -1,13 +1,15 @@
 name: Release
 
-# A `v*` tag on this (private) repo builds, signs and publishes a release to the public
-# lettaidev/askanywhere-releases repo, where the app's updater reads latest.json.
-# Job `verify` has no secrets. Job `publish` runs only after the owner approves it in the
-# protected `release` environment, which holds every secret:
+# A `v*` tag builds, signs and publishes a live release on this repo's Releases page, where
+# users download the installer and the app's updater reads latest.json.
+# Job `verify` has no secrets. Job `publish` runs in the `release` environment, which holds
+# every secret (add a required reviewer there to gate releases by hand):
 #   TAURI_SIGNING_PRIVATE_KEY, TAURI_SIGNING_PRIVATE_KEY_PASSWORD  updater (minisign) key
-#   RELEASES_TOKEN  fine-grained token: contents read/write on askanywhere-releases only
-#   + the Authenticode vendor's secrets (see tools/sign-windows-file.ps1)
-# and the variable ASKANYWHERE_SIGNING_PROVIDER. Steps: docs/deployment-guide.md.
+# It creates the release with the workflow's own GITHUB_TOKEN (contents: write, that job only).
+# Authenticode is optional: with the variable ASKANYWHERE_SIGNING_PROVIDER unset the exe and
+# installer ship without it (SmartScreen warns on first install; updates are still verified
+# with the updater key). Set it, plus the vendor's secrets, once tools/sign-windows-file.ps1
+# has that vendor's branch. Steps: docs/deployment-guide.md.
 
 on:
   push:
@@ -82,6 +84,8 @@ jobs:
     runs-on: windows-latest
     timeout-minutes: 60
     environment: release
+    permissions:
+      contents: write
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -109,36 +113,40 @@ jobs:
       - name: Build (no secrets)
         run: pnpm tauri build --no-bundle -- --locked
 
-      # Only the bundler and the signing script see the keys: signs the exe and the
-      # installer through tools/sign-windows-file.ps1 (fails closed until a vendor is
-      # configured) and writes the updater signature (*.sig).
+      # Only the bundler and the signing script see the keys: writes the updater signature
+      # (*.sig) and, when ASKANYWHERE_SIGNING_PROVIDER is set, Authenticode-signs the exe and
+      # the installer through tools/sign-windows-file.ps1 (fails closed for an unknown vendor).
       - name: Sign and bundle
         env:
           TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
           ASKANYWHERE_SIGNING_PROVIDER: ${{ vars.ASKANYWHERE_SIGNING_PROVIDER }}
         run: |
-          $sign = Join-Path $env:GITHUB_WORKSPACE 'tools/sign-windows-file.ps1'
-          $config = @{
-            bundle = @{
-              createUpdaterArtifacts = $true
-              windows = @{
-                signCommand = @{
-                  cmd = 'powershell'
-                  args = @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', $sign, '%1')
-                }
+          $bundle = @{ createUpdaterArtifacts = $true }
+          if ($env:ASKANYWHERE_SIGNING_PROVIDER) {
+            $sign = Join-Path $env:GITHUB_WORKSPACE 'tools/sign-windows-file.ps1'
+            $bundle.windows = @{
+              signCommand = @{
+                cmd = 'powershell'
+                args = @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', $sign, '%1')
               }
             }
-          } | ConvertTo-Json -Depth 6
+          } else {
+            "::warning::ASKANYWHERE_SIGNING_PROVIDER is not set: the release is not Authenticode-signed"
+          }
+          $config = @{ bundle = $bundle } | ConvertTo-Json -Depth 6
           $file = Join-Path $env:RUNNER_TEMP 'tauri.release.conf.json'
           Set-Content -Path $file -Value $config -Encoding utf8
           pnpm tauri bundle --bundles nsis --config $file
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
       - name: Check signatures and size
+        env:
+          ASKANYWHERE_SIGNING_PROVIDER: ${{ vars.ASKANYWHERE_SIGNING_PROVIDER }}
         run: |
           $setup = Get-ChildItem target/release/bundle/nsis/*-setup.exe | Select-Object -First 1
-          foreach ($f in @('target/release/askanywhere.exe', $setup.FullName)) {
+          $authenticode = if ($env:ASKANYWHERE_SIGNING_PROVIDER) { @('target/release/askanywhere.exe', $setup.FullName) } else { @() }
+          foreach ($f in $authenticode) {
             $sig = Get-AuthenticodeSignature $f
             if ($sig.Status -ne 'Valid' -or -not $sig.TimeStamperCertificate) {
               Write-Error "$f is not validly signed and timestamped ($($sig.Status))"
@@ -150,17 +158,17 @@ jobs:
           "$($setup.Name): $([int]($setup.Length / 1KB)) KiB" >> $env:GITHUB_STEP_SUMMARY
 
       # latest.json refuses a signature from another key than the one the app embeds, and the
-      # staging key. The release is a draft: installed apps see it only after the owner
-      # publishes it (after the Defender submission).
-      - name: Draft release on askanywhere-releases
+      # staging key. The release is published at once and marked latest: installed apps pick
+      # it up at their next check (30 s after start, then daily).
+      - name: Publish release
         env:
-          GH_TOKEN: ${{ secrets.RELEASES_TOKEN }}
+          GH_TOKEN: ${{ github.token }}
         run: |
           $version = $env:GITHUB_REF_NAME.TrimStart('v')
           $setup = (Get-ChildItem target/release/bundle/nsis/*-setup.exe | Select-Object -First 1).FullName
-          node tools/write-latest-json.mjs $version $setup latest.json "AskAnywhere $version"
+          node tools/write-latest-json.mjs $version $setup latest.json "AskAnywhere $version" $env:GITHUB_REPOSITORY
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          gh release create $env:GITHUB_REF_NAME --repo lettaidev/askanywhere-releases --draft `
+          gh release create $env:GITHUB_REF_NAME --repo $env:GITHUB_REPOSITORY --latest `
             --title "AskAnywhere $version" --notes "AskAnywhere $version" `
             $setup "$setup.sig" latest.json
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }

@@ -12,7 +12,7 @@ incl. buffer, no hard deadline). macOS follows as a separate plan.
 | 5 | Commands and settings — **Beta-0 cut** (unsigned private beta) | 5d | Done 2026-10-23 (tester distribution: owner action) |
 | 6 | Context and per-app rules | 6d | Done 2026-10-23 |
 | 7 | Product shell (tray, pause, Quit, onboarding, history, About) | 4d | Done 2026-10-23 (updater + license list moved to phase 8) |
-| 8 | Hardening and release (signed) | 9d | In progress (updater, installer, uninstall cleanup, release workflow built; signing + VM runs pending) |
+| 8 | Hardening and release (signed) | 9d | In progress (updater, installer, uninstall cleanup, automatic release workflow built; releases ship without Authenticode until a vendor is chosen; VM runs pending) |
 
 ## Gates & open decisions
 
@@ -21,13 +21,13 @@ incl. buffer, no hard deadline). macOS follows as a separate plan.
 - Gate 2b: **passed 2026-10-22** — every matrix app support (Word, Excel, Outlook classic/new,
   Notepad, Chrome/Edge, Google Docs, Zalo, Telegram, VS Code); terminals Copy-only; elevated
   targets refused. See `docs/app-compatibility-matrix.md`.
-- Code-signing vendor: decide before phase 8; blocks public release only.
+- Code-signing vendor: not chosen; releases ship without Authenticode meanwhile (set `ASKANYWHERE_SIGNING_PROVIDER` once chosen).
 
 ## Changelog
 
 - 2026-10-21 — Phase 1: cargo workspace, Tauri 2 + Svelte 5 skeleton, hidden popup,
   per-window IPC capabilities, CSP, navigation lock, DLL hardening, `ffi_guard!`,
-  `SensitiveText`, rotating logs, CI, docs, proprietary license + `deny.toml`.
+  `SensitiveText`, rotating logs, CI, docs, license (proprietary then; MIT since going open source) + `deny.toml`.
 - 2026-10-21 — Gate 2a: Ctrl+Alt+Space popup (non-activating show → verified focus, toggle
   hotkey, Esc hides), native title bar without max/min, WebView2 hidden-state hints,
   main-thread watchdog, latency/memory/CPU tools. Decision: Tauri 2.

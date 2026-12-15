@@ -1,5 +1,5 @@
 //! Auto-update (`tauri-plugin-updater`, Rust only: no window gets its JS commands). The
-//! signed `latest.json` on the public releases repo is checked 30 s after start and then
+//! signed `latest.json` of the repo's latest GitHub release is checked 30 s after start and then
 //! once a day while the "check for updates" setting is on (hourly retries after a failure);
 //! the request carries no user data. Debug builds never check on their own. A newer version
 //! shows in the tray and the About tab. Installing it downloads and verifies the installer

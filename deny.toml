@@ -1,4 +1,4 @@
-# cargo-deny policy. AskAnywhere is proprietary: no GPL/AGPL/LGPL (static linking) deps.
+# cargo-deny policy. AskAnywhere is MIT-licensed: permissive deps only, no GPL/AGPL/LGPL.
 # Anything not in `licenses.allow` fails CI.
 
 [graph]
@@ -28,7 +28,7 @@ allow = [
 ]
 
 [licenses.private]
-# Our own crates are `publish = false` and proprietary.
+# Our own crates are `publish = false` (MIT, not on crates.io).
 ignore = true
 
 [bans]

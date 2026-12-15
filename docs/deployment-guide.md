@@ -1,19 +1,23 @@
 # Deployment guide — releases, signing, updater keys
 
-Releases are built by `.github/workflows/release.yml` from a `v*` tag on the private source
-repo and published to the public **`lettaidev/askanywhere-releases`** repo. Installed apps
-check `https://github.com/lettaidev/askanywhere-releases/releases/latest/download/latest.json`
+Releases are built by `.github/workflows/release.yml` from a `v*` tag and published on this
+public repo's own Releases page (**`lettaidev/AskAnywhere`**), where users download the
+installer. Installed apps check
+`https://github.com/lettaidev/AskAnywhere/releases/latest/download/latest.json`
 (30 s after start, then daily; Settings → About can turn it off or check now).
 
 ## One-time setup
 
-1. **Releases repo** — create public `lettaidev/askanywhere-releases` with one commit (a
-   README), so `gh release create` can tag it.
-2. **Fine-grained token** — owner: lettaidev; repository access: only
-   `askanywhere-releases`; permission: Contents read/write. Save as secret `RELEASES_TOKEN`.
-3. **Protected environment** — source repo → Settings → Environments → `release`: required
-   reviewer = owner; deployment branches/tags: `v*` tags only. All release secrets live
-   here, never as repo-wide secrets. Protect `v*` tags (rulesets) so only the owner can push.
+1. **Release token** — none to create: the publish job uses the workflow's own
+   `GITHUB_TOKEN` with `contents: write`, granted to that job only.
+2. **Public repo safety** — Settings → Actions → General: keep "Require approval for all
+   outside collaborators" for fork pull request workflows. Fork PRs never see secrets, and
+   only a `v*` tag push runs the release workflow.
+3. **Environment** — source repo → Settings → Environments → `release` (the first release
+   run also creates it): deployment branches/tags: `v*` tags only. No required reviewer, so a
+   tag publishes without a manual step; add the owner as reviewer to gate releases by hand.
+   All release secrets live here, never as repo-wide secrets. Protect `v*` tags (rulesets) so
+   only the owner can push: pushing a tag is what publishes to every installed app.
 4. **Updater key (production)** — on an offline/trusted machine:
    ```powershell
    pnpm tauri signer generate -w $HOME\.tauri\askanywhere-production.key   # set a strong password
@@ -25,11 +29,15 @@ check `https://github.com/lettaidev/askanywhere-releases/releases/latest/downloa
      `plugins.updater.pubkey`, replacing the **staging** key, and commit.
    - Environment secrets: `TAURI_SIGNING_PRIVATE_KEY` (file contents),
      `TAURI_SIGNING_PRIVATE_KEY_PASSWORD`.
-5. **Authenticode** — choose the vendor (OV with cloud HSM, Azure Artifact Signing if
-   eligible, or EV), then implement its branch in `tools/sign-windows-file.ps1` (always with an
-   RFC 3161 timestamp), add its credentials as environment secrets and set the environment
-   variable `ASKANYWHERE_SIGNING_PROVIDER`. Until then the signing step fails and nothing is
-   published.
+5. **Authenticode (optional for now)** — while the environment variable
+   `ASKANYWHERE_SIGNING_PROVIDER` is unset, the exe and installer ship without Authenticode:
+   the run logs a warning, SmartScreen shows "Windows protected your PC" on first install
+   (users click More info → Run anyway), and updates are still verified with the updater key.
+   To sign, choose the vendor (OV with cloud HSM, Azure Artifact Signing if eligible, or EV),
+   implement its branch in `tools/sign-windows-file.ps1` (always with an RFC 3161 timestamp),
+   add its credentials as environment secrets and set `ASKANYWHERE_SIGNING_PROVIDER` to the
+   branch name. From then on a release fails unless both files are validly signed and
+   timestamped.
 
 ### Staging key
 
@@ -38,8 +46,10 @@ Development builds embed the staging public key; its private key is
 update dry runs: install a release build of vX (debug builds never check on their own), build
 vX+1 with `TAURI_SIGNING_PRIVATE_KEY` = the staging key and
 `--config '{"bundle":{"createUpdaterArtifacts":true}}'`, write its manifest with
-`node tools/write-latest-json.mjs <version> <setup.exe> latest.json "" lettaidev/askanywhere-releases --allow-staging`,
-publish both as a test release, then About → Check now on vX. Delete the test release
+`node tools/write-latest-json.mjs <version> <setup.exe> latest.json "" <owner>/<test-repo> --allow-staging`,
+publish both as a test release on a separate test repo (installed apps read this repo's
+latest release, so never test here; build both vX and vX+1 with
+`plugins.updater.endpoints` pointed at that test repo), then About → Check now on vX. Delete the test release
 afterwards. `write-latest-json.mjs` refuses the staging key without `--allow-staging`, so the
 release workflow can never publish it.
 
@@ -48,15 +58,17 @@ release workflow can never publish it.
 1. Bump `version` in the root `Cargo.toml` (`[workspace.package]`), run the checks, commit.
 2. `git tag vX.Y.Z && git push origin vX.Y.Z`.
 3. Job **verify** (no secrets): tag = version, UI + Rust checks, unsigned build.
-4. Approve job **publish** in the `release` environment: third-party notices regenerated and
+4. Job **publish** starts right after (no approval): third-party notices regenerated and
    `tauri build --no-bundle` run **without** secrets (build scripts, proc-macros and the UI
-   build never see the keys); then `tauri bundle` with the keys (exe + installer
-   Authenticode-signed, `*-setup.exe.sig` updater signature), signature/timestamp + < 15 MB
-   checks, `latest.json` (fails if the `.sig` key is not the key the app embeds, or is the
-   staging key), and a **draft** release on the releases repo.
-5. Submit the signed installer to Microsoft Defender
-   (https://www.microsoft.com/wdsi/filesubmission) as software developer, then **publish the
-   draft**: only then do installed apps see the update.
+   build never see the keys); then `tauri bundle` with the keys (`*-setup.exe.sig` updater
+   signature; exe + installer Authenticode-signed when a vendor is set), signature/timestamp
+   (when signed) + < 15 MB checks, `latest.json` (fails if the `.sig` key is not the key the
+   app embeds, or is the staging key), and a **live** release marked latest on the releases
+   repo. Installed apps see it at their next check (30 s after start, then daily).
+5. Optional: submit the installer to Microsoft Defender
+   (https://www.microsoft.com/wdsi/filesubmission) as software developer if users report a
+   false positive. A bad release cannot be recalled from apps that already installed it:
+   fix forward with a higher version (deleting the release only stops new installs).
 
 ## Rotating the updater key
 

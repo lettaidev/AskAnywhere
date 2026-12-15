@@ -65,8 +65,8 @@ app falls back to the default hotkey if the saved one cannot be registered.
 ## Updates and installer
 
 - **Updater** (`app_updater.rs`, `tauri-plugin-updater`, Rust only — no window gets its JS
-  commands): fetches the minisign-signed `latest.json` from the public
-  `lettaidev/askanywhere-releases` repo 30 s after start and then daily while
+  commands): fetches the minisign-signed `latest.json` from the latest release of the public
+  `lettaidev/AskAnywhere` repo 30 s after start and then daily while
   `settings.update_check` is on (default on, never imported); the request carries no user
   data; failed checks retry hourly; debug builds never check on their own. Manifest request and
   download each time out after 120 s. A newer version adds "Install update … and restart" to
@@ -82,11 +82,12 @@ app falls back to the default hotkey if the saved one cannot be registered.
   and, after asking to close a running app, runs `askanywhere.exe --uninstall-cleanup` (handled in `main` before Tauri starts): deletes every
   `AskAnywhere/api-key/*` credential and the WER opt-out. Updates skip all of it.
 - **Release** (`.github/workflows/release.yml`): `v*` tag → `verify` (no secrets: checks +
-  unsigned build) → `publish` in the protected `release` environment: third-party notices and
-  `tauri build --no-bundle` without secrets, then `tauri bundle` with the keys (Authenticode
-  via the fail-closed `tools/sign-windows-file.ps1`, updater signature), size and signature
-  checks, `latest.json` (refuses a signature from another key than the embedded one, and the
-  staging key), **draft** release on the releases repo. CI fails installers ≥ 15 MB.
+  unsigned build) → `publish` in the `release` environment (no reviewer: runs at once):
+  third-party notices and `tauri build --no-bundle` without secrets, then `tauri bundle` with
+  the keys (updater signature; Authenticode via `tools/sign-windows-file.ps1` only when
+  `ASKANYWHERE_SIGNING_PROVIDER` is set), size and signature checks, `latest.json` (refuses a
+  signature from another key than the embedded one, and the staging key), **live** release
+  marked latest on this repo (workflow `GITHUB_TOKEN`, `contents: write` in that job only). CI fails installers ≥ 15 MB.
 
 ## Security baseline
 
