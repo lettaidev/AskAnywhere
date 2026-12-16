@@ -1,30 +1,57 @@
+<div align="center">
+
+<img src="docs/assets/logo.svg" alt="AskAnywhere logo" width="128" height="128">
+
 # AskAnywhere
 
-Smart-pen AI for any Windows app. Select text, press **Ctrl+Alt+Space**, and a compact popup
-next to the caret runs a command or your own question against **your** AI provider. Then
-**Replace** the text, **Insert below** it, or **Copy** the answer.
+**Smart-pen AI for any Windows app.**
+Select text, press <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>Space</kbd>, and ask **your** AI provider, right next to the caret.
 
-Bring your own API key. No backend, no telemetry of its own. English and Vietnamese UI.
+[![CI](https://github.com/lettaidev/AskAnywhere/actions/workflows/ci.yml/badge.svg)](https://github.com/lettaidev/AskAnywhere/actions/workflows/ci.yml)
+[![Latest release](https://img.shields.io/github/v/release/lettaidev/AskAnywhere?include_prereleases&color=2563eb)](https://github.com/lettaidev/AskAnywhere/releases/latest)
+[![License: MIT](https://img.shields.io/badge/license-MIT-2563eb.svg)](LICENSE)
+![Platform: Windows 10+](https://img.shields.io/badge/platform-Windows%2010%2B-2563eb)
+![Built with Tauri 2](https://img.shields.io/badge/built%20with-Tauri%202-2563eb)
 
-**Status: pre-alpha.** The core loop works end to end. Pushing a `vX.Y.Z` tag builds the
-Windows installer and publishes it; installed apps update themselves (signed with the updater
-key; the installer has no Authenticode signature yet, so SmartScreen warns once). See the
-[development roadmap](docs/development-roadmap.md).
+[Download](https://github.com/lettaidev/AskAnywhere/releases/latest) ·
+[User guide](#user-guide) ·
+[Privacy](docs/privacy-statement.md) ·
+[Roadmap](docs/development-roadmap.md)
+
+<br>
+
+<img src="docs/assets/screenshot.png" alt="AskAnywhere popup answering a question about selected text in Notepad" width="860">
+
+</div>
+
+---
+
+## Overview
+
+A compact popup appears next to the caret and runs a command or your own question against
+your AI provider. Then **Replace** the text, **Insert below** it, or **Copy** the answer.
+
+- **Bring your own API key.** No backend, no telemetry of its own.
+- **English and Vietnamese UI.**
+- **Status: pre-alpha.** The core loop works end to end. Pushing a `vX.Y.Z` tag builds the
+  Windows installer and publishes it; installed apps update themselves (signed with the
+  updater key; the installer has no Authenticode signature yet, so SmartScreen warns once).
+  See the [development roadmap](docs/development-roadmap.md).
 
 ## Features
 
-- **Any app:** Word, Excel, Outlook, browsers, Google Docs, VS Code, chat apps and more
-  ([app compatibility matrix](docs/app-compatibility-matrix.md)). Terminals are Copy only.
-- **Commands:** Ask, Explain, Summarize, Translate, Rewrite, plus your own; edit, reorder,
-  give each its own hotkey and model. Or type any question, with or without a selection.
-- **Screen area (Ctrl+Alt+S):** drag over part of the screen and ask about it with a vision
-  model. The picture is never saved.
-- **Any provider:** every OpenAI- or Anthropic-compatible server, cloud or local. You type in
-  the endpoint yourself; the app suggests no provider.
-- **Per-app rules, privacy controls, opt-in encrypted history** (off by default).
-- **Tray app:** pause hotkeys, history, signed updates. A first-run guide sets up the provider.
+| | |
+|---|---|
+| **Any app** | Word, Excel, Outlook, browsers, Google Docs, VS Code, chat apps and more ([compatibility matrix](docs/app-compatibility-matrix.md)). Terminals are Copy only. |
+| **Commands** | Ask, Explain, Summarize, Translate, Rewrite, plus your own. Edit, reorder, give each its own hotkey and model. Or type any question, with or without a selection. |
+| **Screen area** (<kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>S</kbd>) | Drag over part of the screen and ask about it with a vision model. The picture is never saved. |
+| **Any provider** | Every OpenAI- or Anthropic-compatible server, cloud or local. You type in the endpoint yourself; the app suggests no provider. |
+| **Privacy first** | Per-app rules, privacy controls, opt-in encrypted history (off by default). See the [privacy statement](docs/privacy-statement.md). |
+| **Tray app** | Pause hotkeys, history, signed updates. A first-run guide sets up the provider. |
 
-What is sent where: [privacy statement](docs/privacy-statement.md).
+## Contents
+
+[User guide](#user-guide) · [Development](#development) · [Docs](#docs) · [License](#license)
 
 ## User guide
 
@@ -123,126 +150,6 @@ Open from the popup (Settings or Ctrl+,) or the tray. Sections:
 
 Windows Settings → Apps → AskAnywhere. Tick "Delete the application data" to also remove
 settings, history, logs and the saved API keys.
-
-## Hướng dẫn sử dụng
-
-Chọn văn bản ở bất kỳ ứng dụng Windows nào, nhấn **Ctrl+Alt+Space**, một cửa sổ nhỏ hiện cạnh
-con trỏ để chạy lệnh hoặc câu hỏi của bạn với nhà cung cấp AI **của bạn**. Sau đó **Thay thế**
-văn bản, **Chèn bên dưới** hoặc **Sao chép** câu trả lời. Dùng khóa API của bạn; không máy chủ
-riêng, không tự thu thập dữ liệu. Giao diện tiếng Anh và tiếng Việt. Trạng thái: **pre-alpha**
-(bộ cài chưa ký mã Authenticode nên SmartScreen cảnh báo lần đầu; ứng dụng tự cập nhật).
-
-- **Mọi ứng dụng:** Word, Excel, Outlook, trình duyệt, Google Docs, VS Code, ứng dụng chat…
-  ([bảng tương thích](docs/app-compatibility-matrix.md)). Terminal chỉ Sao chép.
-- **Lệnh:** Hỏi, Giải thích, Tóm tắt, Dịch, Viết lại và lệnh riêng của bạn; sửa, sắp xếp, gán
-  phím tắt và model riêng. Hoặc gõ câu hỏi bất kỳ, có hay không có đoạn chọn.
-- **Vùng màn hình (Ctrl+Alt+S):** kéo chọn một phần màn hình rồi hỏi với model vision. Ảnh
-  không bao giờ được lưu.
-- **Mọi nhà cung cấp:** máy chủ tương thích OpenAI hoặc Anthropic, trên đám mây hoặc trên máy
-  này. Bạn tự nhập endpoint; ứng dụng không gợi ý nhà cung cấp nào.
-- **Quy tắc theo ứng dụng, quyền riêng tư, lịch sử mã hóa** (tắt mặc định).
-- **Ứng dụng khay:** tạm dừng phím tắt, lịch sử, cập nhật có chữ ký. Trình hướng dẫn lần đầu
-  giúp kết nối nhà cung cấp.
-
-Những gì được gửi đi và gửi đến đâu: [quyền riêng tư](docs/privacy-statement.md).
-
-### Cài đặt
-
-Tải `AskAnywhere_x.y.z_x64-setup.exe` từ
-[trang phát hành](https://github.com/lettaidev/AskAnywhere/releases/latest) rồi chạy.
-Không cần quyền quản trị; Windows 10 1809 trở lên. Bộ cài chưa được ký mã: nếu SmartScreen hiện
-"Windows protected your PC", bấm **More info → Run anyway**. Các bản sau tự cài (khay → "Cài
-bản cập nhật … và khởi động lại", hoặc Cài đặt → Giới thiệu).
-
-AskAnywhere không có cửa sổ chính. Khi bạn mở ứng dụng (hoặc mở lại khi nó đang chạy), một màn
-hình nhỏ "AskAnywhere đang chạy" hiện phím tắt trong vài giây; nhấp vào để đóng sớm. Màn hình
-này không hiện khi Windows tự mở AskAnywhere lúc đăng nhập, hay khi trình hướng dẫn lần đầu đang
-mở (mở lại ứng dụng khi đó sẽ đưa trình hướng dẫn lên trước).
-
-### Kết nối nhà cung cấp AI
-
-Trình hướng dẫn lần đầu hỏi từng thông tin, nhập tay (đổi sau trong Cài đặt → AI):
-
-- **Tên** tùy chọn.
-- **Định dạng API:** OpenAI-compatible hoặc Anthropic-compatible.
-- **URL endpoint** đầy đủ, dùng đúng như đã nhập, ví dụ `https://host/v1/chat/completions`.
-- **Khóa API** (không bắt buộc, ví dụ với máy chủ chạy trên máy này).
-- **Model:** một hoặc nhiều; một model là mặc định.
-
-Mọi máy chủ tương thích OpenAI hoặc Anthropic đều dùng được, trên đám mây hoặc trên máy này.
-Ứng dụng không gợi ý nhà cung cấp nào.
-
-### Hỏi về văn bản đã chọn
-
-1. Chọn văn bản ở bất kỳ ứng dụng nào (không chọn gì thì vẫn hỏi được).
-2. Nhấn **Ctrl+Alt+Space**.
-3. Chọn lệnh (phím mũi tên + Enter, hoặc Alt+1…9) hoặc gõ câu hỏi rồi nhấn Enter.
-4. Khi có câu trả lời: **Thay thế**, **Chèn bên dưới** hoặc **Sao chép**.
-
-Có nhiều model thì một menu model ở trên cùng cửa sổ chọn model. Lựa chọn được nhớ cho mọi cửa sổ
-mới, kể cả sau khi khởi động lại, và thay model riêng của lệnh cho đến khi chọn **Tự động**
-(model riêng của lệnh, nếu không có thì model mặc định).
-
-Esc để đóng cửa sổ. **Thoát** (cạnh Cài đặt ở dưới cùng) để tắt AskAnywhere.
-
-### Phím trong cửa sổ
-
-| Phím | Tác dụng |
-|---|---|
-| Alt+1…9 | Chạy lệnh 1–9 (phím 1–9 khi danh sách lệnh đang được chọn) |
-| Enter | Gửi câu hỏi. Sau câu trả lời: hỏi tiếp nếu đã gõ, nếu không thì thao tác mặc định (Dịch, Viết lại và câu hỏi tự gõ: Thay thế; Hỏi, Giải thích, Tóm tắt: Sao chép; đổi được theo lệnh). Sau lỗi: Thử lại |
-| Shift+Enter | Xuống dòng trong câu hỏi |
-| Ctrl+Enter | Chèn bên dưới |
-| Ctrl+Shift+C | Sao chép |
-| Ctrl+R | Tạo lại / Thử lại |
-| Ctrl+, | Cài đặt |
-| Esc | Dừng khi đang trả lời, nếu không thì đóng |
-
-### Chụp vùng màn hình
-
-1. Nhấn **Ctrl+Alt+S** (hoặc khay → **Chụp vùng màn hình**, hoặc nút cùng tên trên đầu cửa
-   sổ).
-2. Kéo chọn một phần màn hình. Esc hoặc nhấp chuột phải để hủy.
-3. Cửa sổ hiện ảnh thu nhỏ. Chọn lệnh hoặc gõ câu hỏi.
-4. **Sao chép** (Enter) hoặc **Chèn** tại con trỏ (Ctrl+Enter). Không có Thay thế.
-
-- Chèn dán vào ứng dụng bạn bắt đầu. Không chèn vào terminal, ứng dụng quản trị hay ô mật
-  khẩu, và cửa sổ mở từ khay chỉ Sao chép. Nút trên đầu cửa sổ giữ nguyên ứng dụng, nên Chèn
-  vẫn dán vào đó.
-- Cần model đọc được hình ảnh (vision). Với model khác, cửa sổ báo "Model này không đọc được
-  hình ảnh"; khi có nhiều model, chọn model vision trong menu model rồi bấm Thử lại (vùng chụp
-  được giữ lại).
-- Không chụp được trên ứng dụng bị chặn trong Cài đặt → Ứng dụng (ví dụ trình quản lý mật khẩu).
-- Ảnh chỉ nằm trong bộ nhớ, không bao giờ được lưu.
-- Đổi phím tắt trong Cài đặt → Chung. Trên bố cục bàn phím kiểu Ba Lan, AltGr+S không gõ được
-  ký tự của nó khi AskAnywhere đang chạy, và IDE JetBrains dùng Ctrl+Alt+S để mở Cài đặt; nếu
-  vướng, hãy chọn phím khác.
-
-### Biểu tượng khay
-
-Gần đồng hồ. Windows 11 có thể ẩn dưới **^**; kéo ra thanh tác vụ để luôn thấy. Nhấp trái mở
-Cài đặt. Menu có Chụp vùng màn hình, Cài đặt, Tạm dừng phím tắt / Bật lại phím tắt, Lịch sử,
-Giới thiệu và Thoát, cùng "Cài bản cập nhật … và khởi động lại" khi có phiên bản mới.
-
-### Cài đặt
-
-Mở từ cửa sổ (Cài đặt hoặc Ctrl+,) hoặc từ khay. Các mục:
-
-- **Chung:** phím tắt (chính và vùng màn hình), ngôn ngữ, giao diện sáng/tối, khởi động cùng Windows,
-  đóng cửa sổ khi nhấp ra ngoài.
-- **AI:** nhà cung cấp và model (nhiều model mỗi nhà cung cấp, một mặc định), kiểm tra kết nối,
-  quy tắc cho mọi lệnh.
-- **Lệnh:** sửa, sắp xếp, thêm lệnh riêng, phím tắt và model riêng.
-- **Ứng dụng:** cách AskAnywhere đọc và dán vào từng ứng dụng; chặn ứng dụng.
-- **Quyền riêng tư:** có báo tên ứng dụng cho AI hay không, chỉ dùng UI Automation (không bao
-  giờ sao chép), lịch sử (tắt mặc định, được mã hóa).
-- **Nâng cao:** xuất/nhập cài đặt (khóa API không được xuất), độ dài tối đa của đoạn chọn gửi đi.
-- **Giới thiệu:** cập nhật, quyền riêng tư, giấy phép bên thứ ba.
-
-### Gỡ cài đặt
-
-Cài đặt Windows → Ứng dụng → AskAnywhere. Chọn "Delete the application data" để xóa luôn cài
-đặt, lịch sử, nhật ký và khóa API đã lưu.
 
 ## Development
 
